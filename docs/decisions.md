@@ -67,7 +67,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
 
 ## D6. Gold in a Warehouse, loaded with T-SQL
 
-- **Status:** accepted (step 2.3.2, 2026-12-14). To be confirmed in phase 3, when the Git integration is tried.
+- **Status:** accepted (step 2.3.2, 2026-12-14). To be confirmed in phase 3, when the deployment is tried (D11).
 - **Context:** Lakehouse and Warehouse both store Delta tables in OneLake. A lakehouse is written with Spark and its SQL endpoint is read-only; a Warehouse is written with T-SQL and supports transactions over several tables.
 - **Decision:** gold is a Warehouse, `wh_gold`, loaded with T-SQL from `lh_silver`.
 - **Alternatives considered:**
@@ -77,7 +77,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - Dimensions and facts can be loaded in one transaction.
   - Primary and foreign keys can only be declared as `NOT ENFORCED`: the quality checks are still needed.
   - Silver is read through the SQL analytics endpoint of `lh_silver`, which can lag behind a Spark write: the pipeline refreshes it before loading gold.
-  - The Git integration of the Warehouse is in preview. If it does not work in phase 3, gold goes back to a lakehouse; bronze and silver do not change.
+  - The tables of the Warehouse must be deployable from the repository (D11). If it does not work in phase 3, gold goes back to a lakehouse; bronze and silver do not change.
 
 ## D7. Ingestion with notebooks
 
@@ -106,7 +106,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
 
 ## D9. One folder per layer, under `fabric/`
 
-- **Status:** accepted (step 2.3.5, 2026-12-14)
+- **Status:** accepted (step 2.3.5, 2026-12-14). The folders stay; the Git connection is replaced by the deployment of D11.
 - **Context:** the Git integration mirrors the folders of the workspace in the repository and the other way round, so one choice sets both.
 - **Decision:** the workspace is connected to the `fabric/` folder of the repository, with the folders `bronze`, `silver`, `gold`, `orchestration` and `report`.
 - **Alternatives considered:**
@@ -119,7 +119,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
 
 ## D10. A development workspace to test the code before the merge
 
-- **Status:** accepted (step 2.3.6, 2026-12-14)
+- **Status:** accepted (step 2.3.6, 2026-12-14). The two workspaces stay; they are deployed with the CLI instead of being connected to a branch (D11).
 - **Context:** there is no local Spark, so code can only be tested in Fabric. A workspace is connected to one branch at a time, and the main one follows `main`.
 - **Decision:** a second workspace for development, connected to the feature branch and reused for every branch. After the test: pull request, merge, then update of the main workspace.
 - **Alternatives considered:**
@@ -131,3 +131,21 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - Switching the branch of the development workspace overwrites its items: changes made in Fabric must be committed first.
   - To check in phase 3, before any data is written: the notebooks in the development workspace must write to its own lakehouses. Microsoft Learn describes an auto-binding of the default lakehouse for this.
   - The development workspace is not needed to recreate the project on another account.
+
+## D11. Deployment with the Fabric CLI instead of the Git integration
+
+- **Status:** accepted (step 3.3, 2026-12-14). To be confirmed in steps 3.5 and 3.6, when it is tried.
+- **Context:** the plan was to connect the workspaces to GitHub. The tenant setting that allows it is off, which is its default, and only a tenant administrator can change it or delegate it. The code must stay in the personal GitHub repository.
+- **Decision:** the workspaces are not connected to Git. The repository is the only source: `fab deploy`, which uses the `fabric-cicd` library, publishes the `fabric/` folder to the development workspace from the feature branch and to the main workspace from `main`. Items built in the Fabric interface (pipeline, semantic model, report) come back with `fab export` and a normal commit.
+- **Alternatives considered:**
+  - *Azure DevOps as a bridge.* Allowed by the tenant, and it keeps the native **Commit** and **Update** buttons, but every change must be pushed to two repositories, which can diverge.
+  - *Asking the administrator to allow GitHub.* It would keep the original design, but it depends on other people. If it is allowed later, the Git integration can be considered again.
+  - *Exporting the items by hand from the interface.* No tools, but easy to forget and not reproducible.
+- **Consequences:**
+  - One repository, and one command to deploy, also on another account.
+  - By default a deployment also removes the items of the workspace that are not in the repository. This is turned off in the configuration, so deleted items must be removed by hand.
+  - The names of the target workspaces are in the deployment configuration, in one place, and are changed on another account.
+  - `fab export` does not include logical IDs: references between items, such as the default lakehouse of a notebook, are set for each workspace with a parameter file.
+  - By default the Warehouse is deployed without its tables: its T-SQL needs an optional feature or a separate step, to be tried in step 3.6.
+  - A deployment always publishes everything and can overwrite changes made in Fabric: export them first.
+  - The Git integration, part of the DP-700 exam, is studied but not used.

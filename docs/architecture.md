@@ -53,7 +53,7 @@ flowchart LR
 ## Reasons
 
 - **One item per layer, in the same workspace** (D5 in `docs/decisions.md`). Permissions and SQL endpoints are separate for each layer.
-- **Two copies of the workspace** (D10): the main one follows `main`, the development one follows the feature branch and works on the sample. The diagram shows one of them.
+- **Two copies of the workspace** (D10): the main one is deployed from `main`, the development one from the feature branch and works on the sample. Both are deployed with the Fabric CLI (D11). The diagram shows one of them.
 - **Bronze keeps files, not tables.** The Gutenberg mirror only serves the current catalogue: if a cleaning rule is wrong, the original file is the only way to rebuild silver. Keeping the files also separates a download problem from a parsing problem.
 - **The links live in silver.** They are integrated data, not a report model. Gold only reads the result, so the matching rule can change without changing the star schema.
 - **The checks run before gold is written.** A blocking error stops the pipeline and the report keeps showing the last good data: old but correct is better than new but wrong.
