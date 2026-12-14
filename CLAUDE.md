@@ -120,6 +120,7 @@ Read them only when needed, not in every session.
 - `docs/roadmap.md`: order of the phases, steps and checklists. Read only the steps of the current phase.
 - `docs/requirements.md`: questions the platform must answer, definitions and limits.
 - `docs/dataset.md`: sources, formats, access rules, licences, subset.
+- `docs/architecture.md`: flow, layers and Fabric items, with the reasons.
 - `docs/decisions.md`: technical choices with reasons and discarded alternatives.
 - `docs/metrics.md`: real measured numbers (rows, durations, capacity consumption).
 - `docs/setup.md`: steps to recreate the project on a new Fabric account.

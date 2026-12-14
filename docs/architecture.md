@@ -1,0 +1,61 @@
+# Architecture
+
+Labels marked `2.3.x` depend on a choice still open in `docs/roadmap.md`; they are replaced as the choices are made.
+
+## Flow
+
+```mermaid
+flowchart LR
+    subgraph SRC["Public sources"]
+        PG["Project Gutenberg<br/>catalogue CSV.gz"]
+        OL["Open Library<br/>4 monthly dumps, txt.gz"]
+    end
+
+    subgraph FAB["Microsoft Fabric workspace"]
+        subgraph PIPE["Data Factory pipeline"]
+            ING["Ingestion<br/>(2.3.3: notebook or Copy data)"]
+            CLEAN["Cleaning<br/>PySpark notebooks"]
+            LINK["Source linking<br/>PySpark notebook"]
+            DQ{"Quality<br/>checks"}
+            MODEL["Star schema load<br/>(2.3.2: PySpark or T-SQL)"]
+        end
+
+        subgraph ONE["OneLake"]
+            BRONZE[("Bronze<br/>Lakehouse Files<br/>original files + manifest")]
+            SILVER[("Silver<br/>Lakehouse Delta tables<br/>clean data + links")]
+            GOLD[("Gold<br/>star schema, Delta tables<br/>(2.3.2: Lakehouse or Warehouse)")]
+            LOG[("Quality log<br/>Delta table")]
+        end
+
+        SM["Semantic model<br/>Direct Lake"]
+        REP["Power BI report"]
+    end
+
+    PG --> ING
+    OL --> ING
+    ING --> BRONZE
+    BRONZE --> CLEAN --> SILVER
+    SILVER --> LINK -->|links with score| SILVER
+    SILVER --> DQ
+    DQ -->|results| LOG
+    DQ -->|passed| MODEL --> GOLD
+    DQ -->|blocking error| STOP["Pipeline stops,<br/>gold keeps the last good data"]
+    GOLD --> SM --> REP
+```
+
+## Layers
+
+| Layer | Content | Fabric item | Written by | Guarantee |
+| --- | --- | --- | --- | --- |
+| Bronze | Original files, unchanged, one folder per source and date, with a manifest | Lakehouse, Files area | Ingestion | What the source published can always be read again |
+| Silver | Typed and deduplicated tables, subset applied, links between the two sources | Lakehouse, Delta tables | PySpark notebooks, MERGE | One row per key, also after a rerun |
+| Gold | Star schema that answers Q1-Q4 of `docs/requirements.md` | Delta tables, item to be decided (2.3.2) | PySpark or T-SQL (2.3.2) | Only data that passed the blocking checks |
+| Serving | Measures and relationships, report | Semantic model in Direct Lake, Power BI report | - | Same numbers as the SQL queries on gold |
+
+## Reasons
+
+- **Bronze keeps files, not tables.** The Gutenberg mirror only serves the current catalogue: if a cleaning rule is wrong, the original file is the only way to rebuild silver. Keeping the files also separates a download problem from a parsing problem.
+- **The links live in silver.** They are integrated data, not a report model. Gold only reads the result, so the matching rule can change without changing the star schema.
+- **The checks run before gold is written.** A blocking error stops the pipeline and the report keeps showing the last good data: old but correct is better than new but wrong.
+- **Direct Lake reads the gold Delta tables from OneLake**, without copying the data into the model as Import does.
+- **Git holds the definitions, not the data.** Notebooks, pipeline, semantic model and report are in the repository; the data is recreated by running the pipeline.

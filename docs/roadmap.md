@@ -43,7 +43,7 @@ The order is that of a real data project: first understand what is needed and wh
 
 ## Phase 2 - Design
 
-- [ ] 2.1 Draw the architecture: flow from the sources to the report, with the Fabric items of every layer.
+- [x] 2.1 Draw the architecture: flow from the sources to the report, with the Fabric items of every layer.
 - [ ] 2.2 Design the data model:
   - [ ] 2.2.1 Silver tables, keys and relationships.
   - [ ] 2.2.2 Draft of the star schema, with the grain of every fact table, starting from the questions of step 1.1.
