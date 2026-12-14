@@ -3,7 +3,7 @@
 Update this file at the end of every session.
 
 - **Current phase:** 1 - Analysis and requirements
-- **Last completed step:** 1.7. All the steps of phase 1 are done; the pull request is still to be opened.
+- **Last completed step:** 1.7. All the steps of phase 1 are done.
 - **Next step:** 2.1, draw the architecture.
 - **Fabric trial expiry date:** not recorded yet (step 3.1).
 - **Open notes:**
