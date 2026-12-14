@@ -108,6 +108,7 @@ fabric/
   gold/             wh_gold.Warehouse
   orchestration/    pipeline (<name>.DataPipeline), variable library (<name>.VariableLibrary)
   report/           semantic model (<name>.SemanticModel), Power BI report (<name>.Report)
+deploy/             configuration and tools of the deployment (D11)
 docs/               reference documents (see below)
 README.md           description, architecture and installation instructions
 ```

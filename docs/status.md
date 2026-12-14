@@ -3,8 +3,8 @@
 Update this file at the end of every session.
 
 - **Current phase:** 3 - Environment (in progress)
-- **Last completed step:** 3.1. The trial capacity was already active.
-- **Next step:** 3.2, create the two workspaces.
+- **Last completed step:** 3.2. The two workspaces exist and are assigned to the trial capacity.
+- **Next step:** 3.3, in progress: the CLI is installed and the configuration is written in `deploy/`; the sign-in is still to be done.
 - **Fabric trial expiry date:** around 2027-02-06 (about 54 days left on 2026-12-14).
 - **Open notes:**
   - The tenant blocks the connection to GitHub: the code is deployed with the Fabric CLI (D11). Not tried yet on this tenant.
