@@ -1,6 +1,6 @@
 # Dataset
 
-Sources of the project. The reference is [`docs/dataset.md` of `literary-data-platform`](https://github.com/andrea-forbicia/literary-data-platform/blob/main/docs/dataset.md): sources and access rules are the same. The subset filter chosen here (D2) still has to be carried over there. This file records what this project uses and where it differs.
+Sources of the project: what is used, formats, access rules and subset. Some facts about Project Gutenberg were first verified in [`literary-data-platform`](https://github.com/andrea-forbicia/literary-data-platform/blob/main/docs/dataset.md), the open source project this one started from.
 
 ## Subset
 
@@ -32,7 +32,7 @@ Only the catalogue, `pg_catalog.csv.gz`, from the PGLAF mirror: `https://gutenbe
 
 Size and `Last-Modified` are the same as in the snapshot of 2026-12-08 measured by the open source version, so the file has most likely not changed. The SHA-256 confirms it when the file is downloaded in phase 4.
 
-**Difference from the open source version:** the book texts are not downloaded.
+The book texts are not downloaded.
 
 ### Columns
 

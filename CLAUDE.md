@@ -6,7 +6,7 @@ Instructions for Claude Code in this repository. This file only holds what appli
 
 Literary data platform on **Microsoft Fabric**: an end-to-end data platform on open literature data (Open Library and Project Gutenberg), built with a medallion architecture in a Fabric lakehouse. It is a portfolio project for Data Engineer interviews with a focus on Microsoft Fabric (DP-700 certification).
 
-It is **separate** from `literary-data-platform` (the open source, local-first version). It uses the same sources and the same data subset, so that I can compare the two implementations in an interview. It does not include the AI layer (RAG and text-to-SQL).
+It is **separate** from `literary-data-platform` (the open source, local-first version). That project was the starting point for this one: the sources are the same, but scope, subset and choices are independent and do not have to match. It does not include the AI layer (RAG and text-to-SQL).
 
 Flow: batch ingestion from public URLs → bronze (OneLake, Files area) → silver (Delta tables with PySpark) → linking of the two sources → quality checks → gold (star schema) → semantic model and Power BI report. A pipeline orchestrates the whole flow.
 
@@ -44,7 +44,7 @@ The project is first of all a way to learn: in an interview I must be able to ex
   - no workspace names, IDs or absolute paths in the code: paths relative to the default lakehouse (`Files/...`, `Tables/...`) and parameters in a single place;
   - no four-part names containing the workspace name in queries;
   - every manual step in Fabric (for example reassigning the default lakehouse to the notebooks) is documented in `docs/setup.md`, linked from the README.
-- **Same subset as the open source version.** The sources, access rules and subset are those of `literary-data-platform/docs/dataset.md`; the choices on the Open Library filter must stay aligned between the two projects.
+- **Subset.** Sources, access rules and subset are those of `docs/dataset.md`.
 - **Public data only.** No customer, employer or personal data.
 - **Respect for the sources.** Monthly dumps for Open Library, catalogue files from the PGLAF mirror for Project Gutenberg. Never scrape the sites or make bulk API calls.
 - **Subset first, volume later.** Develop on a small sample and load the full subset only when the pipeline works (phase 11).
@@ -119,7 +119,7 @@ Read them only when needed, not in every session.
 - `docs/status.md`: current status (imported in this file).
 - `docs/roadmap.md`: order of the phases, steps and checklists. Read only the steps of the current phase.
 - `docs/requirements.md`: questions the platform must answer, definitions and limits.
-- `docs/dataset.md`: sources, licences, subset; refers to the one of the open source version and records only the differences.
+- `docs/dataset.md`: sources, formats, access rules, licences, subset.
 - `docs/decisions.md`: technical choices with reasons and discarded alternatives.
 - `docs/metrics.md`: real measured numbers (rows, durations, capacity consumption).
 - `docs/setup.md`: steps to recreate the project on a new Fabric account.

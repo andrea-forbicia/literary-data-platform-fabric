@@ -38,8 +38,8 @@ The order is that of a real data project: first understand what is needed and wh
 - [x] 1.3 Analyse Open Library: dump format, real size of every file, availability of past snapshots, fields of authors, works, ratings and reading log.
 - [x] 1.4 Check whether language and year are available on works or only on editions: the subset filter depends on it.
 - [x] 1.5 Check whether ratings and reading log contain user identifiers; if so, plan to discard them.
-- [x] 1.6 Define the scope: fiction 1800-1930, filtered on works only (D2), to be aligned with the open source version. The texts of the Gutenberg books are out of scope: they served the AI layer, which is not part of this project.
-- [x] 1.7 Documentation: `docs/dataset.md` (reference to the open source version plus the differences).
+- [x] 1.6 Define the scope: fiction 1800-1930, filtered on works only (D2). The texts of the Gutenberg books are out of scope: they served the AI layer, which is not part of this project.
+- [x] 1.7 Documentation: `docs/dataset.md`.
 
 ## Phase 2 - Design
 
@@ -83,7 +83,7 @@ The order is that of a real data project: first understand what is needed and wh
 
 - [ ] 5.1 Project Gutenberg:
   - [ ] 5.1.1 Read the CSV with an explicit schema, handling quoted fields that contain a line break.
-  - [ ] 5.1.2 Compare the number of records with the open source version, on the same snapshot (same SHA-256).
+  - [ ] 5.1.2 Check the number of records against the 79,769 of `docs/dataset.md`, if the snapshot is the same.
   - [ ] 5.1.3 Type the columns and keep only `Type` = `Text`, counting the discarded rows.
   - [ ] 5.1.4 Normalise the authors: split multiple values, separate the name from the dates, create the bridge table.
 - [ ] 5.2 Open Library:
