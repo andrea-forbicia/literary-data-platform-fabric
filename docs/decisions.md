@@ -64,3 +64,17 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - Permissions can be set per layer, and report users only need gold.
   - A notebook has one default lakehouse: the tables of the other layers are written as `lakehouse.schema.table`, without the workspace name.
   - Every notebook must be linked to the right default lakehouse on a new account: to be documented in `docs/setup.md`.
+
+## D6. Gold in a Warehouse, loaded with T-SQL
+
+- **Status:** accepted (step 2.3.2, 2026-12-14). To be confirmed in phase 3, when the Git integration is tried.
+- **Context:** Lakehouse and Warehouse both store Delta tables in OneLake. A lakehouse is written with Spark and its SQL endpoint is read-only; a Warehouse is written with T-SQL and supports transactions over several tables.
+- **Decision:** gold is a Warehouse, `wh_gold`, loaded with T-SQL from `lh_silver`.
+- **Alternatives considered:**
+  - *A third lakehouse, `lh_gold`, loaded with PySpark.* One language and no change of engine, but stable surrogate keys must be managed by hand, a load that stops halfway leaves tables of different dates, and the project would not show any T-SQL development.
+- **Consequences:**
+  - Surrogate keys come from `IDENTITY` columns. The values are unique but not consecutive, and a dimension that is emptied and reloaded gets new keys: dimensions are updated with MERGE.
+  - Dimensions and facts can be loaded in one transaction.
+  - Primary and foreign keys can only be declared as `NOT ENFORCED`: the quality checks are still needed.
+  - Silver is read through the SQL analytics endpoint of `lh_silver`, which can lag behind a Spark write: the pipeline refreshes it before loading gold.
+  - The Git integration of the Warehouse is in preview. If it does not work in phase 3, gold goes back to a lakehouse; bronze and silver do not change.

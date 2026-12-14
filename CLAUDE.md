@@ -76,8 +76,8 @@ When a choice is made, replace the alternatives with the chosen option.
 | Storage | OneLake, one schema-enabled Lakehouse per layer (`lh_bronze`, `lh_silver`) | decided |
 | Bronze | Lakehouse, Files area (original files) | decided |
 | Silver | Delta tables in the Lakehouse | decided |
-| Gold | Delta tables in the Lakehouse or Warehouse with T-SQL | to be decided (phase 2) |
-| Transformation | PySpark notebooks (Spark SQL where needed) | decided |
+| Gold | Warehouse `wh_gold` with T-SQL | decided (Git integration in preview, to be verified in phase 3) |
+| Transformation | PySpark notebooks up to silver (Spark SQL where needed), T-SQL for gold | decided |
 | Ingestion | Notebook or Copy data activity in a pipeline | to be decided (phase 2) |
 | Orchestration | Data Factory pipeline | decided |
 | Parameters | Fabric variable library or notebook parameter cell | to be decided (phase 2) |
@@ -102,6 +102,7 @@ Fabric items are saved by the Git integration, one folder per item, in the forma
 
 ```
 <name>.Lakehouse/        lakehouse definition
+<name>.Warehouse/        warehouse definition
 <name>.Notebook/         notebook (notebook-content.py and metadata)
 <name>.DataPipeline/     pipeline
 <name>.SemanticModel/    semantic model

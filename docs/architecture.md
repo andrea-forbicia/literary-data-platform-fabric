@@ -17,13 +17,13 @@ flowchart LR
             CLEAN["Cleaning<br/>PySpark notebooks"]
             LINK["Source linking<br/>PySpark notebook"]
             DQ{"Quality<br/>checks"}
-            MODEL["Star schema load<br/>(2.3.2: PySpark or T-SQL)"]
+            MODEL["Star schema load<br/>T-SQL"]
         end
 
         subgraph ONE["OneLake"]
             BRONZE[("Bronze: lh_bronze<br/>Files area<br/>original files + manifest")]
             SILVER[("Silver: lh_silver<br/>Delta tables<br/>clean data + links")]
-            GOLD[("Gold<br/>star schema, Delta tables<br/>(2.3.2: Lakehouse or Warehouse)")]
+            GOLD[("Gold: wh_gold<br/>Warehouse<br/>star schema")]
             LOG[("Quality log<br/>Delta table")]
         end
 
@@ -49,7 +49,7 @@ flowchart LR
 | --- | --- | --- | --- | --- |
 | Bronze | Original files, unchanged, one folder per source and date, with a manifest | `lh_bronze`, Files area | Ingestion | What the source published can always be read again |
 | Silver | Typed and deduplicated tables, subset applied, links between the two sources | `lh_silver`, Delta tables | PySpark notebooks: MERGE, or full overwrite for ratings and reading log (D3) | A rerun creates no duplicates |
-| Gold | Star schema that answers Q1-Q4 of `docs/requirements.md` | Delta tables, item to be decided (2.3.2) | PySpark or T-SQL (2.3.2) | Only data that passed the blocking checks |
+| Gold | Star schema that answers Q1-Q4 of `docs/requirements.md` | `wh_gold`, Warehouse | T-SQL | Only data that passed the blocking checks |
 | Serving | Measures and relationships, report | Semantic model in Direct Lake, Power BI report | - | Same numbers as the SQL queries on gold |
 
 ## Reasons
@@ -58,5 +58,7 @@ flowchart LR
 - **Bronze keeps files, not tables.** The Gutenberg mirror only serves the current catalogue: if a cleaning rule is wrong, the original file is the only way to rebuild silver. Keeping the files also separates a download problem from a parsing problem.
 - **The links live in silver.** They are integrated data, not a report model. Gold only reads the result, so the matching rule can change without changing the star schema.
 - **The checks run before gold is written.** A blocking error stops the pipeline and the report keeps showing the last good data: old but correct is better than new but wrong.
+- **Spark up to silver, T-SQL for gold** (D6). Raw files and JSON need Spark; the dimensional model uses identity columns, MERGE and transactions over several tables.
+- **Gold reads silver through the SQL analytics endpoint of `lh_silver`**, which can lag behind a Spark write. The pipeline must refresh it before loading gold.
 - **Direct Lake reads the gold Delta tables from OneLake**, without copying the data into the model as Import does.
 - **Git holds the definitions, not the data.** Notebooks, pipeline, semantic model and report are in the repository; the data is recreated by running the pipeline.
