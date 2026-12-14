@@ -12,7 +12,7 @@ The order is that of a real data project: first understand what is needed and wh
 | --- | --- | --- |
 | 1 | Analysis and requirements | Questions to answer, verified sources, defined scope |
 | 2 | Design | Architecture, data model and conventions written down |
-| 3 | Environment | Fabric workspace connected to GitHub, lakehouse ready |
+| 3 | Environment | Fabric workspaces connected to GitHub, lakehouses and warehouse ready |
 | 4 | Ingestion (bronze) | Original files of both sources in OneLake |
 | 5 | Cleaning (silver) | Clean, typed Delta tables, updated with MERGE |
 | 6 | Source integration | Gutenberg books linked to Open Library works, with precision and recall |
@@ -47,23 +47,23 @@ The order is that of a real data project: first understand what is needed and wh
 - [x] 2.2 Design the data model:
   - [x] 2.2.1 Silver tables, keys and relationships.
   - [x] 2.2.2 Draft of the star schema, with the grain of every fact table, starting from the questions of step 1.1.
-- [ ] 2.3 Decide, with two options proposed each time:
+- [x] 2.3 Decide, with two options proposed each time:
   - [x] 2.3.1 A single lakehouse with one schema per layer, or one lakehouse per layer.
   - [x] 2.3.2 Gold in the Lakehouse or in a Warehouse with T-SQL.
   - [x] 2.3.3 Ingestion with a notebook or with the Copy data activity.
   - [x] 2.3.4 Parameters in the variable library or in the notebook parameter cell.
   - [x] 2.3.5 Layout of the items in the repository: folders per layer or flat.
-  - [ ] 2.3.6 How to test the code in Fabric before the merge, given that the workspace is connected to `main`.
-- [ ] 2.4 Documentation: `docs/decisions.md` with the choices and the discarded alternatives, architecture diagram.
+  - [x] 2.3.6 How to test the code in Fabric before the merge, given that the workspace is connected to `main`.
+- [x] 2.4 Documentation: `docs/decisions.md` with the choices and the discarded alternatives, architecture diagram.
 
 ## Phase 3 - Environment
 
 - [ ] 3.1 Activate the trial capacity, if it is not active yet, and record the expiry date.
-- [ ] 3.2 Create the dedicated workspace and assign the capacity to it.
-- [ ] 3.3 Connect the workspace to the `fabric/` folder of the GitHub repository (D9). If the tenant blocks the integration, stop and rethink the way of working.
+- [ ] 3.2 Create the main workspace and the development workspace (D10) and assign the capacity to both.
+- [ ] 3.3 Connect the workspaces to the `fabric/` folder of the GitHub repository (D9): the main one to `main`, the development one to the feature branch. If the tenant blocks the integration, stop and rethink the way of working.
 - [ ] 3.4 Create `lh_bronze`, `lh_silver` and `wh_gold` (D5, D6).
 - [ ] 3.5 Try the full round trip: push and **Update** in Fabric; change in Fabric, **Commit** and local pull.
-- [ ] 3.6 Check what ends up in Git and what does not, also for the Warehouse, whose Git integration is in preview (if it does not work, go back to a lakehouse for gold, D6), and what happens to the default lakehouse of the notebooks.
+- [ ] 3.6 Check what ends up in Git and what does not, also for the Warehouse, whose Git integration is in preview (if it does not work, go back to a lakehouse for gold, D6), and what happens to the default lakehouse of the notebooks: a notebook in the development workspace must write to the lakehouse of that workspace. To be verified before any data is written (D10).
 - [ ] 3.7 Create the variable library (D8) with the value sets `sample` and `full`: source URLs, paths, subset, sample size. Check whether the active value set is saved in Git, and whether the library can set the default lakehouse of the notebooks.
 - [ ] 3.8 Documentation: first version of `docs/setup.md`.
 

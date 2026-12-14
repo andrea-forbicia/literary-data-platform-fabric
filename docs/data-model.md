@@ -1,6 +1,6 @@
 # Data model
 
-Design of step 2.2. Each layer has its own lakehouse (D5), so table names have no layer prefix. Column details are confirmed on the real data in phase 5.
+Design of step 2.2. Each layer has its own item (D5, D6), so table names have no layer prefix. Column details are confirmed on the real data in phase 5.
 
 ## Silver
 

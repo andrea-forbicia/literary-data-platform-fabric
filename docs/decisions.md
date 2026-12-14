@@ -116,3 +116,18 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - Repository and workspace show the medallion architecture at first sight.
   - After moving an item in Fabric, the change must be committed before an update, otherwise the structure in Git overwrites the one in the workspace.
   - Empty folders are not saved in Git: each one appears with its first item.
+
+## D10. A development workspace to test the code before the merge
+
+- **Status:** accepted (step 2.3.6, 2026-12-14)
+- **Context:** there is no local Spark, so code can only be tested in Fabric. A workspace is connected to one branch at a time, and the main one follows `main`.
+- **Decision:** a second workspace for development, connected to the feature branch and reused for every branch. After the test: pull request, merge, then update of the main workspace.
+- **Alternatives considered:**
+  - *A single workspace, switched to the feature branch and back.* Only one workspace, with the data already there, but switching overwrites all its items, the code under test writes to the good tables, and a scheduled run could execute code not yet approved.
+  - *A new workspace for every branch.* Full isolation, but with one developer it only adds workspaces to create, fill and delete.
+- **Consequences:**
+  - The main workspace only contains approved code.
+  - Git carries the definitions, not the data: the development workspace is filled by running the pipeline on the `sample` value set (D8). From phase 11 the main workspace uses `full`.
+  - Switching the branch of the development workspace overwrites its items: changes made in Fabric must be committed first.
+  - To check in phase 3, before any data is written: the notebooks in the development workspace must write to its own lakehouses. Microsoft Learn describes an auto-binding of the default lakehouse for this.
+  - The development workspace is not needed to recreate the project on another account.
