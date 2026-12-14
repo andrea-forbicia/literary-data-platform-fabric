@@ -221,3 +221,11 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Claude Code local settings (not published)
+CLAUDE.local.md
+.claude/
+
+# Personal study notes (not published)
+docs/interview.md
+docs/learning/

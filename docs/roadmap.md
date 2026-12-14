@@ -1,0 +1,175 @@
+# Roadmap
+
+Read only the steps of the current phase (named in `docs/status.md`).
+
+Legend: `[ ]` to do, `[x]` done. A phase is closed when all its steps are done, including the documentation step.
+
+## Phases
+
+The order is that of a real data project: first understand what is needed and what the sources offer, then design, build layer by layer, automate and release.
+
+| Phase | Name | Outcome |
+| --- | --- | --- |
+| 1 | Analysis and requirements | Questions to answer, verified sources, defined scope |
+| 2 | Design | Architecture, data model and conventions written down |
+| 3 | Environment | Fabric workspace connected to GitHub, lakehouse ready |
+| 4 | Ingestion (bronze) | Original files of both sources in OneLake |
+| 5 | Cleaning (silver) | Clean, typed Delta tables, updated with MERGE |
+| 6 | Source integration | Gutenberg books linked to Open Library works, with precision and recall |
+| 7 | Analytical model (gold) | Star schema |
+| 8 | Data quality | Checks that block bad data |
+| 9 | Orchestration | Scheduled pipeline that can be rerun |
+| 10 | Semantic model and report | Power BI report |
+| 11 | Testing and optimisation | Failure tests passed, performance measured |
+| 12 | Release | Project that can be recreated from scratch by following the README |
+| Extra | Extensions | Only if there is time left |
+
+**Trial expiry.** The report only arrives in phase 10, so the trial capacity must be managed carefully:
+
+- phases 1 and 2 do not need Fabric: if the trial is not active yet, activate it only in phase 3;
+- record the expiry date in `docs/status.md` and give every phase a target date;
+- work on a small sample in phases 4-10; the full subset is loaded in phase 11;
+- if time runs short, cut in this order: extensions, reading log, extra report pages.
+
+## Phase 1 - Analysis and requirements
+
+- [ ] 1.1 Write the questions the platform must answer, for example: most read works, ratings by decade, share of works with a text available on Gutenberg.
+- [ ] 1.2 Analyse Project Gutenberg: catalogue columns, licence, access rules, update frequency. Start from what the open source version has already verified.
+- [ ] 1.3 Analyse Open Library: dump format, real size of every file, availability of past snapshots, fields of authors, works, ratings and reading log.
+- [ ] 1.4 Check whether language and year are available on works or only on editions: the subset filter depends on it.
+- [ ] 1.5 Check whether ratings and reading log contain user identifiers; if so, plan to discard them.
+- [ ] 1.6 Define the scope: English-language fiction, about 1800-1930, aligned with the open source version. The texts of the Gutenberg books are out of scope: they served the AI layer, which is not part of this project.
+- [ ] 1.7 Documentation: `docs/dataset.md` (reference to the open source version plus the differences).
+
+## Phase 2 - Design
+
+- [ ] 2.1 Draw the architecture: flow from the sources to the report, with the Fabric items of every layer.
+- [ ] 2.2 Design the data model:
+  - [ ] 2.2.1 Silver tables, keys and relationships.
+  - [ ] 2.2.2 Draft of the star schema, with the grain of every fact table, starting from the questions of step 1.1.
+- [ ] 2.3 Decide, with two options proposed each time:
+  - [ ] 2.3.1 A single lakehouse with one schema per layer, or one lakehouse per layer.
+  - [ ] 2.3.2 Gold in the Lakehouse or in a Warehouse with T-SQL.
+  - [ ] 2.3.3 Ingestion with a notebook or with the Copy data activity.
+  - [ ] 2.3.4 Parameters in the variable library or in the notebook parameter cell.
+  - [ ] 2.3.5 Layout of the items in the repository: folders per layer or flat.
+  - [ ] 2.3.6 How to test the code in Fabric before the merge, given that the workspace is connected to `main`.
+- [ ] 2.4 Documentation: `docs/decisions.md` with the choices and the discarded alternatives, architecture diagram.
+
+## Phase 3 - Environment
+
+- [ ] 3.1 Activate the trial capacity, if it is not active yet, and record the expiry date.
+- [ ] 3.2 Create the dedicated workspace and assign the capacity to it.
+- [ ] 3.3 Connect the workspace to the GitHub repository. If the tenant blocks the integration, stop and rethink the way of working.
+- [ ] 3.4 Create the lakehouse according to choice 2.3.1.
+- [ ] 3.5 Try the full round trip: push and **Update** in Fabric; change in Fabric, **Commit** and local pull.
+- [ ] 3.6 Check what ends up in Git and what does not, and what happens to the default lakehouse of the notebooks.
+- [ ] 3.7 Prepare the parameters according to choice 2.3.4: source URLs, paths, sample size.
+- [ ] 3.8 Documentation: first version of `docs/setup.md`.
+
+## Phase 4 - Ingestion (bronze)
+
+- [ ] 4.1 Rules shared by all sources:
+  - [ ] 4.1.1 Save the original files, unchanged, in `Files/bronze/<source>/<date>/`.
+  - [ ] 4.1.2 Do not download again or overwrite a file that already exists.
+  - [ ] 4.1.3 Give the final name only to a complete download; limited retries and a generic User-Agent.
+  - [ ] 4.1.4 Save a manifest: URL, date, size, SHA-256, `Last-Modified`.
+- [ ] 4.2 Project Gutenberg: download `pg_catalog.csv.gz` from the PGLAF mirror.
+- [ ] 4.3 Open Library: download authors, works, ratings and reading log. **Above 5 GB in total my confirmation is required.**
+- [ ] 4.4 Rerun the ingestion and check that nothing is downloaded again or duplicated.
+- [ ] 4.5 Documentation: sizes and durations in `docs/metrics.md`, note on ingestion in `docs/learning/phase-4.md`.
+
+## Phase 5 - Cleaning (silver)
+
+- [ ] 5.1 Project Gutenberg:
+  - [ ] 5.1.1 Read the CSV with an explicit schema, handling quoted fields that contain a line break.
+  - [ ] 5.1.2 Compare the number of records with the open source version, on the same snapshot (same SHA-256).
+  - [ ] 5.1.3 Type the columns and apply the subset filter, counting the discarded rows.
+  - [ ] 5.1.4 Normalise the authors: split multiple values, separate the name from the dates, create the bridge table.
+- [ ] 5.2 Open Library:
+  - [ ] 5.2.1 Read the `.gz` files (not splittable: a single partition), repartition and save as Delta.
+  - [ ] 5.2.2 Extract the fields from the JSON with an explicit schema; set unreadable records aside instead of losing them.
+  - [ ] 5.2.3 Normalise free-text dates to a year.
+  - [ ] 5.2.4 Create the bridge table between works and authors.
+  - [ ] 5.2.5 Clean ratings and reading log.
+  - [ ] 5.2.6 Apply the subset filter.
+- [ ] 5.3 Incremental load:
+  - [ ] 5.3.1 Deduplicate the source, then MERGE on the source key, updating only the more recent revisions.
+  - [ ] 5.3.2 Decide what to do with records that disappear from the new snapshot.
+  - [ ] 5.3.3 Test with two snapshots, or with a second sample built for the purpose and declared as such.
+- [ ] 5.4 Rerun the notebooks and check that the counts do not change.
+- [ ] 5.5 Documentation: rows read, discarded and written in `docs/metrics.md`, note in `docs/learning/phase-5.md`.
+
+## Phase 6 - Source integration
+
+- [ ] 6.1 Normalise titles and authors of both sources (case, accents, punctuation, first name-surname order).
+- [ ] 6.2 Reduce the comparisons with blocking.
+- [ ] 6.3 Compute a similarity score and choose the threshold.
+- [ ] 6.4 Define a rule for books that match several works.
+- [ ] 6.5 Save the matches with their score and the rule used.
+- [ ] 6.6 Precision: check at least 50 matches by hand.
+- [ ] 6.7 Recall: check a sample of the unmatched books by hand and estimate how many had a corresponding work.
+- [ ] 6.8 Documentation: precision, recall and sampling method in `docs/metrics.md`, note in `docs/learning/phase-6.md`.
+
+## Phase 7 - Analytical model (gold)
+
+- [ ] 7.1 Confirm the draft of step 2.2.2 against the real data.
+- [ ] 7.2 Work, author and date dimensions, with surrogate keys that stay stable between runs.
+- [ ] 7.3 Decide whether the dimensions keep history (SCD type 1 or type 2).
+- [ ] 7.4 "Unknown" row in the dimensions for facts without a match.
+- [ ] 7.5 Fact tables: ratings and reading log.
+- [ ] 7.6 Handle the many-to-many relationship between works and authors without double counting.
+- [ ] 7.7 Answer the questions of step 1.1 in SQL.
+- [ ] 7.8 Documentation: star schema diagram and note in `docs/learning/phase-7.md`.
+
+## Phase 8 - Data quality
+
+- [ ] 8.1 Decide the tool (starting hypothesis: PySpark checks with a log table).
+- [ ] 8.2 Unique and non-null keys; facts without a dimension.
+- [ ] 8.3 Plausible years, valid language codes, ratings within the allowed range.
+- [ ] 8.4 Change in the number of rows compared with the previous load; snapshot freshness.
+- [ ] 8.5 Separate blocking checks from warnings, and save every result in the log table.
+- [ ] 8.6 Place the checks before gold is written, so that a blocking error does not reach the report.
+- [ ] 8.7 Documentation: list of the checks with reason and severity, note in `docs/learning/phase-8.md`.
+
+## Phase 9 - Orchestration
+
+- [ ] 9.1 Build the pipeline: bronze → silver → integration → checks → gold.
+- [ ] 9.2 Choose the schedule per source (monthly for Open Library, weekly for Gutenberg) and decide whether one or two pipelines are needed.
+- [ ] 9.3 Dependencies, parameters, retries and timeouts.
+- [ ] 9.4 Stop on blocking checks and send an alert on failure.
+- [ ] 9.5 Turn the schedule on, verify it, and turn it off when not needed to save capacity.
+- [ ] 9.6 Documentation: pipeline diagram and note in `docs/learning/phase-9.md`.
+
+## Phase 10 - Semantic model and report
+
+- [ ] 10.1 `sm_literary` semantic model in Direct Lake: relationships and DAX measures.
+- [ ] 10.2 Decide how the model is refreshed at the end of the pipeline.
+- [ ] 10.3 Report with two or three pages that answer the questions of step 1.1, plus one on data and matching quality.
+- [ ] 10.4 Compare the numbers in the report with the SQL queries of step 7.7.
+- [ ] 10.5 Documentation: list of the measures, screenshots and note in `docs/learning/phase-10.md`.
+
+## Phase 11 - Testing and optimisation
+
+- [ ] 11.1 Run the whole pipeline on the full subset.
+- [ ] 11.2 Run it twice and check that it creates no duplicates.
+- [ ] 11.3 Test the failures: source unavailable, corrupted file, bad data, interruption halfway.
+- [ ] 11.4 Read runs, durations and consumption in the monitoring hub and find the slowest step.
+- [ ] 11.5 Optimise only where needed: partitions, joins, small files (`OPTIMIZE`, V-Order), measuring before and after.
+- [ ] 11.6 Define table maintenance, including `VACUUM` and its effect on time travel.
+- [ ] 11.7 Documentation: results in `docs/metrics.md`, note in `docs/learning/phase-11.md`.
+
+## Phase 12 - Release
+
+- [ ] 12.1 Decide the deployment method: Git connection with documented manual steps, or `fabric-cicd`.
+- [ ] 12.2 Search the code for IDs, workspace names and absolute paths.
+- [ ] 12.3 Recreate everything in an empty workspace by following only `docs/setup.md`, and fix what is missing.
+- [ ] 12.4 README: goal, architecture, installation, choices, limits, measured numbers, screenshots.
+- [ ] 12.5 Save screenshots and a short video before the trial expires.
+- [ ] 12.6 Prepare `docs/interview.md`, including the comparison with the open source version.
+- [ ] 12.7 Update the CV, only with numbers taken from `docs/metrics.md` and tools actually used.
+
+## Extensions, only if there is time left
+
+- [ ] E.1 Open Library editions: ISBN, language and publisher. The dump should exceed 5 GB, so my confirmation is required before the download.
+- [ ] E.2 Streaming with Eventstream and Eventhouse, replaying ratings or reading log as events. If the data only has the date, declare in the README that it is a simulation.
