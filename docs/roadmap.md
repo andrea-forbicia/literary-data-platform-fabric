@@ -58,7 +58,7 @@ The order is that of a real data project: first understand what is needed and wh
 
 ## Phase 3 - Environment
 
-- [ ] 3.1 Activate the trial capacity, if it is not active yet, and record the expiry date.
+- [x] 3.1 Activate the trial capacity, if it is not active yet, and record the expiry date.
 - [ ] 3.2 Create the main workspace and the development workspace (D10) and assign the capacity to both.
 - [ ] 3.3 Connect the workspaces to the `fabric/` folder of the GitHub repository (D9): the main one to `main`, the development one to the feature branch. If the tenant blocks the integration, stop and rethink the way of working.
 - [ ] 3.4 Create `lh_bronze`, `lh_silver` and `wh_gold` (D5, D6).
