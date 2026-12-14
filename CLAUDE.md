@@ -41,7 +41,7 @@ The project is first of all a way to learn: in an interview I must be able to ex
 - **Reproducible on another account.** Anyone with a Fabric account and a trial capacity must be able to recreate everything by following the README. Therefore:
   - all Fabric items are in the repository through the Git integration;
   - no data uploaded by hand: ingestion downloads the files from public URLs inside Fabric;
-  - no workspace names, IDs or absolute paths in the code: paths relative to the default lakehouse (`Files/...`, `Tables/...`) and parameters in a single place;
+  - no workspace names, IDs or absolute paths in the code: paths relative to the default lakehouse (`Files/...`, `Tables/...`), tables of the other layers as `lakehouse.schema.table`, and parameters in a single place;
   - no four-part names containing the workspace name in queries;
   - every manual step in Fabric (for example reassigning the default lakehouse to the notebooks) is documented in `docs/setup.md`, linked from the README.
 - **Subset.** Sources, access rules and subset are those of `docs/dataset.md`.
@@ -73,7 +73,7 @@ When a choice is made, replace the alternatives with the chosen option.
 
 | Layer | Tool | Status |
 |---|---|---|
-| Storage | OneLake, Lakehouse with schemas | decided |
+| Storage | OneLake, one schema-enabled Lakehouse per layer (`lh_bronze`, `lh_silver`) | decided |
 | Bronze | Lakehouse, Files area (original files) | decided |
 | Silver | Delta tables in the Lakehouse | decided |
 | Gold | Delta tables in the Lakehouse or Warehouse with T-SQL | to be decided (phase 2) |
@@ -90,7 +90,7 @@ When a choice is made, replace the alternatives with the chosen option.
 ## Conventions
 
 - **Language:** everything in the repository is in English: code, comments, commits, pull requests, README and all documents in `docs/`, notes included. Only the conversation with me is in Italian.
-- **Names in Fabric:** item names in English, without spaces, with a prefix by type (for example `lh_literary`, `nb_bronze_gutenberg`, `pl_daily_load`, `sm_literary`). Tables with a prefix per layer or a separate schema per layer (choice recorded in `docs/decisions.md`).
+- **Names in Fabric:** item names in English, without spaces, with a prefix by type (for example `lh_silver`, `nb_bronze_gutenberg`, `pl_daily_load`, `sm_literary`). Tables have no layer prefix, because each layer has its own item (D5 in `docs/decisions.md`).
 - **PySpark:** explicit schema when reading files, no `inferSchema` on raw data; logging instead of print where possible; every notebook starts with a markdown cell explaining what it does, its input and its output.
 - **Notebooks:** one notebook per task; parameters in the place chosen in phase 2; no test cells left in the saved code.
 - **Commits:** small, in the format `type: description` (feat, fix, docs, test, chore, refactor).

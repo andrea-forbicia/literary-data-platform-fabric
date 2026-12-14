@@ -48,7 +48,7 @@ The order is that of a real data project: first understand what is needed and wh
   - [x] 2.2.1 Silver tables, keys and relationships.
   - [x] 2.2.2 Draft of the star schema, with the grain of every fact table, starting from the questions of step 1.1.
 - [ ] 2.3 Decide, with two options proposed each time:
-  - [ ] 2.3.1 A single lakehouse with one schema per layer, or one lakehouse per layer.
+  - [x] 2.3.1 A single lakehouse with one schema per layer, or one lakehouse per layer.
   - [ ] 2.3.2 Gold in the Lakehouse or in a Warehouse with T-SQL.
   - [ ] 2.3.3 Ingestion with a notebook or with the Copy data activity.
   - [ ] 2.3.4 Parameters in the variable library or in the notebook parameter cell.
@@ -61,7 +61,7 @@ The order is that of a real data project: first understand what is needed and wh
 - [ ] 3.1 Activate the trial capacity, if it is not active yet, and record the expiry date.
 - [ ] 3.2 Create the dedicated workspace and assign the capacity to it.
 - [ ] 3.3 Connect the workspace to the GitHub repository. If the tenant blocks the integration, stop and rethink the way of working.
-- [ ] 3.4 Create the lakehouse according to choice 2.3.1.
+- [ ] 3.4 Create the lakehouses according to choices 2.3.1 and 2.3.2.
 - [ ] 3.5 Try the full round trip: push and **Update** in Fabric; change in Fabric, **Commit** and local pull.
 - [ ] 3.6 Check what ends up in Git and what does not, and what happens to the default lakehouse of the notebooks.
 - [ ] 3.7 Prepare the parameters according to choice 2.3.4: source URLs, paths, sample size.

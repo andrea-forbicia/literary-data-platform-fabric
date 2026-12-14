@@ -51,3 +51,16 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - `fact_reading_log` has no numeric measure (factless fact table).
   - There is no unique key to check: the number of rows is compared with silver.
   - The saving of the alternative was measured on a partial, not random sample. It can be measured again on the full subset in phase 11.
+
+## D5. One lakehouse per layer, in a single workspace
+
+- **Status:** accepted (step 2.3.1, 2026-12-14)
+- **Context:** the medallion layers can be separated with schemas inside one lakehouse, or with one item per layer.
+- **Decision:** one item per layer in the same workspace: `lh_bronze`, `lh_silver` and an item for gold, whose type is decided in step 2.3.2. The lakehouses are schema-enabled, which is the default in the portal, and the tables stay in the `dbo` schema.
+- **Alternatives considered:**
+  - *A single lakehouse with one schema per layer.* Fewer items to create and shorter names, but the layers share the same item and SQL endpoint, and it differs from the pattern recommended by Microsoft Learn.
+  - *One workspace per layer.* Microsoft Learn recommends it for control and governance per layer. With one developer and a trial capacity it only adds workspaces to connect to Git.
+- **Consequences:**
+  - Permissions can be set per layer, and report users only need gold.
+  - A notebook has one default lakehouse: the tables of the other layers are written as `lakehouse.schema.table`, without the workspace name.
+  - Every notebook must be linked to the right default lakehouse on a new account: to be documented in `docs/setup.md`.

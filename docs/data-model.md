@@ -1,6 +1,6 @@
 # Data model
 
-Design of step 2.2. Table names may get a schema or a prefix per layer (step 2.3.1). Column details are confirmed on the real data in phase 5.
+Design of step 2.2. Each layer has its own lakehouse (D5), so table names have no layer prefix. Column details are confirmed on the real data in phase 5.
 
 ## Silver
 
