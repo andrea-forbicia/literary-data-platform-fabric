@@ -51,7 +51,7 @@ The order is that of a real data project: first understand what is needed and wh
   - [x] 2.3.1 A single lakehouse with one schema per layer, or one lakehouse per layer.
   - [x] 2.3.2 Gold in the Lakehouse or in a Warehouse with T-SQL.
   - [x] 2.3.3 Ingestion with a notebook or with the Copy data activity.
-  - [ ] 2.3.4 Parameters in the variable library or in the notebook parameter cell.
+  - [x] 2.3.4 Parameters in the variable library or in the notebook parameter cell.
   - [ ] 2.3.5 Layout of the items in the repository: folders per layer or flat.
   - [ ] 2.3.6 How to test the code in Fabric before the merge, given that the workspace is connected to `main`.
 - [ ] 2.4 Documentation: `docs/decisions.md` with the choices and the discarded alternatives, architecture diagram.
@@ -64,7 +64,7 @@ The order is that of a real data project: first understand what is needed and wh
 - [ ] 3.4 Create `lh_bronze`, `lh_silver` and `wh_gold` (D5, D6).
 - [ ] 3.5 Try the full round trip: push and **Update** in Fabric; change in Fabric, **Commit** and local pull.
 - [ ] 3.6 Check what ends up in Git and what does not, also for the Warehouse, whose Git integration is in preview (if it does not work, go back to a lakehouse for gold, D6), and what happens to the default lakehouse of the notebooks.
-- [ ] 3.7 Prepare the parameters according to choice 2.3.4: source URLs, paths, sample size.
+- [ ] 3.7 Create the variable library (D8) with the value sets `sample` and `full`: source URLs, paths, subset, sample size. Check whether the active value set is saved in Git, and whether the library can set the default lakehouse of the notebooks.
 - [ ] 3.8 Documentation: first version of `docs/setup.md`.
 
 ## Phase 4 - Ingestion (bronze)

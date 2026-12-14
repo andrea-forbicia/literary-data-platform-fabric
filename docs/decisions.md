@@ -91,3 +91,15 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - Retries, timeouts and interrupted downloads must be handled in the code.
   - A compute session stays busy during the download, also for the 4 GB works dump: the duration is recorded in `docs/metrics.md`.
   - Data Factory is used for the orchestration (phase 9).
+
+## D8. Shared parameters in a variable library
+
+- **Status:** accepted (step 2.3.4, 2026-12-14)
+- **Context:** source URLs, paths, subset years and sample size are used by several items and must be in a single place. The project is developed on a sample and loads the full subset in phase 11.
+- **Decision:** shared values are in a Fabric variable library, with two value sets: `sample` and `full`. The parameter cell of a notebook is used only for values that change at every run, for example a date to load again.
+- **Alternatives considered:**
+  - *Only the parameter cell of each notebook.* Simple, and the standard way for a pipeline to pass values to a notebook, but a value used by several notebooks is repeated, and moving from the sample to the full subset means changing several places.
+- **Consequences:**
+  - Moving from the sample to the full subset means changing the active value set, not the code.
+  - The T-SQL of the Warehouse is not among the items that can read the library: the pipeline passes the values to gold.
+  - To check in phase 3: whether the active value set is saved in Git, and whether the library can set the default lakehouse of the notebooks.

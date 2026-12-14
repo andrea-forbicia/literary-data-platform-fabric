@@ -59,4 +59,5 @@ flowchart LR
 - **Spark up to silver, T-SQL for gold** (D6). Raw files and JSON need Spark; the dimensional model uses identity columns, MERGE and transactions over several tables.
 - **Gold reads silver through the SQL analytics endpoint of `lh_silver`**, which can lag behind a Spark write. The pipeline must refresh it before loading gold.
 - **Direct Lake reads the gold Delta tables from OneLake**, without copying the data into the model as Import does.
+- **Shared parameters are in a variable library** (D8): source URLs, paths, subset and sample size. Notebooks and pipeline read the same values.
 - **Git holds the definitions, not the data.** Notebooks, pipeline, semantic model and report are in the repository; the data is recreated by running the pipeline.

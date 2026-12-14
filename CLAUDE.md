@@ -80,7 +80,7 @@ When a choice is made, replace the alternatives with the chosen option.
 | Transformation | PySpark notebooks up to silver (Spark SQL where needed), T-SQL for gold | decided |
 | Ingestion | Python notebooks, run by the pipeline | decided |
 | Orchestration | Data Factory pipeline | decided |
-| Parameters | Fabric variable library or notebook parameter cell | to be decided (phase 2) |
+| Parameters | Variable library for shared values; notebook parameter cell only for values that change at every run | decided |
 | Data quality | PySpark checks with a log table | to be decided (phase 8) |
 | Report | Direct Lake semantic model and Power BI report | decided |
 | Versioning | Fabric Git integration with GitHub | decided (to be verified on the tenant, phase 3) |
@@ -92,7 +92,7 @@ When a choice is made, replace the alternatives with the chosen option.
 - **Language:** everything in the repository is in English: code, comments, commits, pull requests, README and all documents in `docs/`, notes included. Only the conversation with me is in Italian.
 - **Names in Fabric:** item names in English, without spaces, with a prefix by type (for example `lh_silver`, `nb_bronze_gutenberg`, `pl_daily_load`, `sm_literary`). Tables have no layer prefix, because each layer has its own item (D5 in `docs/decisions.md`).
 - **PySpark:** explicit schema when reading files, no `inferSchema` on raw data; logging instead of print where possible; every notebook starts with a markdown cell explaining what it does, its input and its output.
-- **Notebooks:** one notebook per task; parameters in the place chosen in phase 2; no test cells left in the saved code.
+- **Notebooks:** one notebook per task; shared parameters in the variable library (D8 in `docs/decisions.md`); no test cells left in the saved code.
 - **Commits:** small, in the format `type: description` (feat, fix, docs, test, chore, refactor).
 - **Branches and PRs:** one branch per feature and a pull request with a description, even when working alone. The Fabric workspace stays connected to `main`, unless `docs/decisions.md` says otherwise.
 
@@ -105,6 +105,7 @@ Fabric items are saved by the Git integration, one folder per item, in the forma
 <name>.Warehouse/        warehouse definition
 <name>.Notebook/         notebook (notebook-content.py and metadata)
 <name>.DataPipeline/     pipeline
+<name>.VariableLibrary/  variable library
 <name>.SemanticModel/    semantic model
 <name>.Report/           Power BI report
 docs/                    reference documents (see below)
