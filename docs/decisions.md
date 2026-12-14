@@ -25,3 +25,109 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - The sources to download stay at about 5 GB.
   - Works without a year or without subjects are lost. The results describe the works that Open Library documents well, probably the better known ones. The loss is measured in phase 5.
   - The README must not describe the subset as English-language.
+
+## D3. Ratings and reading log: original rows, fully overwritten
+
+- **Status:** accepted (step 2.2.1, 2026-12-14)
+- **Context:** the two dumps have no user or event identifier. Identical rows exist (0.5% of the ratings and 3.9% of the reading log entries read in a first check, see `docs/data-model.md`) and can be different users. Without a unique key, a MERGE cannot tell which row to update, and removing identical rows would probably delete real readers.
+- **Decision:** silver keeps one row per source row, without deduplication, and both tables are fully overwritten from every dump.
+- **Alternatives considered:**
+  - *Rows aggregated by work, day and rating (or shelf), with a count.* It gives a unique key and allows a MERGE, but the detail is lost already in silver, and the MERGE must also delete the combinations that disappear from the source.
+- **Consequences:**
+  - A rerun gives the same result, and entries removed from the source disappear, because every dump is a complete snapshot.
+  - Uniqueness cannot be checked: the check is on the number of rows read, discarded and written.
+  - The two tables are rewritten completely at every load.
+  - The project shows both load patterns: incremental with MERGE for works and authors, full for ratings and reading log.
+
+## D4. Grain of the fact tables: one row per event
+
+- **Status:** accepted (step 2.2.2, 2026-12-14)
+- **Context:** the grain says what one row of a fact table is, and the measures depend on it. Ratings and reading log entries have no identifier and no attributes besides work, day and rating (or shelf).
+- **Decision:** one row per rating and one row per reading log entry, the finest grain available.
+- **Alternatives considered:**
+  - *One row per work, day and rating (or shelf), with a count.* It loses no information and gives a unique key, but averages must be weighted by the count: a plain average would be wrong without any visible error. In the rows read in a first check it would remove only 0.6% of the ratings and 7.5% of the reading log entries.
+- **Consequences:**
+  - Measures are simple: count of the rows, average of the rating.
+  - `fact_reading_log` has no numeric measure (factless fact table).
+  - There is no unique key to check: the number of rows is compared with silver.
+  - The saving of the alternative was measured on a partial, not random sample. It can be measured again on the full subset in phase 11.
+
+## D5. One lakehouse per layer, in a single workspace
+
+- **Status:** accepted (step 2.3.1, 2026-12-14)
+- **Context:** the medallion layers can be separated with schemas inside one lakehouse, or with one item per layer.
+- **Decision:** one item per layer in the same workspace: `lh_bronze`, `lh_silver` and an item for gold, whose type is decided in step 2.3.2. The lakehouses are schema-enabled, which is the default in the portal, and the tables stay in the `dbo` schema.
+- **Alternatives considered:**
+  - *A single lakehouse with one schema per layer.* Fewer items to create and shorter names, but the layers share the same item and SQL endpoint, and it differs from the pattern recommended by Microsoft Learn.
+  - *One workspace per layer.* Microsoft Learn recommends it for control and governance per layer. With one developer and a trial capacity it only adds workspaces to connect to Git.
+- **Consequences:**
+  - Permissions can be set per layer, and report users only need gold.
+  - A notebook has one default lakehouse: the tables of the other layers are written as `lakehouse.schema.table`, without the workspace name.
+  - Every notebook must be linked to the right default lakehouse on a new account: to be documented in `docs/setup.md`.
+
+## D6. Gold in a Warehouse, loaded with T-SQL
+
+- **Status:** accepted (step 2.3.2, 2026-12-14). To be confirmed in phase 3, when the Git integration is tried.
+- **Context:** Lakehouse and Warehouse both store Delta tables in OneLake. A lakehouse is written with Spark and its SQL endpoint is read-only; a Warehouse is written with T-SQL and supports transactions over several tables.
+- **Decision:** gold is a Warehouse, `wh_gold`, loaded with T-SQL from `lh_silver`.
+- **Alternatives considered:**
+  - *A third lakehouse, `lh_gold`, loaded with PySpark.* One language and no change of engine, but stable surrogate keys must be managed by hand, a load that stops halfway leaves tables of different dates, and the project would not show any T-SQL development.
+- **Consequences:**
+  - Surrogate keys come from `IDENTITY` columns. The values are unique but not consecutive, and a dimension that is emptied and reloaded gets new keys: dimensions are updated with MERGE.
+  - Dimensions and facts can be loaded in one transaction.
+  - Primary and foreign keys can only be declared as `NOT ENFORCED`: the quality checks are still needed.
+  - Silver is read through the SQL analytics endpoint of `lh_silver`, which can lag behind a Spark write: the pipeline refreshes it before loading gold.
+  - The Git integration of the Warehouse is in preview. If it does not work in phase 3, gold goes back to a lakehouse; bronze and silver do not change.
+
+## D7. Ingestion with notebooks
+
+- **Status:** accepted (step 2.3.3, 2026-12-14)
+- **Context:** five compressed files are downloaded from public URLs and saved unchanged. The rules of phase 4 also require skipping files already present, giving the final name only to complete downloads, and a manifest with URL, date, size, SHA-256 and `Last-Modified`. The real date of an Open Library dump must be read from the redirect of the `_latest` URL.
+- **Decision:** the download is done in Python notebooks, run by the pipeline.
+- **Alternatives considered:**
+  - *Copy data activity in the pipeline.* It is the standard Data Factory tool, with retries and monitoring built in, and it can copy files unchanged from HTTP. The documentation of the HTTP connector does not describe checksums or a manifest, so a notebook would be needed anyway and the logic would be split in two. It also needs a connection for each site, to be created again by hand on a new account.
+- **Consequences:**
+  - All the download logic is in one place, in Git, and can be reviewed in a pull request.
+  - Retries, timeouts and interrupted downloads must be handled in the code.
+  - A compute session stays busy during the download, also for the 4 GB works dump: the duration is recorded in `docs/metrics.md`.
+  - Data Factory is used for the orchestration (phase 9).
+
+## D8. Shared parameters in a variable library
+
+- **Status:** accepted (step 2.3.4, 2026-12-14)
+- **Context:** source URLs, paths, subset years and sample size are used by several items and must be in a single place. The project is developed on a sample and loads the full subset in phase 11.
+- **Decision:** shared values are in a Fabric variable library, with two value sets: `sample` and `full`. The parameter cell of a notebook is used only for values that change at every run, for example a date to load again.
+- **Alternatives considered:**
+  - *Only the parameter cell of each notebook.* Simple, and the standard way for a pipeline to pass values to a notebook, but a value used by several notebooks is repeated, and moving from the sample to the full subset means changing several places.
+- **Consequences:**
+  - Moving from the sample to the full subset means changing the active value set, not the code.
+  - The T-SQL of the Warehouse is not among the items that can read the library: the pipeline passes the values to gold.
+  - To check in phase 3: whether the active value set is saved in Git, and whether the library can set the default lakehouse of the notebooks.
+
+## D9. One folder per layer, under `fabric/`
+
+- **Status:** accepted (step 2.3.5, 2026-12-14)
+- **Context:** the Git integration mirrors the folders of the workspace in the repository and the other way round, so one choice sets both.
+- **Decision:** the workspace is connected to the `fabric/` folder of the repository, with the folders `bronze`, `silver`, `gold`, `orchestration` and `report`.
+- **Alternatives considered:**
+  - *All the items at the same level.* Simpler, and the name prefixes already group the items by type, but the list gets long and does not show the flow of the data.
+  - *Connecting the workspace to the root of the repository.* The Fabric items would be mixed with the documents.
+- **Consequences:**
+  - Repository and workspace show the medallion architecture at first sight.
+  - After moving an item in Fabric, the change must be committed before an update, otherwise the structure in Git overwrites the one in the workspace.
+  - Empty folders are not saved in Git: each one appears with its first item.
+
+## D10. A development workspace to test the code before the merge
+
+- **Status:** accepted (step 2.3.6, 2026-12-14)
+- **Context:** there is no local Spark, so code can only be tested in Fabric. A workspace is connected to one branch at a time, and the main one follows `main`.
+- **Decision:** a second workspace for development, connected to the feature branch and reused for every branch. After the test: pull request, merge, then update of the main workspace.
+- **Alternatives considered:**
+  - *A single workspace, switched to the feature branch and back.* Only one workspace, with the data already there, but switching overwrites all its items, the code under test writes to the good tables, and a scheduled run could execute code not yet approved.
+  - *A new workspace for every branch.* Full isolation, but with one developer it only adds workspaces to create, fill and delete.
+- **Consequences:**
+  - The main workspace only contains approved code.
+  - Git carries the definitions, not the data: the development workspace is filled by running the pipeline on the `sample` value set (D8). From phase 11 the main workspace uses `full`.
+  - Switching the branch of the development workspace overwrites its items: changes made in Fabric must be committed first.
+  - To check in phase 3, before any data is written: the notebooks in the development workspace must write to its own lakehouses. Microsoft Learn describes an auto-binding of the default lakehouse for this.
+  - The development workspace is not needed to recreate the project on another account.
