@@ -118,6 +118,7 @@ Read them only when needed, not in every session.
 
 - `docs/status.md`: current status (imported in this file).
 - `docs/roadmap.md`: order of the phases, steps and checklists. Read only the steps of the current phase.
+- `docs/requirements.md`: questions the platform must answer, definitions and limits.
 - `docs/dataset.md`: sources, licences, subset; refers to the one of the open source version and records only the differences.
 - `docs/decisions.md`: technical choices with reasons and discarded alternatives.
 - `docs/metrics.md`: real measured numbers (rows, durations, capacity consumption).

@@ -33,7 +33,7 @@ The order is that of a real data project: first understand what is needed and wh
 
 ## Phase 1 - Analysis and requirements
 
-- [ ] 1.1 Write the questions the platform must answer, for example: most read works, ratings by decade, share of works with a text available on Gutenberg.
+- [x] 1.1 Write the questions the platform must answer, for example: most read works, ratings by decade, share of works with a text available on Gutenberg.
 - [ ] 1.2 Analyse Project Gutenberg: catalogue columns, licence, access rules, update frequency. Start from what the open source version has already verified.
 - [ ] 1.3 Analyse Open Library: dump format, real size of every file, availability of past snapshots, fields of authors, works, ratings and reading log.
 - [ ] 1.4 Check whether language and year are available on works or only on editions: the subset filter depends on it.
