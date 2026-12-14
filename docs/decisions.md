@@ -103,3 +103,16 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - Moving from the sample to the full subset means changing the active value set, not the code.
   - The T-SQL of the Warehouse is not among the items that can read the library: the pipeline passes the values to gold.
   - To check in phase 3: whether the active value set is saved in Git, and whether the library can set the default lakehouse of the notebooks.
+
+## D9. One folder per layer, under `fabric/`
+
+- **Status:** accepted (step 2.3.5, 2026-12-14)
+- **Context:** the Git integration mirrors the folders of the workspace in the repository and the other way round, so one choice sets both.
+- **Decision:** the workspace is connected to the `fabric/` folder of the repository, with the folders `bronze`, `silver`, `gold`, `orchestration` and `report`.
+- **Alternatives considered:**
+  - *All the items at the same level.* Simpler, and the name prefixes already group the items by type, but the list gets long and does not show the flow of the data.
+  - *Connecting the workspace to the root of the repository.* The Fabric items would be mixed with the documents.
+- **Consequences:**
+  - Repository and workspace show the medallion architecture at first sight.
+  - After moving an item in Fabric, the change must be committed before an update, otherwise the structure in Git overwrites the one in the workspace.
+  - Empty folders are not saved in Git: each one appears with its first item.

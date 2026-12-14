@@ -98,21 +98,20 @@ When a choice is made, replace the alternatives with the chosen option.
 
 ## Repository structure
 
-Fabric items are saved by the Git integration, one folder per item, in the format set by Fabric:
+The workspace is connected to the `fabric/` folder. The Git integration mirrors the workspace folders and saves every item in its own folder, in the format set by Fabric (D9 in `docs/decisions.md`):
 
 ```
-<name>.Lakehouse/        lakehouse definition
-<name>.Warehouse/        warehouse definition
-<name>.Notebook/         notebook (notebook-content.py and metadata)
-<name>.DataPipeline/     pipeline
-<name>.VariableLibrary/  variable library
-<name>.SemanticModel/    semantic model
-<name>.Report/           Power BI report
-docs/                    reference documents (see below)
-README.md                description, architecture and installation instructions
+fabric/
+  bronze/           lh_bronze.Lakehouse, ingestion notebooks (<name>.Notebook)
+  silver/           lh_silver.Lakehouse, cleaning and linking notebooks
+  gold/             wh_gold.Warehouse
+  orchestration/    pipeline (<name>.DataPipeline), variable library (<name>.VariableLibrary)
+  report/           semantic model (<name>.SemanticModel), Power BI report (<name>.Report)
+docs/               reference documents (see below)
+README.md           description, architecture and installation instructions
 ```
 
-The exact layout (folders per layer or flat workspace) is a choice of phase 2, to be recorded in `docs/decisions.md`.
+Empty folders are not saved in Git: each one appears with its first item. After moving an item in Fabric, **Commit** before **Update**, otherwise the structure in Git overwrites the one in the workspace.
 
 ## Reference documents
 

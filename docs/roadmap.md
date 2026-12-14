@@ -52,7 +52,7 @@ The order is that of a real data project: first understand what is needed and wh
   - [x] 2.3.2 Gold in the Lakehouse or in a Warehouse with T-SQL.
   - [x] 2.3.3 Ingestion with a notebook or with the Copy data activity.
   - [x] 2.3.4 Parameters in the variable library or in the notebook parameter cell.
-  - [ ] 2.3.5 Layout of the items in the repository: folders per layer or flat.
+  - [x] 2.3.5 Layout of the items in the repository: folders per layer or flat.
   - [ ] 2.3.6 How to test the code in Fabric before the merge, given that the workspace is connected to `main`.
 - [ ] 2.4 Documentation: `docs/decisions.md` with the choices and the discarded alternatives, architecture diagram.
 
@@ -60,7 +60,7 @@ The order is that of a real data project: first understand what is needed and wh
 
 - [ ] 3.1 Activate the trial capacity, if it is not active yet, and record the expiry date.
 - [ ] 3.2 Create the dedicated workspace and assign the capacity to it.
-- [ ] 3.3 Connect the workspace to the GitHub repository. If the tenant blocks the integration, stop and rethink the way of working.
+- [ ] 3.3 Connect the workspace to the `fabric/` folder of the GitHub repository (D9). If the tenant blocks the integration, stop and rethink the way of working.
 - [ ] 3.4 Create `lh_bronze`, `lh_silver` and `wh_gold` (D5, D6).
 - [ ] 3.5 Try the full round trip: push and **Update** in Fabric; change in Fabric, **Commit** and local pull.
 - [ ] 3.6 Check what ends up in Git and what does not, also for the Warehouse, whose Git integration is in preview (if it does not work, go back to a lakehouse for gold, D6), and what happens to the default lakehouse of the notebooks.
