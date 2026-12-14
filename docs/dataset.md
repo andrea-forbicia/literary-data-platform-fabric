@@ -1,6 +1,21 @@
 # Dataset
 
-Sources of the project. The reference is [`docs/dataset.md` of `literary-data-platform`](https://github.com/andrea-forbicia/literary-data-platform/blob/main/docs/dataset.md): sources, access rules and subset are the same. This file records what this project uses and where it differs.
+Sources of the project. The reference is [`docs/dataset.md` of `literary-data-platform`](https://github.com/andrea-forbicia/literary-data-platform/blob/main/docs/dataset.md): sources and access rules are the same. The subset filter chosen here (D2) still has to be carried over there. This file records what this project uses and where it differs.
+
+## Subset
+
+Fiction first published between 1800 and 1930, selected on the Open Library works (D2 in `docs/decisions.md`).
+
+| Source | Rule |
+| --- | --- |
+| Open Library works | Year from `first_publish_date` between 1800 and 1930, and at least one fiction subject |
+| Open Library authors | Only the authors of the selected works |
+| Ratings and reading log | Only the entries of the selected works |
+| Project Gutenberg | `Type` is `Text`. No filter on language, period or genre: a book enters the analysis when it is linked to a selected work |
+
+- **Language is not controlled**: the subset also contains works that are not in English.
+- **Works without a year or without subjects are excluded.** They are counted in phase 5. If too many are lost, the editions dump (extension E.1) is the way to recover them.
+- The exact rule for "fiction subject" is written in phase 5 on the real values. It must not catch `Nonfiction`.
 
 ## Project Gutenberg
 
@@ -27,16 +42,16 @@ Size and `Last-Modified` are the same as in the snapshot of 2026-12-08 measured 
 | `Type` | Text, Sound, Dataset, Image and others (7 values) | Filter: `Text` only |
 | `Issued` | Date the book entered Project Gutenberg | Not the publication year |
 | `Title` | Title, with a line break in 10,943 records | Matching with Open Library |
-| `Language` | One or more language codes | Filter: English |
+| `Language` | One or more language codes | Descriptive, not a filter |
 | `Authors` | Free text with life dates, for example `Jefferson, Thomas, 1743-1826`; empty in 165 records | Matching with Open Library |
-| `Subjects`, `LoCC`, `Bookshelves` | Subjects, Library of Congress class, shelves | Candidates for the fiction filter |
+| `Subjects`, `LoCC`, `Bookshelves` | Subjects, Library of Congress class, shelves | Descriptive, not a filter |
 
 `Authors`, `Subjects`, `LoCC` and `Bookshelves` hold several values separated by `"; "`.
 
 ### Consequences for the project
 
 - **Quoted fields contain line breaks**, so the file has 91,015 physical lines for 79,769 records. It must be read as multi-line CSV, never line by line.
-- **There is no publication year.** The 1800-1930 period cannot be applied to this source directly: it is either estimated from the authors' life dates or taken from the linked Open Library work. Decided in step 1.6.
+- **There is no publication year.** The 1800-1930 period cannot be applied to this source directly: it is taken from the linked Open Library work.
 - **There is no author ID.** Authors are identified by name and life dates.
 - **The same title can appear several times**, as different editions or split into parts. The matching must allow several ebooks for one work.
 - **The mirror only serves the current catalogue.** Past snapshots cannot be downloaded, so the incremental load cannot be tested with old Gutenberg files.
@@ -80,7 +95,7 @@ Checked on the first rows of each file (6,473 ratings, 7,268 reading log entries
 
 ### Consequences for the project
 
-- **The language filter cannot be applied to works alone**, and the publication year is missing for many of them. How to choose the subset is decided in step 1.6.
+- **The language filter cannot be applied to works alone**, and the publication year is missing for many of them. The subset follows from this (D2).
 - **Streaming would be a simulation**, because events have no time of day.
 - **Past dumps are available** on archive.org (`ol_exports` collection), so the incremental load can be tested with two real snapshots.
 - **The `_latest` URL changes target every month.** The real date must be read from the redirect and saved in the manifest, otherwise two runs could mix different dumps.
