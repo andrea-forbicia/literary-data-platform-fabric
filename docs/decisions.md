@@ -25,3 +25,16 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - The sources to download stay at about 5 GB.
   - Works without a year or without subjects are lost. The results describe the works that Open Library documents well, probably the better known ones. The loss is measured in phase 5.
   - The README must not describe the subset as English-language.
+
+## D3. Ratings and reading log: original rows, fully overwritten
+
+- **Status:** accepted (step 2.2.1, 2026-12-14)
+- **Context:** the two dumps have no user or event identifier. Identical rows exist (0.5% of the ratings and 3.9% of the reading log entries read in a first check, see `docs/data-model.md`) and can be different users. Without a unique key, a MERGE cannot tell which row to update, and removing identical rows would probably delete real readers.
+- **Decision:** silver keeps one row per source row, without deduplication, and both tables are fully overwritten from every dump.
+- **Alternatives considered:**
+  - *Rows aggregated by work, day and rating (or shelf), with a count.* It gives a unique key and allows a MERGE, but the detail is lost already in silver, and the MERGE must also delete the combinations that disappear from the source.
+- **Consequences:**
+  - A rerun gives the same result, and entries removed from the source disappear, because every dump is a complete snapshot.
+  - Uniqueness cannot be checked: the check is on the number of rows read, discarded and written.
+  - The two tables are rewritten completely at every load.
+  - The project shows both load patterns: incremental with MERGE for works and authors, full for ratings and reading log.

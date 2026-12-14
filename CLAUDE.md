@@ -121,6 +121,7 @@ Read them only when needed, not in every session.
 - `docs/requirements.md`: questions the platform must answer, definitions and limits.
 - `docs/dataset.md`: sources, formats, access rules, licences, subset.
 - `docs/architecture.md`: flow, layers and Fabric items, with the reasons.
+- `docs/data-model.md`: tables, keys and relationships of silver and gold.
 - `docs/decisions.md`: technical choices with reasons and discarded alternatives.
 - `docs/metrics.md`: real measured numbers (rows, durations, capacity consumption).
 - `docs/setup.md`: steps to recreate the project on a new Fabric account.

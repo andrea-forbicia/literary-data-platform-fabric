@@ -45,7 +45,7 @@ The order is that of a real data project: first understand what is needed and wh
 
 - [x] 2.1 Draw the architecture: flow from the sources to the report, with the Fabric items of every layer.
 - [ ] 2.2 Design the data model:
-  - [ ] 2.2.1 Silver tables, keys and relationships.
+  - [x] 2.2.1 Silver tables, keys and relationships.
   - [ ] 2.2.2 Draft of the star schema, with the grain of every fact table, starting from the questions of step 1.1.
 - [ ] 2.3 Decide, with two options proposed each time:
   - [ ] 2.3.1 A single lakehouse with one schema per layer, or one lakehouse per layer.
@@ -94,7 +94,7 @@ The order is that of a real data project: first understand what is needed and wh
   - [ ] 5.2.5 Clean ratings and reading log.
   - [ ] 5.2.6 Apply the subset filter, counting the works lost for a missing year or missing subjects.
 - [ ] 5.3 Incremental load:
-  - [ ] 5.3.1 Deduplicate the source, then MERGE on the source key, updating only the more recent revisions.
+  - [ ] 5.3.1 Deduplicate the source, then MERGE on the source key, updating only the more recent revisions. Ratings and reading log are fully overwritten instead (D3).
   - [ ] 5.3.2 Decide what to do with records that disappear from the new snapshot.
   - [ ] 5.3.3 Test with two snapshots, or with a second sample built for the purpose and declared as such.
 - [ ] 5.4 Rerun the notebooks and check that the counts do not change.

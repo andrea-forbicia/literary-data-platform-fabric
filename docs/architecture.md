@@ -48,7 +48,7 @@ flowchart LR
 | Layer | Content | Fabric item | Written by | Guarantee |
 | --- | --- | --- | --- | --- |
 | Bronze | Original files, unchanged, one folder per source and date, with a manifest | Lakehouse, Files area | Ingestion | What the source published can always be read again |
-| Silver | Typed and deduplicated tables, subset applied, links between the two sources | Lakehouse, Delta tables | PySpark notebooks, MERGE | One row per key, also after a rerun |
+| Silver | Typed and deduplicated tables, subset applied, links between the two sources | Lakehouse, Delta tables | PySpark notebooks: MERGE, or full overwrite for ratings and reading log (D3) | A rerun creates no duplicates |
 | Gold | Star schema that answers Q1-Q4 of `docs/requirements.md` | Delta tables, item to be decided (2.3.2) | PySpark or T-SQL (2.3.2) | Only data that passed the blocking checks |
 | Serving | Measures and relationships, report | Semantic model in Direct Lake, Power BI report | - | Same numbers as the SQL queries on gold |
 
