@@ -23,10 +23,12 @@ The questions the platform must answer. They drive the data model: a source, a c
 - **Q3 and Q4 depend on the matching.** A missed match makes an available work look unavailable, so both are read together with the precision and recall of phase 6.
 - **Open Library users are not all readers.** The results describe the activity on that site only.
 
-## Assumptions to verify
+## Assumptions
 
-| Assumption | Step |
+Checked on 2026-12-14, details in `docs/dataset.md`.
+
+| Assumption | Result |
 | --- | --- |
-| Ratings and reading log refer to a work, and the reading log tells the shelves apart | 1.3 |
-| The year of first publication is available on works, with few missing values | 1.4 |
-| The subset filter (English-language fiction) can be applied to works without the editions dump | 1.4 |
+| Ratings and reading log refer to a work, and the reading log tells the shelves apart | Confirmed (step 1.3) |
+| The year of first publication is available on works, with few missing values | Only in part: available on works, but missing in about half of the rows read (step 1.4) |
+| The subset filter (English-language fiction) can be applied to works without the editions dump | Not confirmed: works have no language (step 1.4). To be settled in step 1.6 |

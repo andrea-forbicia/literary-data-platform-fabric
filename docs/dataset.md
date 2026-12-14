@@ -45,8 +45,46 @@ Size and `Last-Modified` are the same as in the snapshot of 2026-12-08 measured 
 
 - Catalogue files from a mirror are an allowed route; automated access to the pages of `www.gutenberg.org` is not. Read by the open source version on 2026-12-08.
 - The CSV is declared as updated weekly, but on 2026-12-14 it was more than a month old. The pipeline must treat an unchanged file as normal, not as an error.
-- **To be verified:** the licence of the catalogue metadata, as distinct from the book texts. The site refused the connection on 2026-12-14.
+- **`www.gutenberg.org` is blocked in Italy at DNS level**, following a court order of 2020. On 2026-12-14 the name resolved to an address of the internet provider, through a rule named `inibizioni.rpz`. The project does not bypass the block and does not need the site: the PGLAF mirror is a different host and answers normally.
+- **Not verified:** the licence of the catalogue metadata, as distinct from the book texts, because the page that may state it is on the blocked site.
 
 ## Open Library
 
-To be analysed in steps 1.3-1.5.
+### What we use
+
+Monthly dumps, read through `https://openlibrary.org/data/ol_dump_<name>_latest.txt.gz`, which redirects to a dated file on archive.org. Sizes from the HTTP headers of the dump of 2026-11-30, read on 2026-12-14.
+
+| Dump | Compressed size | Columns |
+| --- | --- | --- |
+| Authors | 793,263,272 bytes | Type, key, revision, last modified, JSON |
+| Works | 4,123,004,703 bytes | Type, key, revision, last modified, JSON |
+| Ratings | 9,543,143 bytes | Work key, edition key, rating, date |
+| Reading log | 128,147,516 bytes | Work key, edition key, shelf, date |
+| **Total** | **5,053,958,634 bytes** | |
+| Editions (not planned) | 12,739,698,596 bytes | Type, key, revision, last modified, JSON |
+
+The four dumps together are just above the 5 GB threshold of `CLAUDE.md`, so the download in phase 4 needs confirmation.
+
+### Format
+
+Checked on the first rows of each file (6,473 ratings, 7,268 reading log entries, 16,222 works, 17,095 authors), without downloading the whole files. **These rows are not a random sample:** the percentages are indicative and must be measured again in phase 5.
+
+- All files are tab-separated and gzip-compressed, without a header.
+- Ratings go from 1 to 5. A missing edition is written as `\N`.
+- The reading log has four shelves: `Want to Read`, `Currently Reading`, `Already Read` and `Stopped Reading`. Most entries are `Want to Read`.
+- Ratings and reading log only have the date, without the time.
+- Ratings and reading log have no user identifier: there is nothing to anonymise.
+- Works have no language field. Language is only on editions.
+- `first_publish_date` is present in 47.9% of the works read, `subjects` in 56.8%.
+- `birth_date` is present in 8.6% of the authors read.
+
+### Consequences for the project
+
+- **The language filter cannot be applied to works alone**, and the publication year is missing for many of them. How to choose the subset is decided in step 1.6.
+- **Streaming would be a simulation**, because events have no time of day.
+- **Past dumps are available** on archive.org (`ol_exports` collection), so the incremental load can be tested with two real snapshots.
+- **The `_latest` URL changes target every month.** The real date must be read from the redirect and saved in the manifest, otherwise two runs could mix different dumps.
+
+### Licence
+
+CC0 according to the open source version. The dump page itself does not state a licence.

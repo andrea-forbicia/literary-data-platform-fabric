@@ -34,10 +34,10 @@ The order is that of a real data project: first understand what is needed and wh
 ## Phase 1 - Analysis and requirements
 
 - [x] 1.1 Write the questions the platform must answer, for example: most read works, ratings by decade, share of works with a text available on Gutenberg.
-- [ ] 1.2 Analyse Project Gutenberg: catalogue columns, licence, access rules, update frequency. Start from what the open source version has already verified.
-- [ ] 1.3 Analyse Open Library: dump format, real size of every file, availability of past snapshots, fields of authors, works, ratings and reading log.
-- [ ] 1.4 Check whether language and year are available on works or only on editions: the subset filter depends on it.
-- [ ] 1.5 Check whether ratings and reading log contain user identifiers; if so, plan to discard them.
+- [x] 1.2 Analyse Project Gutenberg: catalogue columns, licence, access rules, update frequency. Start from what the open source version has already verified.
+- [x] 1.3 Analyse Open Library: dump format, real size of every file, availability of past snapshots, fields of authors, works, ratings and reading log.
+- [x] 1.4 Check whether language and year are available on works or only on editions: the subset filter depends on it.
+- [x] 1.5 Check whether ratings and reading log contain user identifiers; if so, plan to discard them.
 - [ ] 1.6 Define the scope: English-language fiction, about 1800-1930, aligned with the open source version. The texts of the Gutenberg books are out of scope: they served the AI layer, which is not part of this project.
 - [ ] 1.7 Documentation: `docs/dataset.md` (reference to the open source version plus the differences).
 
