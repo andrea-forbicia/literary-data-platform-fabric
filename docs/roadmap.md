@@ -44,9 +44,9 @@ The order is that of a real data project: first understand what is needed and wh
 ## Phase 2 - Design
 
 - [x] 2.1 Draw the architecture: flow from the sources to the report, with the Fabric items of every layer.
-- [ ] 2.2 Design the data model:
+- [x] 2.2 Design the data model:
   - [x] 2.2.1 Silver tables, keys and relationships.
-  - [ ] 2.2.2 Draft of the star schema, with the grain of every fact table, starting from the questions of step 1.1.
+  - [x] 2.2.2 Draft of the star schema, with the grain of every fact table, starting from the questions of step 1.1.
 - [ ] 2.3 Decide, with two options proposed each time:
   - [ ] 2.3.1 A single lakehouse with one schema per layer, or one lakehouse per layer.
   - [ ] 2.3.2 Gold in the Lakehouse or in a Warehouse with T-SQL.

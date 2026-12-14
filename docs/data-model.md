@@ -1,6 +1,6 @@
 # Data model
 
-**Draft (step 2.2).** Table names may get a schema or a prefix per layer (step 2.3.1). Column details are confirmed on the real data in phase 5.
+Design of step 2.2. Table names may get a schema or a prefix per layer (step 2.3.1). Column details are confirmed on the real data in phase 5.
 
 ## Silver
 
@@ -97,3 +97,78 @@ They are stored one row per source row and fully rewritten from every dump (D3 i
 | `ol_work_authors`, `pg_book_authors` | Follow their parent record: when it changes, its rows are replaced | A MERGE on the pairs alone would keep an author removed from the source |
 | `ol_ratings`, `ol_reading_log` | Full overwrite | No key, and every dump is a complete snapshot |
 | `work_book_links` | Decided in phase 6 | Depends on the matching rule |
+
+## Gold
+
+```mermaid
+erDiagram
+    dim_work ||--o{ fact_rating : "rated in"
+    dim_date ||--o{ fact_rating : "on"
+    dim_work ||--o{ fact_reading_log : "logged in"
+    dim_date ||--o{ fact_reading_log : "on"
+    dim_work ||--o{ bridge_work_author : "has"
+    dim_author ||--o{ bridge_work_author : "writes"
+
+    dim_work {
+        bigint work_sk PK
+        string work_key
+        string title
+        int first_publish_year
+        int first_publish_decade
+        boolean is_on_gutenberg
+    }
+    dim_author {
+        bigint author_sk PK
+        string author_key
+        string name
+        int birth_year
+        int death_year
+    }
+    bridge_work_author {
+        bigint work_sk PK, FK
+        bigint author_sk PK, FK
+    }
+    dim_date {
+        int date_sk PK
+        date full_date
+        int year
+        int month
+    }
+    fact_rating {
+        bigint work_sk FK
+        int date_sk FK
+        int rating
+    }
+    fact_reading_log {
+        bigint work_sk FK
+        int date_sk FK
+        string shelf
+    }
+```
+
+### Grain
+
+| Fact table | One row is | Measures |
+| --- | --- | --- |
+| `fact_rating` | One rating given to a work on a day | Number of ratings, average rating |
+| `fact_reading_log` | One entry of a work on a shelf on a day | Number of entries (factless: rows are counted) |
+
+The grain is the single event, not a daily count (D4 in `docs/decisions.md`). The fact tables have no unique key: the check is that they have as many rows as silver.
+
+### How the questions are answered
+
+| # | Tables | Attention to |
+| --- | --- | --- |
+| Q1 | `fact_reading_log`, `dim_work`, bridge, `dim_author` | Only the `Already Read` shelf. A work with two authors counts for both, but once in the total |
+| Q2 | `fact_rating`, `dim_work` | The decade is that of publication, not of the rating |
+| Q3 | `dim_work`, `fact_reading_log` | Start from `dim_work`: works never read count as zero, otherwise median and average are too high |
+| Q4 | `dim_work`, bridge, `dim_author` | No fact table needed: works are counted |
+
+### Choices
+
+- **Two fact tables, not one.** Ratings and reading log are different events with different measures. They share `dim_work` and `dim_date` (conformed dimensions), so they can be compared without joining the facts to each other, which would multiply the rows.
+- **Surrogate keys** keep gold independent from the source keys, allow an "unknown" row and make SCD type 2 possible (steps 7.2-7.4).
+- **The author is not in the fact tables.** An event concerns a work: one row per author would count it several times. The bridge keeps the relationship (step 7.6).
+- **`is_on_gutenberg` is an attribute of the work**, computed from the links in silver. The single ebooks are not in gold because no question needs them.
+- **`shelf` stays in the fact table** (degenerate dimension): it has four values and no other attribute.
+- **`dim_date` describes the day of the event.** The publication year is an attribute of the work, because only the year is known.

@@ -38,3 +38,16 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - Uniqueness cannot be checked: the check is on the number of rows read, discarded and written.
   - The two tables are rewritten completely at every load.
   - The project shows both load patterns: incremental with MERGE for works and authors, full for ratings and reading log.
+
+## D4. Grain of the fact tables: one row per event
+
+- **Status:** accepted (step 2.2.2, 2026-12-14)
+- **Context:** the grain says what one row of a fact table is, and the measures depend on it. Ratings and reading log entries have no identifier and no attributes besides work, day and rating (or shelf).
+- **Decision:** one row per rating and one row per reading log entry, the finest grain available.
+- **Alternatives considered:**
+  - *One row per work, day and rating (or shelf), with a count.* It loses no information and gives a unique key, but averages must be weighted by the count: a plain average would be wrong without any visible error. In the rows read in a first check it would remove only 0.6% of the ratings and 7.5% of the reading log entries.
+- **Consequences:**
+  - Measures are simple: count of the rows, average of the rating.
+  - `fact_reading_log` has no numeric measure (factless fact table).
+  - There is no unique key to check: the number of rows is compared with silver.
+  - The saving of the alternative was measured on a partial, not random sample. It can be measured again on the full subset in phase 11.
