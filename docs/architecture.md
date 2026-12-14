@@ -1,7 +1,5 @@
 # Architecture
 
-Labels marked `2.3.x` depend on a choice still open in `docs/roadmap.md`; they are replaced as the choices are made.
-
 ## Flow
 
 ```mermaid
@@ -13,7 +11,7 @@ flowchart LR
 
     subgraph FAB["Microsoft Fabric workspace"]
         subgraph PIPE["Data Factory pipeline"]
-            ING["Ingestion<br/>(2.3.3: notebook or Copy data)"]
+            ING["Ingestion<br/>Python notebooks"]
             CLEAN["Cleaning<br/>PySpark notebooks"]
             LINK["Source linking<br/>PySpark notebook"]
             DQ{"Quality<br/>checks"}
@@ -47,7 +45,7 @@ flowchart LR
 
 | Layer | Content | Fabric item | Written by | Guarantee |
 | --- | --- | --- | --- | --- |
-| Bronze | Original files, unchanged, one folder per source and date, with a manifest | `lh_bronze`, Files area | Ingestion | What the source published can always be read again |
+| Bronze | Original files, unchanged, one folder per source and date, with a manifest | `lh_bronze`, Files area | Ingestion notebooks (D7) | What the source published can always be read again |
 | Silver | Typed and deduplicated tables, subset applied, links between the two sources | `lh_silver`, Delta tables | PySpark notebooks: MERGE, or full overwrite for ratings and reading log (D3) | A rerun creates no duplicates |
 | Gold | Star schema that answers Q1-Q4 of `docs/requirements.md` | `wh_gold`, Warehouse | T-SQL | Only data that passed the blocking checks |
 | Serving | Measures and relationships, report | Semantic model in Direct Lake, Power BI report | - | Same numbers as the SQL queries on gold |

@@ -78,7 +78,7 @@ When a choice is made, replace the alternatives with the chosen option.
 | Silver | Delta tables in the Lakehouse | decided |
 | Gold | Warehouse `wh_gold` with T-SQL | decided (Git integration in preview, to be verified in phase 3) |
 | Transformation | PySpark notebooks up to silver (Spark SQL where needed), T-SQL for gold | decided |
-| Ingestion | Notebook or Copy data activity in a pipeline | to be decided (phase 2) |
+| Ingestion | Python notebooks, run by the pipeline | decided |
 | Orchestration | Data Factory pipeline | decided |
 | Parameters | Fabric variable library or notebook parameter cell | to be decided (phase 2) |
 | Data quality | PySpark checks with a log table | to be decided (phase 8) |

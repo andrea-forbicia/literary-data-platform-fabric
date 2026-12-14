@@ -78,3 +78,16 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - Primary and foreign keys can only be declared as `NOT ENFORCED`: the quality checks are still needed.
   - Silver is read through the SQL analytics endpoint of `lh_silver`, which can lag behind a Spark write: the pipeline refreshes it before loading gold.
   - The Git integration of the Warehouse is in preview. If it does not work in phase 3, gold goes back to a lakehouse; bronze and silver do not change.
+
+## D7. Ingestion with notebooks
+
+- **Status:** accepted (step 2.3.3, 2026-12-14)
+- **Context:** five compressed files are downloaded from public URLs and saved unchanged. The rules of phase 4 also require skipping files already present, giving the final name only to complete downloads, and a manifest with URL, date, size, SHA-256 and `Last-Modified`. The real date of an Open Library dump must be read from the redirect of the `_latest` URL.
+- **Decision:** the download is done in Python notebooks, run by the pipeline.
+- **Alternatives considered:**
+  - *Copy data activity in the pipeline.* It is the standard Data Factory tool, with retries and monitoring built in, and it can copy files unchanged from HTTP. The documentation of the HTTP connector does not describe checksums or a manifest, so a notebook would be needed anyway and the logic would be split in two. It also needs a connection for each site, to be created again by hand on a new account.
+- **Consequences:**
+  - All the download logic is in one place, in Git, and can be reviewed in a pull request.
+  - Retries, timeouts and interrupted downloads must be handled in the code.
+  - A compute session stays busy during the download, also for the 4 GB works dump: the duration is recorded in `docs/metrics.md`.
+  - Data Factory is used for the orchestration (phase 9).

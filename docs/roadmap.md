@@ -50,7 +50,7 @@ The order is that of a real data project: first understand what is needed and wh
 - [ ] 2.3 Decide, with two options proposed each time:
   - [x] 2.3.1 A single lakehouse with one schema per layer, or one lakehouse per layer.
   - [x] 2.3.2 Gold in the Lakehouse or in a Warehouse with T-SQL.
-  - [ ] 2.3.3 Ingestion with a notebook or with the Copy data activity.
+  - [x] 2.3.3 Ingestion with a notebook or with the Copy data activity.
   - [ ] 2.3.4 Parameters in the variable library or in the notebook parameter cell.
   - [ ] 2.3.5 Layout of the items in the repository: folders per layer or flat.
   - [ ] 2.3.6 How to test the code in Fabric before the merge, given that the workspace is connected to `main`.
