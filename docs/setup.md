@@ -108,9 +108,19 @@ Replace `<workspace>` with the name of the workspace you deployed to.
    fab get <workspace>.Workspace/vl_literary.VariableLibrary -q properties.activeValueSetName
    ```
 
-4. The notebook is bound to the lakehouse of its own workspace. In the Fabric portal, open `nb_bronze_openlibrary` and run its code cell. In the log, `currentWorkspaceName` and `defaultLakehouseWorkspaceName` must both be your workspace, `defaultLakehouseName` must be `lh_bronze`, and `vl_literary.environment` must be `dev` or `main`.
+4. The notebooks are bound to the lakehouse of their own workspace. Export one and compare its two IDs with the IDs of `lh_bronze` and of the workspace; the export runs nothing:
 
-The deployment log does not say whether the ID replacements of `deploy/parameter.yml` found anything: check 4 is the only proof.
+   ```powershell
+   New-Item -ItemType Directory -Force $env:TEMP\nb-check
+   fab export <workspace>.Workspace/nb_bronze_openlibrary.Notebook -o $env:TEMP\nb-check --format .py -f
+   Select-String -Path $env:TEMP\nb-check\nb_bronze_openlibrary.Notebook\notebook-content.py -Pattern '"default_lakehouse(_workspace_id)?":'
+   fab get <workspace>.Workspace/lh_bronze.Lakehouse -q id
+   fab get <workspace>.Workspace -q id
+   ```
+
+   `default_lakehouse` must be the ID of `lh_bronze` and `default_lakehouse_workspace_id` the ID of the workspace. Do not run `nb_bronze_openlibrary` to check this: it downloads about 5 GB (step 7).
+
+The deployment log does not say whether the ID replacements of `deploy/parameter.yml` found anything: check 4 is the proof. When the notebooks run (step 7), their first log line repeats it: workspace, default lakehouse and `vl_literary.environment`.
 
 ## 7. Load bronze
 

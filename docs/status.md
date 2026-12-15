@@ -9,7 +9,7 @@ Update this file at the end of every session.
 - **Fabric trial expiry date:** around 2027-02-06 (about 54 days left on 2026-12-14).
 - **Open notes:**
   - The tenant blocks the connection to GitHub: the code is deployed with the Fabric CLI (D11). Sign-in and `fab deploy` work on this tenant (steps 3.3 to 3.5).
-  - The deployment log does not report how many `find_replace` rules matched: a wrong `find_value` deploys without errors. The check is the log of the context cell of the notebook in the target workspace.
+  - The deployment log does not report how many `find_replace` rules matched: a wrong `find_value` deploys without errors. The check is the default lakehouse of a notebook exported from the target workspace (`docs/setup.md`, check 4), and the first log line of every ingestion run (workspace, default lakehouse, value set).
   - Fabric notebook sessions log in UTC: write the dates of the phase 4 manifest in UTC explicitly.
   - `fab export` (CLI 1.9.0) cannot export Lakehouse and Warehouse items: their definitions are written by hand (D12).
   - Trial capacity of size FTL64 (64 CU); region not recorded yet.

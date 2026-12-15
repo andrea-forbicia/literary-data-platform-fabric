@@ -50,6 +50,7 @@ import re
 import notebookutils
 
 logger = get_logger("nb_bronze_openlibrary")  # defined in nb_bronze_common
+log_run_context(logger)
 
 variables = notebookutils.variableLibrary.getLibrary("vl_literary")
 url_template = variables.openlibrary_dump_url_template
@@ -67,7 +68,7 @@ for name in dump_names:
         raise ValueError(f"{latest_url} redirects to {dated_url}: no dated file name, the date folder cannot be chosen")
     file_name, dump_date = match.groups()
     logger.info("%s -> %s", latest_url, dated_url)
-    downloaded = download_to_bronze(dated_url, f"{source_folder}/{dump_date}", file_name, logger)
+    downloaded = download_to_bronze(dated_url, f"{source_folder}/{dump_date}", file_name, logger)  # assigned: the notebook would print True or False
 
 # METADATA ********************
 

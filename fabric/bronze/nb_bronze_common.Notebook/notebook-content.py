@@ -22,9 +22,10 @@
 # 
 # - the original file is saved unchanged in `Files/<source>/<date>/` (D16);
 # - a file that already exists is never downloaded again or overwritten;
-# - the file is written as `<name>.part` and gets its final name only when complete, so a final name always means a complete file;
-# - limited retries with a growing wait, only for errors that can go away (network, timeout, HTTP 5xx and 429), and a generic User-Agent;
-# - each complete file gets an entry in `_manifest.json` of its folder (D18): URL, final URL after the redirects, size, SHA-256, `Last-Modified` and download time, in UTC.
+# - the file is written as `<name>.<run id>.part` and gets its final name only when complete, so a final name always means a complete file; the run id keeps two runs started at the same time from writing into the same temporary file;
+# - limited retries with a growing wait, only for network errors that can go away (connection, timeout, HTTP 5xx and 429), and a generic User-Agent; a local error, such as a full disk or a missing permission, fails at once;
+# - each complete file gets an entry in `_manifest.json` of its folder (D18): URL, final URL after the redirects, size, SHA-256, `Last-Modified` and download time, in UTC;
+# - every run logs where it runs: workspace, default lakehouse and active value set of `vl_literary`, so the log of a deployed notebook proves that it is bound to its own workspace.
 
 # CELL ********************
 
@@ -36,8 +37,11 @@ import os
 import time
 import urllib.error
 import urllib.request
+import uuid
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
+
+import notebookutils
 
 LAKEHOUSE_ROOT = "/lakehouse/default"  # local mount of the default lakehouse in a notebook session
 USER_AGENT = "literary-data-platform/0.1 (Python urllib)"  # generic: names the tool, not a person
@@ -47,6 +51,7 @@ RETRY_WAIT_SECONDS = 10  # 10 s after the first failure, 20 s after the second
 CHUNK_BYTES = 8 * 1024 * 1024  # the file is streamed: never more than 8 MB in memory
 MANIFEST_NAME = "_manifest.json"
 PART_SUFFIX = ".part"
+RUN_ID = uuid.uuid4().hex[:8]  # one per session: names the temporary files of this run
 
 
 class IncompleteDownload(ConnectionError):
@@ -63,6 +68,15 @@ def get_logger(name: str) -> logging.Logger:
         handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
         logger.addHandler(handler)
     return logger
+
+
+def log_run_context(logger: logging.Logger) -> None:
+    """Log the workspace, the default lakehouse and the active value set this run uses."""
+    context = notebookutils.runtime.context
+    environment = notebookutils.variableLibrary.getLibrary("vl_literary").environment
+    logger.info("Run %s in workspace %s, default lakehouse %s of workspace %s, vl_literary.environment = %s",
+                RUN_ID, context["currentWorkspaceName"], context["defaultLakehouseName"],
+                context["defaultLakehouseWorkspaceName"], environment)
 
 
 def local_path(relative_path: str) -> str:
@@ -84,7 +98,9 @@ def http_date_to_utc(value: str | None) -> str | None:
 def _is_retryable(error: Exception) -> bool:
     if isinstance(error, urllib.error.HTTPError):
         return error.code >= 500 or error.code == 429  # a 404 or 403 does not go away by retrying
-    return isinstance(error, (OSError, http.client.HTTPException))  # network errors and timeouts
+    # Network errors only: URLError (DNS, refused connection), timeouts, connections closed early,
+    # truncated HTTP responses. A local OSError (full disk, permission) does not go away by waiting.
+    return isinstance(error, (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException))
 
 
 def with_retries(action, description: str, logger: logging.Logger):
@@ -140,16 +156,17 @@ def add_to_manifest(folder: str, entry: dict) -> None:
     entries = [e for e in read_manifest(folder) if e["file_name"] != entry["file_name"]]
     entries.append(entry)
     path = local_path(f"{folder}/{MANIFEST_NAME}")
-    with open(path + PART_SUFFIX, "w", encoding="utf-8") as file:
+    part_path = f"{path}.{RUN_ID}{PART_SUFFIX}"
+    with open(part_path, "w", encoding="utf-8") as file:
         json.dump({"files": sorted(entries, key=lambda e: e["file_name"])}, file, indent=2)
-    os.replace(path + PART_SUFFIX, path)
+    os.replace(part_path, path)
 
 
 def _download_once(url: str, part_path: str) -> dict:
     """One attempt: stream the file into part_path, computing size and SHA-256 on the way."""
     digest = hashlib.sha256()
     size = 0
-    with _open(url) as response, open(part_path, "wb") as file:  # "wb" drops a .part left by a failed attempt
+    with _open(url) as response, open(part_path, "wb") as file:  # "wb" drops what a failed attempt of this run wrote
         expected = response.headers.get("Content-Length")
         for chunk in iter(lambda: response.read(CHUNK_BYTES), b""):
             file.write(chunk)
@@ -169,6 +186,7 @@ def download_to_bronze(url: str, folder: str, file_name: str, logger: logging.Lo
     """Save the file at `url` as `folder/file_name` unless it is already there.
 
     Returns True when the file was downloaded, False when it already existed.
+    The duration in the manifest includes the waits between attempts.
     """
     final_path = local_path(f"{folder}/{file_name}")
     if os.path.exists(final_path):
@@ -176,11 +194,19 @@ def download_to_bronze(url: str, folder: str, file_name: str, logger: logging.Lo
             # The run stopped between the rename and the manifest: the file is complete
             # (it has its final name), so its entry is rebuilt instead of downloading it again.
             logger.warning("%s/%s has no manifest entry: recording it from the local file", folder, file_name)
+            remote = head(url, logger)
+            local_size = os.path.getsize(final_path)
+            if remote["size_bytes"] != local_size:
+                # The source has changed since the download: its headers do not describe the local file.
+                logger.warning("%s/%s: %d bytes on disk, %s at the source: final URL and Last-Modified not recorded",
+                               folder, file_name, local_size, remote["size_bytes"])
+                remote = {"final_url": None, "last_modified_utc": None}
             add_to_manifest(folder, {
                 "file_name": file_name,
                 "url": url,
-                **head(url, logger),
-                "size_bytes": os.path.getsize(final_path),
+                "final_url": remote["final_url"],
+                "last_modified_utc": remote["last_modified_utc"],
+                "size_bytes": local_size,
                 "sha256": sha256_of(final_path),
                 "downloaded_at_utc": None,
                 "recorded_at_utc": utc_now(),
@@ -189,7 +215,7 @@ def download_to_bronze(url: str, folder: str, file_name: str, logger: logging.Lo
         return False
 
     os.makedirs(os.path.dirname(final_path), exist_ok=True)
-    part_path = final_path + PART_SUFFIX
+    part_path = f"{final_path}.{RUN_ID}{PART_SUFFIX}"  # a .part of a run that died is left there, never reused
     started = time.monotonic()
     downloaded_at = utc_now()
     entry = with_retries(lambda: _download_once(url, part_path), f"Download of {url}", logger)

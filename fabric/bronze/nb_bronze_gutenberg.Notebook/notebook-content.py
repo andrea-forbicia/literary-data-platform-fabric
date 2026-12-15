@@ -48,6 +48,7 @@
 import notebookutils
 
 logger = get_logger("nb_bronze_gutenberg")  # defined in nb_bronze_common
+log_run_context(logger)
 
 variables = notebookutils.variableLibrary.getLibrary("vl_literary")
 catalog_url = variables.gutenberg_catalog_url

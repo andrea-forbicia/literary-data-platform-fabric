@@ -179,7 +179,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - The repository still holds the IDs of the development workspace, as Fabric exports them: the round trip of step 3.5 does not change them.
   - A notebook exported from a different workspace brings other IDs, and its rule must be added: to be documented in `docs/setup.md`.
   - Every new default lakehouse (for example `lh_silver` in phase 5) needs its own rule.
-  - The deployment log does not report how many rules matched: a wrong `find_value` deploys without errors. The check is the log of the context cell of the notebook in the target workspace.
+  - The deployment log does not report how many rules matched: a wrong `find_value` deploys without errors. The check is the default lakehouse of a notebook exported from the target workspace (`docs/setup.md`, check 4), and the first log line of every ingestion run (workspace, default lakehouse, value set).
 
 ## D14. Warehouse tables in a SQL database project, published by `fab deploy`
 
@@ -243,6 +243,8 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - *A Delta table `ingestion_log` in the Tables area of `lh_bronze`.* It can be queried in SQL at once, also from the SQL analytics endpoint, and an ingestion control table is a common pattern. From a pure Python notebook it needs the `deltalake` library instead of Spark, the bronze lakehouse would hold a table next to its files, and idempotence needs a MERGE or a check before each insert.
 - **Consequences:**
   - The manifest travels with its files: copying a date folder copies its lineage.
+  - The SHA-256 is computed on the stream received, not read again from disk: reading 5 GB a second time would add minutes to every download. Two runs at the same time therefore must not write the same temporary file: each run names its temporary files with its own run id (`<name>.<run id>.part`). Two simultaneous runs still both download the file and the last manifest write wins; a lost entry is rebuilt by the next run. The pipeline of phase 9 should not run the same ingestion notebook twice at the same time.
+  - The temporary file of a run that died stays in the folder, ignored; it can be deleted by hand.
   - Standard Python only (`json`, `hashlib`), no extra library.
   - The history of all downloads needs reading every manifest: it can be loaded into a table later, for example with the quality checks of phase 8.
 
