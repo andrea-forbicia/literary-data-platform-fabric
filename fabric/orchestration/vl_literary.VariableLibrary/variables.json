@@ -3,43 +3,43 @@
     "variables": [
         {
             "name": "environment",
-            "note": "",
+            "note": "Name of the active value set: default, dev or main. Used to check which value set a workspace runs on (D15).",
             "type": "String",
             "value": "default"
         },
         {
             "name": "gutenberg_catalog_url",
-            "note": "",
+            "note": "Project Gutenberg catalogue file on the PGLAF mirror (docs/dataset.md).",
             "type": "String",
             "value": "https://gutenberg.pglaf.org/cache/epub/feeds/pg_catalog.csv.gz"
         },
         {
             "name": "openlibrary_dump_url_template",
-            "note": "",
+            "note": "Open Library monthly dump URL; {name} is the name of the dump (docs/dataset.md). Redirects to a dated file on archive.org.",
             "type": "String",
             "value": "https://openlibrary.org/data/ol_dump_{name}_latest.txt.gz"
         },
         {
             "name": "bronze_openlibrary_path",
-            "note": "",
+            "note": "Folder of the Open Library files in the default lakehouse, lh_bronze.",
             "type": "String",
             "value": "Files/openlibrary"
         },
         {
             "name": "bronze_gutenberg_path",
-            "note": "",
+            "note": "Folder of the Project Gutenberg files in the default lakehouse, lh_bronze.",
             "type": "String",
             "value": "Files/gutenberg"
         },
         {
             "name": "subset_year_from",
-            "note": "",
+            "note": "First year of the subset, on the year of first publication of the work (D2).",
             "type": "Integer",
             "value": 1800
         },
         {
             "name": "subset_year_to",
-            "note": "",
+            "note": "Last year of the subset (D2).",
             "type": "Integer",
             "value": 1930
         }

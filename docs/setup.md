@@ -35,6 +35,12 @@ python -m pip install -r deploy/requirements.txt
 
 `deploy/requirements.txt` pins `ms-fabric-cli` and `fabric-cicd`. The `fab` command exists only in a terminal where `.venv` is active: activate it again in every new terminal.
 
+If PowerShell refuses to run `Activate.ps1` because running scripts is disabled (execution policy), allow scripts for the current window only, then activate again. This did not happen on the original account.
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned
+```
+
 ## 3. Name your workspaces in the configuration
 
 Edit `deploy/config.yml` and write your two workspace names under `core.workspace` (`dev` and `main`). This is the only file with workspace names (D11). Nothing else needs to change:
@@ -75,6 +81,8 @@ git pull
 fab deploy --config deploy/config.yml --target_env main
 ```
 
+`fab deploy` asks you to confirm before it starts; answer yes. With `-f` it does not ask.
+
 Measured on the original account (`docs/metrics.md`): the first deployment to an empty workspace took about 39 seconds, before the Warehouse tables and the variable library were added to the repository; a later deployment to the development workspace, with the Warehouse tables, took about 50 seconds, of which about 35 to 40 for the Warehouse alone. The first deployment with everything to an empty workspace has not been timed. A deployment creates the missing items in this order (read in the fabric-cicd code): the workspace folders (`bronze`, `silver`, `gold`, `orchestration`), the variable library, the Warehouse with its tables, the two lakehouses with their SQL analytics endpoints, and the notebook. Later deployments update the same items: they never create copies, never remove items (`unpublish.skip: true`) and never copy data.
 
 ## 6. Check the result
@@ -87,17 +95,17 @@ Replace `<workspace>` with the name of the workspace you deployed to.
    fab ls <workspace>.Workspace -l
    ```
 
-2. Both lakehouses have schemas (expected `dbo`):
+2. Both lakehouses have schemas (expected `dbo`). Not tried yet as written here (see "Not tried yet"):
 
    ```powershell
    fab get <workspace>.Workspace/lh_bronze.Lakehouse -q properties.defaultSchema
    fab get <workspace>.Workspace/lh_silver.Lakehouse -q properties.defaultSchema
    ```
 
-3. The active value set of the variable library (expected `dev` or `main`):
+3. The active value set of the variable library (expected `dev` or `main`). Not tried yet (see "Not tried yet"):
 
    ```powershell
-   fab get <workspace>.Workspace/vl_literary.VariableLibrary -q properties
+   fab get <workspace>.Workspace/vl_literary.VariableLibrary -q properties.activeValueSetName
    ```
 
 4. The notebook is bound to the lakehouse of its own workspace. In the Fabric portal, open `nb_bronze_openlibrary` and run its code cell. In the log, `currentWorkspaceName` and `defaultLakehouseWorkspaceName` must both be your workspace, `defaultLakehouseName` must be `lh_bronze`, and `vl_literary.environment` must be `dev` or `main`.
@@ -130,5 +138,6 @@ The repository is the only source. Changes made in the Fabric portal come back t
 ## Not tried yet
 
 - A deployment of the **whole current repository to an empty workspace**. The empty main workspace received the lakehouses and the notebook before the variable library and the Warehouse tables were added; these two were tried only in the development workspace, which was not empty. The order of creation above and the value set `main` of check 3 have not been seen yet.
+- The **`fab get` commands of checks 2 and 3**. They follow the CLI help and the properties used by fabric-cicd (`activeValueSetName` is the property it sets), but their output has not been recorded. On the original account the schemas were checked after the deployment to the main workspace (D12), and the active value set with the deployment log and check 4 (D15). If one of these commands fails, check 4 still proves the value set.
 - A deployment to a workspace of **another account**. The configuration has no account-specific value except the workspace names, but this path has only been tried with two workspaces of the same account.
 - The data: nothing in this file loads data. Ingestion comes in phase 4.
