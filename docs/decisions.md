@@ -67,7 +67,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
 
 ## D6. Gold in a Warehouse, loaded with T-SQL
 
-- **Status:** accepted (step 2.3.2, 2026-12-14). To be confirmed in phase 3, when the Git integration is tried.
+- **Status:** accepted (step 2.3.2, 2026-12-14). To be confirmed in phase 3, when the deployment is tried (D11).
 - **Context:** Lakehouse and Warehouse both store Delta tables in OneLake. A lakehouse is written with Spark and its SQL endpoint is read-only; a Warehouse is written with T-SQL and supports transactions over several tables.
 - **Decision:** gold is a Warehouse, `wh_gold`, loaded with T-SQL from `lh_silver`.
 - **Alternatives considered:**
@@ -77,7 +77,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - Dimensions and facts can be loaded in one transaction.
   - Primary and foreign keys can only be declared as `NOT ENFORCED`: the quality checks are still needed.
   - Silver is read through the SQL analytics endpoint of `lh_silver`, which can lag behind a Spark write: the pipeline refreshes it before loading gold.
-  - The Git integration of the Warehouse is in preview. If it does not work in phase 3, gold goes back to a lakehouse; bronze and silver do not change.
+  - The tables of the Warehouse must be deployable from the repository (D11). If it does not work in phase 3, gold goes back to a lakehouse; bronze and silver do not change.
 
 ## D7. Ingestion with notebooks
 
@@ -106,7 +106,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
 
 ## D9. One folder per layer, under `fabric/`
 
-- **Status:** accepted (step 2.3.5, 2026-12-14)
+- **Status:** accepted (step 2.3.5, 2026-12-14). The folders stay; the Git connection is replaced by the deployment of D11.
 - **Context:** the Git integration mirrors the folders of the workspace in the repository and the other way round, so one choice sets both.
 - **Decision:** the workspace is connected to the `fabric/` folder of the repository, with the folders `bronze`, `silver`, `gold`, `orchestration` and `report`.
 - **Alternatives considered:**
@@ -119,7 +119,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
 
 ## D10. A development workspace to test the code before the merge
 
-- **Status:** accepted (step 2.3.6, 2026-12-14)
+- **Status:** accepted (step 2.3.6, 2026-12-14). The two workspaces stay; they are deployed with the CLI instead of being connected to a branch (D11).
 - **Context:** there is no local Spark, so code can only be tested in Fabric. A workspace is connected to one branch at a time, and the main one follows `main`.
 - **Decision:** a second workspace for development, connected to the feature branch and reused for every branch. After the test: pull request, merge, then update of the main workspace.
 - **Alternatives considered:**
@@ -131,3 +131,48 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - Switching the branch of the development workspace overwrites its items: changes made in Fabric must be committed first.
   - To check in phase 3, before any data is written: the notebooks in the development workspace must write to its own lakehouses. Microsoft Learn describes an auto-binding of the default lakehouse for this.
   - The development workspace is not needed to recreate the project on another account.
+
+## D11. Deployment with the Fabric CLI instead of the Git integration
+
+- **Status:** accepted (step 3.3, 2026-12-14). To be confirmed in steps 3.5 and 3.6, when it is tried.
+- **Context:** the plan was to connect the workspaces to GitHub. The tenant setting that allows it is off, which is its default, and only a tenant administrator can change it or delegate it. The code must stay in the personal GitHub repository.
+- **Decision:** the workspaces are not connected to Git. The repository is the only source: `fab deploy`, which uses the `fabric-cicd` library, publishes the `fabric/` folder to the development workspace from the feature branch and to the main workspace from `main`. Items built in the Fabric interface (pipeline, semantic model, report) come back with `fab export` and a normal commit.
+- **Alternatives considered:**
+  - *Azure DevOps as a bridge.* Allowed by the tenant, and it keeps the native **Commit** and **Update** buttons, but every change must be pushed to two repositories, which can diverge.
+  - *Asking the administrator to allow GitHub.* It would keep the original design, but it depends on other people. If it is allowed later, the Git integration can be considered again.
+  - *Exporting the items by hand from the interface.* No tools, but easy to forget and not reproducible.
+- **Consequences:**
+  - One repository, and one command to deploy, also on another account.
+  - By default a deployment also removes the items of the workspace that are not in the repository. This is turned off in the configuration, so deleted items must be removed by hand.
+  - The names of the target workspaces are in the deployment configuration, in one place, and are changed on another account.
+  - `fab export` does not include logical IDs: references between items, such as the default lakehouse of a notebook, are set for each workspace with a parameter file.
+  - By default the Warehouse is deployed without its tables: its T-SQL needs an optional feature or a separate step, to be tried in step 3.6.
+  - A deployment always publishes everything and can overwrite changes made in Fabric: export them first.
+  - The Git integration, part of the DP-700 exam, is studied but not used.
+
+## D12. Storage items created in the interface, definitions written by hand
+
+- **Status:** accepted (step 3.4, 2026-12-15). To be confirmed in step 3.5, when they are deployed.
+- **Context:** `lh_bronze`, `lh_silver` and `wh_gold` must be in the repository (D11). A lakehouse is schema-enabled only if this is chosen when it is created (D5). The plan was to create them in the interface and save them with `fab export`, but the CLI (version 1.9.0) cannot export Lakehouse and Warehouse items: they are not in its list of exportable types.
+- **Decision:** the three items are created in the Fabric interface, in the development workspace. Their definitions in the repository are written by hand and kept minimal: a `.platform` file for each item (type, name, logical ID) and, for each lakehouse, `lakehouse.metadata.json` with `defaultSchema`. `fab deploy` creates a lakehouse with schemas when this file contains `defaultSchema`, and creates the Warehouse empty. From then on the repository is the reference: the main workspace receives them with `fab deploy` after the merge.
+- **Alternatives considered:**
+  - *Downloading the definitions generated by Fabric with the REST API (`getDefinition` through `fab api`).* The content would be written by Fabric, but the call is asynchronous, the parts must be decoded from base64, it is not certain that the `.platform` file is included, and for the Warehouse it returns a full SQL project that is not needed yet.
+  - *Writing the definitions first and creating the items with the first deployment.* The repository would be the source from the first item, but the setting of the schemas would be tried for the first time on a deployment, and a lakehouse without schemas must be deleted and created again.
+- **Consequences:**
+  - The `.platform` files are written by hand, which is otherwise avoided: here no tool generates them.
+  - `fab deploy` matches the items of the workspace by name and type: step 3.5 checks that it updates the items created in the interface instead of creating copies.
+  - The SQL analytics endpoints of the lakehouses are created by Fabric and are not in the repository.
+
+## D13. Default lakehouse of the notebooks replaced at deployment with a parameter file
+
+- **Status:** accepted (step 3.6, 2026-12-15). To be confirmed in step 3.6, with a deployment to a second workspace.
+- **Context:** a notebook stores the ID of its default lakehouse and of that lakehouse's workspace. The repository holds the IDs of the development workspace, where the notebooks are exported from. Deployed unchanged to the main workspace, a notebook would keep reading and writing the lakehouses of the development workspace (D10). `fab deploy` replaces a workspace ID only when it is the placeholder `00000000-0000-0000-0000-000000000000`, and never replaces a lakehouse ID by itself.
+- **Decision:** `deploy/parameter.yml`, referenced by `deploy/config.yml`, holds one `find_replace` rule per ID written in the repository: the ID is the `find_value`, and the `replace_value` is a dynamic variable resolved in the target workspace at deployment time (`$items.Lakehouse.<name>.$id`, `$workspace.$id`), the same for every environment (`_ALL_`). The rules only apply to notebooks.
+- **Alternatives considered:**
+  - *A regular expression that matches any ID after the lakehouse keys.* It does not depend on the IDs in the repository, so it survives an export from another workspace, but it needs one expression per key and a filter per notebook to tell `lh_bronze` from `lh_silver`, it is harder to read, and a wrong expression replaces the wrong text without errors.
+  - *Deployment rules of a deployment pipeline.* The native feature for the same problem, and part of DP-700, but the workspaces are deployed with the CLI, not with a deployment pipeline (D11).
+- **Consequences:**
+  - The parameter file holds no real ID of the target workspace, and works on another account.
+  - The repository still holds the IDs of the development workspace, as Fabric exports them: the round trip of step 3.5 does not change them.
+  - A notebook exported from a different workspace brings other IDs, and its rule must be added: to be documented in `docs/setup.md`.
+  - Every new default lakehouse (for example `lh_silver` in phase 5) needs its own rule.

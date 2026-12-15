@@ -12,7 +12,7 @@ The order is that of a real data project: first understand what is needed and wh
 | --- | --- | --- |
 | 1 | Analysis and requirements | Questions to answer, verified sources, defined scope |
 | 2 | Design | Architecture, data model and conventions written down |
-| 3 | Environment | Fabric workspaces connected to GitHub, lakehouses and warehouse ready |
+| 3 | Environment | Fabric workspaces deployed from the repository, lakehouses and warehouse ready |
 | 4 | Ingestion (bronze) | Original files of both sources in OneLake |
 | 5 | Cleaning (silver) | Clean, typed Delta tables, updated with MERGE |
 | 6 | Source integration | Gutenberg books linked to Open Library works, with precision and recall |
@@ -58,13 +58,13 @@ The order is that of a real data project: first understand what is needed and wh
 
 ## Phase 3 - Environment
 
-- [ ] 3.1 Activate the trial capacity, if it is not active yet, and record the expiry date.
-- [ ] 3.2 Create the main workspace and the development workspace (D10) and assign the capacity to both.
-- [ ] 3.3 Connect the workspaces to the `fabric/` folder of the GitHub repository (D9): the main one to `main`, the development one to the feature branch. If the tenant blocks the integration, stop and rethink the way of working.
-- [ ] 3.4 Create `lh_bronze`, `lh_silver` and `wh_gold` (D5, D6).
-- [ ] 3.5 Try the full round trip: push and **Update** in Fabric; change in Fabric, **Commit** and local pull.
-- [ ] 3.6 Check what ends up in Git and what does not, also for the Warehouse, whose Git integration is in preview (if it does not work, go back to a lakehouse for gold, D6), and what happens to the default lakehouse of the notebooks: a notebook in the development workspace must write to the lakehouse of that workspace. To be verified before any data is written (D10).
-- [ ] 3.7 Create the variable library (D8) with the value sets `sample` and `full`: source URLs, paths, subset, sample size. Check whether the active value set is saved in Git, and whether the library can set the default lakehouse of the notebooks.
+- [x] 3.1 Activate the trial capacity, if it is not active yet, and record the expiry date.
+- [x] 3.2 Create the main workspace and the development workspace (D10) and assign the capacity to both.
+- [x] 3.3 Install the Fabric CLI, sign in and write the deployment configuration for the two workspaces, with the removal of items turned off (D11). The connection to GitHub planned at first is blocked by the tenant.
+- [x] 3.4 Create `lh_bronze`, `lh_silver` and `wh_gold` (D5, D6).
+- [x] 3.5 Try the full round trip with a minimal notebook: `fab deploy` to the development workspace; change in Fabric, `fab export` and commit. Deploy twice and check that nothing is duplicated or lost.
+- [ ] 3.6 Check what the CLI exports and deploys and what it does not, also for the Warehouse (if its tables cannot be deployed in a reproducible way, go back to a lakehouse for gold, D6), and what happens to the default lakehouse of the notebooks: a notebook in the development workspace must write to the lakehouse of that workspace. To be verified before any data is written (D10).
+- [ ] 3.7 Create the variable library (D8) with the value sets `sample` and `full`: source URLs, paths, subset, sample size. Check whether the active value set is deployed, and whether the library can set the default lakehouse of the notebooks.
 - [ ] 3.8 Documentation: first version of `docs/setup.md`.
 
 ## Phase 4 - Ingestion (bronze)
@@ -161,7 +161,7 @@ The order is that of a real data project: first understand what is needed and wh
 
 ## Phase 12 - Release
 
-- [ ] 12.1 Decide the deployment method: Git connection with documented manual steps, or `fabric-cicd`.
+- [ ] 12.1 Check the deployment method (D11) on a new account and list the manual steps that are left.
 - [ ] 12.2 Search the code for IDs, workspace names and absolute paths.
 - [ ] 12.3 Recreate everything in an empty workspace by following only `docs/setup.md`, and fix what is missing.
 - [ ] 12.4 README: goal, architecture, installation, choices, limits, measured numbers, screenshots.
