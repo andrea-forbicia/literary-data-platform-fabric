@@ -41,7 +41,7 @@ The project is first of all a way to learn: in an interview I must be able to ex
 - **Reproducible on another account.** Anyone with a Fabric account and a trial capacity must be able to recreate everything by following the README. Therefore:
   - all Fabric items are in the repository and are published with the Fabric CLI;
   - no data uploaded by hand: ingestion downloads the files from public URLs inside Fabric;
-  - no workspace names, IDs or absolute paths in the code: paths relative to the default lakehouse (`Files/...`, `Tables/...`), tables of the other layers as `lakehouse.schema.table`, and parameters in a single place. The only exception is the deployment configuration, which names the target workspaces (D11);
+  - no workspace names, IDs or absolute paths in the code: paths relative to the default lakehouse (`Files/...`, `Tables/...`), tables of the other layers as `lakehouse.schema.table`, and parameters in a single place. The exceptions are the deployment configuration, which names the target workspaces (D11), the IDs that Fabric writes in the metadata of exported items, and the rules of `deploy/parameter.yml` that replace them at deployment (D13);
   - no four-part names containing the workspace name in queries;
   - every manual step in Fabric (for example reassigning the default lakehouse to the notebooks) is documented in `docs/setup.md`, linked from the README.
 - **Subset.** Sources, access rules and subset are those of `docs/dataset.md`.

@@ -30,7 +30,7 @@
 # - **Input:** the public URLs of the Open Library dumps (`docs/dataset.md`).
 # - **Output:** the original files and a manifest in the Files area of the default lakehouse, `lh_bronze`, one folder per source and date.
 # 
-# The download is not implemented yet (phase 4). For now the notebook only logs the context it runs in: workspace and default lakehouse. Step 3.6 uses this log to check that a notebook deployed to a workspace writes to the lakehouse of that same workspace.
+# The download is not implemented yet (phase 4). For now the notebook only logs the context it runs in: workspace and default lakehouse. Step 3.6 uses this log to check that a notebook deployed to a workspace is bound to the lakehouse of that same workspace.
 
 # CELL ********************
 

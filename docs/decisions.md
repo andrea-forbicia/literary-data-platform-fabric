@@ -134,7 +134,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
 
 ## D11. Deployment with the Fabric CLI instead of the Git integration
 
-- **Status:** accepted (step 3.3, 2026-12-14). To be confirmed in steps 3.5 and 3.6, when it is tried.
+- **Status:** accepted (step 3.3, 2026-12-14). Confirmed in step 3.5 (sign-in, two deployments with the same item IDs, notebook round trip). The Warehouse tables are still to be tried in step 3.6.
 - **Context:** the plan was to connect the workspaces to GitHub. The tenant setting that allows it is off, which is its default, and only a tenant administrator can change it or delegate it. The code must stay in the personal GitHub repository.
 - **Decision:** the workspaces are not connected to Git. The repository is the only source: `fab deploy`, which uses the `fabric-cicd` library, publishes the `fabric/` folder to the development workspace from the feature branch and to the main workspace from `main`. Items built in the Fabric interface (pipeline, semantic model, report) come back with `fab export` and a normal commit.
 - **Alternatives considered:**
@@ -152,7 +152,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
 
 ## D12. Storage items created in the interface, definitions written by hand
 
-- **Status:** accepted (step 3.4, 2026-12-15). To be confirmed in step 3.5, when they are deployed.
+- **Status:** accepted (step 3.4, 2026-12-15). Confirmed in step 3.5 for existing items (updated, not copied). The creation of the lakehouses with schemas in an empty workspace is still to be tried in step 3.6.
 - **Context:** `lh_bronze`, `lh_silver` and `wh_gold` must be in the repository (D11). A lakehouse is schema-enabled only if this is chosen when it is created (D5). The plan was to create them in the interface and save them with `fab export`, but the CLI (version 1.9.0) cannot export Lakehouse and Warehouse items: they are not in its list of exportable types.
 - **Decision:** the three items are created in the Fabric interface, in the development workspace. Their definitions in the repository are written by hand and kept minimal: a `.platform` file for each item (type, name, logical ID) and, for each lakehouse, `lakehouse.metadata.json` with `defaultSchema`. `fab deploy` creates a lakehouse with schemas when this file contains `defaultSchema`, and creates the Warehouse empty. From then on the repository is the reference: the main workspace receives them with `fab deploy` after the merge.
 - **Alternatives considered:**
@@ -162,17 +162,20 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - The `.platform` files are written by hand, which is otherwise avoided: here no tool generates them.
   - `fab deploy` matches the items of the workspace by name and type: step 3.5 checks that it updates the items created in the interface instead of creating copies.
   - The SQL analytics endpoints of the lakehouses are created by Fabric and are not in the repository.
+  - A lakehouse is published as an empty shell: `defaultSchema` only matters when the deployment creates it. A lakehouse that already exists without schemas in the target workspace stays without schemas, and the deployment reports no error. On a new account the lakehouses must be created by the deployment, not by hand: to be documented in `docs/setup.md`.
 
 ## D13. Default lakehouse of the notebooks replaced at deployment with a parameter file
 
-- **Status:** accepted (step 3.6, 2026-12-15). To be confirmed in step 3.6, with a deployment to a second workspace.
-- **Context:** a notebook stores the ID of its default lakehouse and of that lakehouse's workspace. The repository holds the IDs of the development workspace, where the notebooks are exported from. Deployed unchanged to the main workspace, a notebook would keep reading and writing the lakehouses of the development workspace (D10). `fab deploy` replaces a workspace ID only when it is the placeholder `00000000-0000-0000-0000-000000000000`, and never replaces a lakehouse ID by itself.
+- **Status:** accepted (step 3.6, 2026-12-15). Valid in the development workspace, where it replaces each ID with itself. To be confirmed in step 3.6, with the deployment to the main workspace.
+- **Context:** a notebook stores the ID of its default lakehouse and of that lakehouse's workspace. The repository holds the IDs of the development workspace, where the notebooks are exported from. Deployed unchanged to the main workspace, a notebook would keep reading and writing the lakehouses of the development workspace (D10). `fab deploy` replaces a workspace ID only when it is the placeholder `00000000-0000-0000-0000-000000000000`, and replaces an item ID only when it is the logical ID of an item of the repository (from its `.platform` file). The IDs exported by Fabric are real IDs of the development workspace, so neither replacement applies to them.
 - **Decision:** `deploy/parameter.yml`, referenced by `deploy/config.yml`, holds one `find_replace` rule per ID written in the repository: the ID is the `find_value`, and the `replace_value` is a dynamic variable resolved in the target workspace at deployment time (`$items.Lakehouse.<name>.$id`, `$workspace.$id`), the same for every environment (`_ALL_`). The rules only apply to notebooks.
 - **Alternatives considered:**
   - *A regular expression that matches any ID after the lakehouse keys.* It does not depend on the IDs in the repository, so it survives an export from another workspace, but it needs one expression per key and a filter per notebook to tell `lh_bronze` from `lh_silver`, it is harder to read, and a wrong expression replaces the wrong text without errors.
+  - *Logical IDs in the notebook metadata.* The native mechanism of fabric-cicd: with the logical ID of `lh_bronze` (from its `.platform` file) as default lakehouse and the placeholder as workspace ID, the deployment replaces both by itself, with no parameter file. But every `fab export` writes the real IDs again, so they would have to be put back by hand after every round trip, and a mistake would go unnoticed.
   - *Deployment rules of a deployment pipeline.* The native feature for the same problem, and part of DP-700, but the workspaces are deployed with the CLI, not with a deployment pipeline (D11).
 - **Consequences:**
   - The parameter file holds no real ID of the target workspace, and works on another account.
   - The repository still holds the IDs of the development workspace, as Fabric exports them: the round trip of step 3.5 does not change them.
   - A notebook exported from a different workspace brings other IDs, and its rule must be added: to be documented in `docs/setup.md`.
   - Every new default lakehouse (for example `lh_silver` in phase 5) needs its own rule.
+  - The deployment log does not report how many rules matched: a wrong `find_value` deploys without errors. The check is the log of the context cell of the notebook in the target workspace.
