@@ -160,7 +160,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - *Writing the definitions first and creating the items with the first deployment.* The repository would be the source from the first item, but the setting of the schemas would be tried for the first time on a deployment, and a lakehouse without schemas must be deleted and created again.
 - **Consequences:**
   - The `.platform` files are written by hand, which is otherwise avoided: here no tool generates them.
-  - `fab deploy` matches the items of the workspace by name and type: step 3.5 checks that it updates the items created in the interface instead of creating copies.
+  - `fab deploy` matches the items of the workspace by name and type: in step 3.5 it updated the items created in the interface instead of creating copies.
   - The SQL analytics endpoints of the lakehouses are created by Fabric and are not in the repository.
   - A lakehouse is published as an empty shell: `defaultSchema` only matters when the deployment creates it. A lakehouse that already exists without schemas in the target workspace stays without schemas, and the deployment reports no error. On a new account the lakehouses must be created by the deployment, not by hand: to be documented in `docs/setup.md`.
 
