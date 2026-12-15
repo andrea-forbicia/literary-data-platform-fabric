@@ -172,6 +172,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
 - **Alternatives considered:**
   - *A regular expression that matches any ID after the lakehouse keys.* It does not depend on the IDs in the repository, so it survives an export from another workspace, but it needs one expression per key and a filter per notebook to tell `lh_bronze` from `lh_silver`, it is harder to read, and a wrong expression replaces the wrong text without errors.
   - *Logical IDs in the notebook metadata.* The native mechanism of fabric-cicd: with the logical ID of `lh_bronze` (from its `.platform` file) as default lakehouse and the placeholder as workspace ID, the deployment replaces both by itself, with no parameter file. But every `fab export` writes the real IDs again, so they would have to be put back by hand after every round trip, and a mistake would go unnoticed.
+  - *Default lakehouse set from the variable library with `%%configure`* (step 3.7). Documented on Microsoft Learn: a first code cell `%%configure` with `defaultLakehouse` reads the lakehouse name, lakehouse ID and workspace ID from String variables of the active value set. It is the native mechanism, but the value set `main` would hold the real IDs of the main workspace, written by hand in the repository and different on every account; every notebook would need the cell as its first code cell, it only applies to the session, and support in pure Python notebooks is not documented.
   - *Deployment rules of a deployment pipeline.* The native feature for the same problem, and part of DP-700, but the workspaces are deployed with the CLI, not with a deployment pipeline (D11).
 - **Consequences:**
   - The parameter file holds no real ID of the target workspace, and works on another account.
@@ -197,7 +198,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
 
 ## D15. Value sets of the variable library named after the environments
 
-- **Status:** accepted (step 3.7, 2026-12-15). Replaces the value sets `sample` and `full` of D8.
+- **Status:** accepted (step 3.7, 2026-12-15). Replaces the value sets `sample` and `full` of D8. Confirmed in the development workspace; the main workspace gets `main` with the deployment after the merge.
 - **Context:** D8 planned two value sets, `sample` and `full`. At every deployment, `fab deploy` activates the value set named like the target environment (`dev`, `main`) and, when there is none, the default value set (read in the fabric-cicd code, `_items/_variablelibrary.py`). With `sample` and `full` every deployment would reset the active value set to the default one.
 - **Decision:** the default value set holds the values of the sample. The value sets `dev` and `main` override only the variables that change between the two workspaces. In phase 11, loading the full subset in the main workspace means changing the values of the `main` value set in the repository.
 - **Alternatives considered:**
@@ -206,3 +207,5 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - Each workspace gets its value set at every deployment, with no manual step: the same as the stages of a deployment pipeline, which is the use of value sets in DP-700.
   - Moving the main workspace to the full subset is a commit reviewed in a pull request.
   - Sample and full subset cannot be switched inside one workspace by activating another value set: values must change.
+  - Tried in step 3.7: the deployment to the development workspace published `vl_literary` first and logged `Active value set changed to 'dev'`; before it the active value set was the default one. The active value set is not part of the item definition (not in the exported files).
+  - A pure Python notebook reads the library with `notebookutils.variableLibrary.getLibrary("vl_literary")` (tried in step 3.7: `environment = dev`). Notebooks read only the active value set of their own workspace.

@@ -3,8 +3,9 @@
 Update this file at the end of every session.
 
 - **Current phase:** 3 - Environment (in progress)
-- **Last completed step:** 3.6. What the CLI exports and deploys is in `docs/architecture.md` (Deployment). The default lakehouse of the notebooks is replaced at deployment (D13), checked in both workspaces; the Warehouse tables are deployed from a SQL database project (D14), tried in the development workspace.
-- **Next step:** 3.7, the variable library with the value sets `sample` and `full`. The pull request of `feat/phase-3-environment-2` is opened at the end of phase 3; then deployment from `main` to the main workspace (creates `dim_date`). Note: `fab deploy` activates the value set named like the target environment (`dev`, `main`), which does not match `sample` and `full` (D8): to be decided in 3.7.
+- **Last completed step:** 3.7. `vl_literary` (folder `orchestration`) holds source URLs, bronze paths and subset years; value sets `dev` and `main` named after the environments (D15). The deployment activates the value set of the target environment; `nb_bronze_openlibrary` reads `environment = dev` in the development workspace. The default lakehouse stays with `deploy/parameter.yml` (D13); `%%configure` with the library is the documented alternative, not used.
+- **Next step:** 3.8, first version of `docs/setup.md` (documentation step of phase 3). Then the pull request of `feat/phase-3-environment-2` and the deployment from `main` to the main workspace (creates `dim_date`, activates the value set `main`: check `environment = main` with the context cell).
+  - The sample size and the names of the Open Library dump files are not in `vl_literary` yet: they are added in phase 4, when the sample method is decided and the file names are verified.
 - **Fabric trial expiry date:** around 2027-02-06 (about 54 days left on 2026-12-14).
 - **Open notes:**
   - The tenant blocks the connection to GitHub: the code is deployed with the Fabric CLI (D11). Sign-in and `fab deploy` work on this tenant (steps 3.3 to 3.5).
