@@ -245,3 +245,14 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - The manifest travels with its files: copying a date folder copies its lineage.
   - Standard Python only (`json`, `hashlib`), no extra library.
   - The history of all downloads needs reading every manifest: it can be loaded into a table later, for example with the quality checks of phase 8.
+
+## D19. Full files in bronze, sample taken in silver
+
+- **Status:** accepted (step 4.1, 2026-12-15)
+- **Context:** CLAUDE.md asks to develop on a small sample and to load the full subset only in phase 11, while step 4.3 downloads the four Open Library dumps (5.05 GB).
+- **Decision:** bronze always holds the complete files, as published by the sources. The sample is taken when silver reads them; its size becomes a variable of `vl_literary` in phase 5.
+- **Alternatives considered:**
+  - *Download only part of each file during development* (for example the first megabytes). Faster downloads and no 5 GB confirmation until phase 11, but a truncated file is no longer the original: its SHA-256 matches no published file, a cut `.gz` fails at the end of the read, and bronze would have to be rebuilt in phase 11.
+- **Consequences:**
+  - Each file is downloaded once; moving to the full subset in phase 11 changes silver only.
+  - The download of about 5 GB happens in phase 4, with explicit confirmation (step 4.3), and its duration is recorded in `docs/metrics.md`.
