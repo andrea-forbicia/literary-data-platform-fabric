@@ -10,3 +10,8 @@ trim_trailing_whitespace = true
 # with a trailing space. Trimming it makes Fabric drop the blank line.
 [**/notebook-content.py]
 trim_trailing_whitespace = false
+
+# Files of the Fabric items written by Fabric (fab export, getDefinition) end
+# without a final newline. Adding one makes a difference at the next export.
+[fabric/**/{.platform,*.json,*.sql,*.sqlproj,.gitattributes}]
+insert_final_newline = false

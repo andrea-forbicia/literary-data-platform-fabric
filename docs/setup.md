@@ -1,0 +1,142 @@
+# Setup
+
+How to recreate the project on another Microsoft Fabric account. First version, written at the end of phase 3: it covers the environment and the deployment. Later phases add their own steps (ingestion, pipeline, report).
+
+Every step below was done on the original account on 2026-12-15, but not yet in one run from start to end: "Not tried yet" at the end lists what is missing. Menu names of the Fabric portal change often, so the steps describe what to do, not where to click.
+
+## What you need
+
+- A Microsoft Fabric account with a **trial capacity** (or any capacity). No paid feature is used. The original project runs on a trial of size FTL64.
+- **Python 3.12** and **git** on your computer. Nothing else: all the computation happens in Fabric.
+- Permission to create workspaces in your tenant.
+
+The workspaces are not connected to Git (D11 in `docs/decisions.md`): the repository is published with the Fabric CLI, so the tenant setting that allows GitHub does not matter.
+
+## 1. Create the two workspaces
+
+In the Fabric portal, create two workspaces and assign both to the capacity:
+
+| Workspace | Use |
+|---|---|
+| `literary-data-platform` | Main workspace: receives deployments from `main` only |
+| `literary-data-platform-dev` | Development workspace: receives deployments from the feature branches |
+
+Any other names work: write them in `deploy/config.yml` (step 3). Leave both workspaces empty: **do not create lakehouses or other items by hand** (see "Rules that matter").
+
+## 2. Install the Fabric CLI
+
+From the root of the repository, in PowerShell:
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r deploy/requirements.txt
+```
+
+`deploy/requirements.txt` pins `ms-fabric-cli` and `fabric-cicd`. The `fab` command exists only in a terminal where `.venv` is active: activate it again in every new terminal.
+
+If PowerShell refuses to run `Activate.ps1` because running scripts is disabled (execution policy), allow scripts for the current window only, then activate again. This did not happen on the original account.
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned
+```
+
+## 3. Name your workspaces in the configuration
+
+Edit `deploy/config.yml` and write your two workspace names under `core.workspace` (`dev` and `main`). This is the only file with workspace names (D11). Nothing else needs to change:
+
+- `deploy/parameter.yml` replaces the IDs written in the notebooks with the IDs of your workspaces at deployment time (D13). Its rules look for the IDs that are in the repository, so they work on any account.
+- The variable library `vl_literary` has the value sets `dev` and `main`, activated by the deployment (D15).
+
+## 4. Sign in
+
+```powershell
+fab auth login
+```
+
+Choose **Interactive with a web browser** and sign in with the account that can use the two workspaces. On Windows this option opens the Windows account picker, not a browser. Run the command from a normal PowerShell window: from a terminal embedded in another application the picker may stay hidden behind the other windows.
+
+Check:
+
+```powershell
+fab auth status
+fab ls
+```
+
+`fab ls` must list both workspaces, with the names of `deploy/config.yml` and the suffix `.Workspace`.
+
+## 5. Deploy
+
+Development workspace, from a feature branch:
+
+```powershell
+fab deploy --config deploy/config.yml --target_env dev
+```
+
+Main workspace, from `main` only:
+
+```powershell
+git switch main
+git pull
+fab deploy --config deploy/config.yml --target_env main
+```
+
+`fab deploy` asks you to confirm before it starts; answer yes. With `-f` it does not ask.
+
+Measured on the original account (`docs/metrics.md`): the first deployment to an empty workspace took about 39 seconds, before the Warehouse tables and the variable library were added to the repository; a later deployment to the development workspace, with the Warehouse tables, took about 50 seconds, of which about 35 to 40 for the Warehouse alone. The first deployment with everything to an empty workspace has not been timed. A deployment creates the missing items in this order (read in the fabric-cicd code): the workspace folders (`bronze`, `silver`, `gold`, `orchestration`), the variable library, the Warehouse with its tables, the two lakehouses with their SQL analytics endpoints, and the notebook. Later deployments update the same items: they never create copies, never remove items (`unpublish.skip: true`) and never copy data.
+
+## 6. Check the result
+
+Replace `<workspace>` with the name of the workspace you deployed to.
+
+1. The items and their folders:
+
+   ```powershell
+   fab ls <workspace>.Workspace -l
+   ```
+
+2. Both lakehouses have schemas (expected `dbo`):
+
+   ```powershell
+   fab get <workspace>.Workspace/lh_bronze.Lakehouse -q properties.defaultSchema
+   fab get <workspace>.Workspace/lh_silver.Lakehouse -q properties.defaultSchema
+   ```
+
+3. The active value set of the variable library (expected `dev` or `main`):
+
+   ```powershell
+   fab get <workspace>.Workspace/vl_literary.VariableLibrary -q properties.activeValueSetName
+   ```
+
+4. The notebook is bound to the lakehouse of its own workspace. In the Fabric portal, open `nb_bronze_openlibrary` and run its code cell. In the log, `currentWorkspaceName` and `defaultLakehouseWorkspaceName` must both be your workspace, `defaultLakehouseName` must be `lh_bronze`, and `vl_literary.environment` must be `dev` or `main`.
+
+The deployment log does not say whether the ID replacements of `deploy/parameter.yml` found anything: check 4 is the only proof.
+
+## Working with the repository
+
+The repository is the only source. Changes made in the Fabric portal come back to the repository before the next deployment, otherwise the deployment overwrites them.
+
+| Item | From Fabric to the repository |
+|---|---|
+| Notebook | `fab export <workspace>.Workspace/<name>.Notebook -o fabric/<folder> --format .py -f` |
+| Variable library | `fab export <workspace>.Workspace/<name>.VariableLibrary -o fabric/<folder> -f` |
+| Lakehouse | Not exportable: its definition is two small files written by hand (D12) |
+| Warehouse | Not exportable with the CLI: the SQL database project comes from the REST API `getDefinition` (D14) |
+
+`docs/architecture.md` (Deployment) lists what the CLI exports and deploys for every item type.
+
+## Rules that matter
+
+- **Lakehouses must be created by the deployment, not by hand.** Schemas are enabled only when the lakehouse is created. A lakehouse that already exists without schemas stays without schemas, and the deployment reports no error (D12).
+- **Export notebooks with `--format .py`.** The default is `.ipynb`. In the `.py` format a blank line of a markdown cell is `# ` with a trailing space: `#` alone is dropped by Fabric. `.editorconfig` keeps editors from trimming that space; check that your editor follows it.
+- **Close a notebook in the browser before a deployment.** An open editor can save an older version over the deployed one.
+- **The output folder of `fab export` must exist**, otherwise the export fails with `No such file or directory`.
+- **A notebook exported from your own workspace brings your IDs.** Add a rule for them to `deploy/parameter.yml` (one rule per lakehouse ID and one for the workspace ID), or the notebook keeps pointing to your development workspace when deployed to the main one (D13).
+- **A destructive change to a Warehouse table that holds rows stops the deployment.** Adding a nullable column works; dropping a column or changing its type fails with `data loss might occur` until the table is emptied (D14).
+- **Queries on the Warehouse run in the Fabric SQL editor.** The Fabric CLI cannot get a token for the SQL endpoint (`AADSTS65002`).
+
+## Not tried yet
+
+- A deployment of the **whole current repository to an empty workspace**. The empty main workspace received the lakehouses and the notebook before the variable library and the Warehouse tables were added; these two were tried only in the development workspace, which was not empty. The order of creation above and the value set `main` of check 3 have not been seen yet. Checks 2 and 3 were run on the development workspace on 2026-12-15 (`dbo`, `dbo`, `dev`).
+- A deployment to a workspace of **another account**. The configuration has no account-specific value except the workspace names, but this path has only been tried with two workspaces of the same account.
+- The data: nothing in this file loads data. Ingestion comes in phase 4.

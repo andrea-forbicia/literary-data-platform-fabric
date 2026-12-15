@@ -30,7 +30,7 @@
 # - **Input:** the public URLs of the Open Library dumps (`docs/dataset.md`).
 # - **Output:** the original files and a manifest in the Files area of the default lakehouse, `lh_bronze`, one folder per source and date.
 # 
-# The download is not implemented yet (phase 4). For now the notebook only logs the context it runs in: workspace and default lakehouse. Step 3.6 uses this log to check that a notebook deployed to a workspace is bound to the lakehouse of that same workspace.
+# The download is not implemented yet (phase 4). For now the notebook only logs the context it runs in: workspace, default lakehouse and the active value set of `vl_literary`. Steps 3.6 and 3.7 use this log to check that a notebook deployed to a workspace is bound to the lakehouse of that same workspace and reads the value set of that workspace.
 
 # CELL ********************
 
@@ -51,6 +51,10 @@ context = notebookutils.runtime.context
 for key in sorted(context):
     if "workspace" in key.lower() or "lakehouse" in key.lower():
         logger.info("%s = %s", key, context[key])
+
+# Log the value of the active value set of the variable library (D15): default, dev or main.
+variables = notebookutils.variableLibrary.getLibrary("vl_literary")
+logger.info("vl_literary.environment = %s", variables.environment)
 
 # METADATA ********************
 

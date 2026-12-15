@@ -94,15 +94,15 @@ Technical and scope decisions, one record per decision: context, decision, alter
 
 ## D8. Shared parameters in a variable library
 
-- **Status:** accepted (step 2.3.4, 2026-12-14)
+- **Status:** accepted (step 2.3.4, 2026-12-14). The value sets `sample` and `full` are replaced by one value set per environment (D15).
 - **Context:** source URLs, paths, subset years and sample size are used by several items and must be in a single place. The project is developed on a sample and loads the full subset in phase 11.
-- **Decision:** shared values are in a Fabric variable library, with two value sets: `sample` and `full`. The parameter cell of a notebook is used only for values that change at every run, for example a date to load again.
+- **Decision:** shared values are in a Fabric variable library, with two value sets: `sample` and `full` (replaced in step 3.7: a default value set with the sample values, and the value sets `dev` and `main`, D15). The parameter cell of a notebook is used only for values that change at every run, for example a date to load again.
 - **Alternatives considered:**
   - *Only the parameter cell of each notebook.* Simple, and the standard way for a pipeline to pass values to a notebook, but a value used by several notebooks is repeated, and moving from the sample to the full subset means changing several places.
 - **Consequences:**
-  - Moving from the sample to the full subset means changing the active value set, not the code.
+  - Moving from the sample to the full subset means changing values in the repository, not the code: the values of the `main` value set, with a commit (D15). The first plan, changing the active value set, does not work with `fab deploy`, which sets the active value set at every deployment.
   - The T-SQL of the Warehouse is not among the items that can read the library: the pipeline passes the values to gold.
-  - To check in phase 3: whether the active value set is saved in Git, and whether the library can set the default lakehouse of the notebooks.
+  - Checked in phase 3: the active value set is not part of the item definition, so it is not in Git; `fab deploy` sets it (D15). The default lakehouse of the notebooks is set by `deploy/parameter.yml`, not by the library (D13).
 
 ## D9. One folder per layer, under `fabric/`
 
@@ -127,14 +127,14 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - *A new workspace for every branch.* Full isolation, but with one developer it only adds workspaces to create, fill and delete.
 - **Consequences:**
   - The main workspace only contains approved code.
-  - Git carries the definitions, not the data: the development workspace is filled by running the pipeline on the `sample` value set (D8). From phase 11 the main workspace uses `full`.
+  - Git carries the definitions, not the data: the development workspace is filled by running the pipeline on the sample values of the variable library (D8, D15). From phase 11 the `main` value set holds the values of the full subset.
   - Switching the branch of the development workspace overwrites its items: changes made in Fabric must be committed first.
   - To check in phase 3, before any data is written: the notebooks in the development workspace must write to its own lakehouses. Microsoft Learn describes an auto-binding of the default lakehouse for this.
   - The development workspace is not needed to recreate the project on another account.
 
 ## D11. Deployment with the Fabric CLI instead of the Git integration
 
-- **Status:** accepted (step 3.3, 2026-12-14). Confirmed in step 3.5 (sign-in, two deployments with the same item IDs, notebook round trip). The Warehouse tables are still to be tried in step 3.6.
+- **Status:** accepted (step 3.3, 2026-12-14). Confirmed in step 3.5 (sign-in, two deployments with the same item IDs, notebook round trip). Confirmed in step 3.6 for the Warehouse tables, published from a SQL database project (D14).
 - **Context:** the plan was to connect the workspaces to GitHub. The tenant setting that allows it is off, which is its default, and only a tenant administrator can change it or delegate it. The code must stay in the personal GitHub repository.
 - **Decision:** the workspaces are not connected to Git. The repository is the only source: `fab deploy`, which uses the `fabric-cicd` library, publishes the `fabric/` folder to the development workspace from the feature branch and to the main workspace from `main`. Items built in the Fabric interface (pipeline, semantic model, report) come back with `fab export` and a normal commit.
 - **Alternatives considered:**
@@ -146,15 +146,15 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - By default a deployment also removes the items of the workspace that are not in the repository. This is turned off in the configuration, so deleted items must be removed by hand.
   - The names of the target workspaces are in the deployment configuration, in one place, and are changed on another account.
   - `fab export` does not include logical IDs: references between items, such as the default lakehouse of a notebook, are set for each workspace with a parameter file.
-  - By default the Warehouse is deployed without its tables: its T-SQL needs an optional feature or a separate step, to be tried in step 3.6.
+  - By default the Warehouse is deployed without its tables: the tables are published with the feature flag `enable_warehouse_definition_publish` and a SQL database project in the repository (D14).
   - A deployment always publishes everything and can overwrite changes made in Fabric: export them first.
   - The Git integration, part of the DP-700 exam, is studied but not used.
 
 ## D12. Storage items created in the interface, definitions written by hand
 
-- **Status:** accepted (step 3.4, 2026-12-15). Confirmed in step 3.5 for existing items (updated, not copied). The creation of the lakehouses with schemas in an empty workspace is still to be tried in step 3.6.
+- **Status:** accepted (step 3.4, 2026-12-15). Confirmed in step 3.5 for existing items (updated, not copied) and in step 3.6 for new ones: the deployment to the empty main workspace created both lakehouses with `defaultSchema` = `dbo`.
 - **Context:** `lh_bronze`, `lh_silver` and `wh_gold` must be in the repository (D11). A lakehouse is schema-enabled only if this is chosen when it is created (D5). The plan was to create them in the interface and save them with `fab export`, but the CLI (version 1.9.0) cannot export Lakehouse and Warehouse items: they are not in its list of exportable types.
-- **Decision:** the three items are created in the Fabric interface, in the development workspace. Their definitions in the repository are written by hand and kept minimal: a `.platform` file for each item (type, name, logical ID) and, for each lakehouse, `lakehouse.metadata.json` with `defaultSchema`. `fab deploy` creates a lakehouse with schemas when this file contains `defaultSchema`, and creates the Warehouse empty. From then on the repository is the reference: the main workspace receives them with `fab deploy` after the merge.
+- **Decision:** the three items are created in the Fabric interface, in the development workspace. Their definitions in the repository are written by hand and kept minimal: a `.platform` file for each item (type, name, logical ID) and, for each lakehouse, `lakehouse.metadata.json` with `defaultSchema`. `fab deploy` creates a lakehouse with schemas when this file contains `defaultSchema`, and creates the Warehouse empty (changed in step 3.6: the Warehouse folder now holds the SQL database project generated by Fabric, and the deployment creates its tables, D14; only its `.platform` file is still written by hand). From then on the repository is the reference: the main workspace receives them with `fab deploy` after the merge.
 - **Alternatives considered:**
   - *Downloading the definitions generated by Fabric with the REST API (`getDefinition` through `fab api`).* The content would be written by Fabric, but the call is asynchronous, the parts must be decoded from base64, it is not certain that the `.platform` file is included, and for the Warehouse it returns a full SQL project that is not needed yet.
   - *Writing the definitions first and creating the items with the first deployment.* The repository would be the source from the first item, but the setting of the schemas would be tried for the first time on a deployment, and a lakehouse without schemas must be deleted and created again.
@@ -166,12 +166,13 @@ Technical and scope decisions, one record per decision: context, decision, alter
 
 ## D13. Default lakehouse of the notebooks replaced at deployment with a parameter file
 
-- **Status:** accepted (step 3.6, 2026-12-15). Valid in the development workspace, where it replaces each ID with itself. To be confirmed in step 3.6, with the deployment to the main workspace.
+- **Status:** accepted (step 3.6, 2026-12-15). Confirmed in step 3.6: in the main workspace the deployed notebook holds the IDs of the main `lh_bronze` and of the main workspace (three replacements), and its context cell logs the main workspace both as current workspace and as workspace of the default lakehouse.
 - **Context:** a notebook stores the ID of its default lakehouse and of that lakehouse's workspace. The repository holds the IDs of the development workspace, where the notebooks are exported from. Deployed unchanged to the main workspace, a notebook would keep reading and writing the lakehouses of the development workspace (D10). `fab deploy` replaces a workspace ID only when it is the placeholder `00000000-0000-0000-0000-000000000000`, and replaces an item ID only when it is the logical ID of an item of the repository (from its `.platform` file). The IDs exported by Fabric are real IDs of the development workspace, so neither replacement applies to them.
 - **Decision:** `deploy/parameter.yml`, referenced by `deploy/config.yml`, holds one `find_replace` rule per ID written in the repository: the ID is the `find_value`, and the `replace_value` is a dynamic variable resolved in the target workspace at deployment time (`$items.Lakehouse.<name>.$id`, `$workspace.$id`), the same for every environment (`_ALL_`). The rules only apply to notebooks.
 - **Alternatives considered:**
   - *A regular expression that matches any ID after the lakehouse keys.* It does not depend on the IDs in the repository, so it survives an export from another workspace, but it needs one expression per key and a filter per notebook to tell `lh_bronze` from `lh_silver`, it is harder to read, and a wrong expression replaces the wrong text without errors.
   - *Logical IDs in the notebook metadata.* The native mechanism of fabric-cicd: with the logical ID of `lh_bronze` (from its `.platform` file) as default lakehouse and the placeholder as workspace ID, the deployment replaces both by itself, with no parameter file. But every `fab export` writes the real IDs again, so they would have to be put back by hand after every round trip, and a mistake would go unnoticed.
+  - *Default lakehouse set from the variable library with `%%configure`* (step 3.7). Documented on Microsoft Learn: a first code cell `%%configure` with `defaultLakehouse` reads the lakehouse name, lakehouse ID and workspace ID from String variables of the active value set. It is the native mechanism, but the value set `main` would hold the real IDs of the main workspace, written by hand in the repository and different on every account; every notebook would need the cell as its first code cell, it only applies to the session, and support in pure Python notebooks is not documented.
   - *Deployment rules of a deployment pipeline.* The native feature for the same problem, and part of DP-700, but the workspaces are deployed with the CLI, not with a deployment pipeline (D11).
 - **Consequences:**
   - The parameter file holds no real ID of the target workspace, and works on another account.
@@ -179,3 +180,32 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - A notebook exported from a different workspace brings other IDs, and its rule must be added: to be documented in `docs/setup.md`.
   - Every new default lakehouse (for example `lh_silver` in phase 5) needs its own rule.
   - The deployment log does not report how many rules matched: a wrong `find_value` deploys without errors. The check is the log of the context cell of the notebook in the target workspace.
+
+## D14. Warehouse tables in a SQL database project, published by `fab deploy`
+
+- **Status:** accepted (step 3.6, 2026-12-15). Confirmed in step 3.6 in the development workspace: `dim_date` deployed from the project, a nullable column added to the table with rows kept, and a dropped column blocked while the table held rows.
+- **Context:** by default `fab deploy` publishes `wh_gold` as an empty shell, without its tables. The gold tables must be in the repository and created again on another account, otherwise gold goes back to a lakehouse (D6). fabric-cicd publishes the tables when the Warehouse folder holds a SQL database project (`.sqlproj`) and the feature flag `enable_warehouse_definition_publish` is set. `fab export` cannot export a Warehouse, but the REST API `getDefinition` returns its project, written by Fabric.
+- **Decision:** the schema of `wh_gold` is a SQL database project in `fabric/gold/wh_gold.Warehouse`: one `.sql` file per object, describing the desired state. The feature flag is set in `deploy/config.yml`. The project files are generated by Fabric (REST API `getDefinition`), not written by hand.
+- **Alternatives considered:**
+  - *Warehouse deployed empty, tables created by idempotent T-SQL scripts run by the pipeline.* Predictable, because the scripts only do what they say, but every change to an existing table needs an `ALTER` script written by hand, the full schema is not in one place, and after a deployment the Warehouse has no tables until the pipeline runs.
+- **Consequences:**
+  - The full schema of gold is in the repository and reviewed in pull requests, like the other items. Database projects are part of DP-700 (lifecycle management).
+  - The deployment is state-based: the tool computes the changes. Tried in step 3.6 on `dim_date` with three rows: adding a nullable column runs an `ALTER TABLE ... ADD` and keeps the rows; dropping a column stops the deployment with `Rows were detected. The schema update is terminating because data loss might occur` (the check `BlockOnPossibleDataLoss` looks only for rows, not for values: the column held only NULL). With the table empty, the same deployment dropped the column.
+  - A destructive change (dropping a column, changing its type) to a gold table that holds data fails the deployment, with no data lost: it needs a planned step, for example emptying the table and reloading it from silver after the deployment.
+  - A deployment that fails on the Warehouse stops there: the items published after it (lakehouses, notebooks) are not published in that run.
+  - The Warehouse is published in about 35 to 40 seconds, because the schema is compared, against less than 1 second as an empty shell.
+  - The SDK of the project is in preview.
+
+## D15. Value sets of the variable library named after the environments
+
+- **Status:** accepted (step 3.7, 2026-12-15). Replaces the value sets `sample` and `full` of D8. Confirmed in the development workspace; the main workspace gets `main` with the deployment after the merge.
+- **Context:** D8 planned two value sets, `sample` and `full`. At every deployment, `fab deploy` activates the value set named like the target environment (`dev`, `main`) and, when there is none, the default value set (read in the fabric-cicd code, `_items/_variablelibrary.py`). With `sample` and `full` every deployment would reset the active value set to the default one.
+- **Decision:** the default value set holds the values of the sample. The value sets `dev` and `main` override only the variables that change between the two workspaces. In phase 11, loading the full subset in the main workspace means changing the values of the `main` value set in the repository.
+- **Alternatives considered:**
+  - *Keep `sample` and `full`, and set the active value set after every deployment* (with `fab set` or the REST API). It follows D8, and moving to the full subset is one command without a commit, but the extra command must run after every deployment: if it is forgotten, the main workspace runs on the wrong values without any error. The active value set of each workspace would not be in the repository.
+- **Consequences:**
+  - Each workspace gets its value set at every deployment, with no manual step: the same as the stages of a deployment pipeline, which is the use of value sets in DP-700.
+  - Moving the main workspace to the full subset is a commit reviewed in a pull request.
+  - Sample and full subset cannot be switched inside one workspace by activating another value set: values must change.
+  - Tried in step 3.7: the deployment to the development workspace published `vl_literary` first and logged `Active value set changed to 'dev'`; before it the active value set was the default one. The active value set is not part of the item definition (not in the exported files).
+  - A pure Python notebook reads the library with `notebookutils.variableLibrary.getLibrary("vl_literary")` (tried in step 3.7: `environment = dev`). Notebooks read only the active value set of their own workspace.
