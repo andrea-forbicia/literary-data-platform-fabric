@@ -7,6 +7,11 @@ core:
   repository_directory: "../fabric"     # relative to this file
   parameter: "parameter.yml"            # ID replacements, relative to this file
 
+# Publish the Warehouse with its tables, from the SQL database project in its folder (D14).
+# Without this flag the Warehouse is published as an empty shell.
+features:
+  - enable_warehouse_definition_publish
+
 # Never remove from a workspace the items that are not in the repository:
 # a lakehouse removed by mistake takes its data with it.
 unpublish:
