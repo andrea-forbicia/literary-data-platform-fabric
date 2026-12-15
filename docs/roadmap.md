@@ -61,7 +61,7 @@ The order is that of a real data project: first understand what is needed and wh
 - [x] 3.1 Activate the trial capacity, if it is not active yet, and record the expiry date.
 - [x] 3.2 Create the main workspace and the development workspace (D10) and assign the capacity to both.
 - [x] 3.3 Install the Fabric CLI, sign in and write the deployment configuration for the two workspaces, with the removal of items turned off (D11). The connection to GitHub planned at first is blocked by the tenant.
-- [ ] 3.4 Create `lh_bronze`, `lh_silver` and `wh_gold` (D5, D6).
+- [x] 3.4 Create `lh_bronze`, `lh_silver` and `wh_gold` (D5, D6).
 - [ ] 3.5 Try the full round trip with a minimal notebook: `fab deploy` to the development workspace; change in Fabric, `fab export` and commit. Deploy twice and check that nothing is duplicated or lost.
 - [ ] 3.6 Check what the CLI exports and deploys and what it does not, also for the Warehouse (if its tables cannot be deployed in a reproducible way, go back to a lakehouse for gold, D6), and what happens to the default lakehouse of the notebooks: a notebook in the development workspace must write to the lakehouse of that workspace. To be verified before any data is written (D10).
 - [ ] 3.7 Create the variable library (D8) with the value sets `sample` and `full`: source URLs, paths, subset, sample size. Check whether the active value set is deployed, and whether the library can set the default lakehouse of the notebooks.
