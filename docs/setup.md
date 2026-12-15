@@ -2,7 +2,7 @@
 
 How to recreate the project on another Microsoft Fabric account. First version, written at the end of phase 3: it covers the environment and the deployment. Later phases add their own steps (ingestion, pipeline, report).
 
-Everything below was done on the original account on 2026-12-15, except where a step says it was not tried. Menu names of the Fabric portal change often, so the steps describe what to do, not where to click.
+Every step below was done on the original account on 2026-12-15, but not yet in one run from start to end: "Not tried yet" at the end lists what is missing. Menu names of the Fabric portal change often, so the steps describe what to do, not where to click.
 
 ## What you need
 
@@ -75,7 +75,7 @@ git pull
 fab deploy --config deploy/config.yml --target_env main
 ```
 
-The first deployment to an empty workspace took about 39 seconds on the original account, before the Warehouse tables and the variable library were added (`docs/metrics.md`); the Warehouse tables add about 35 to 40 seconds. It creates, in this order: the workspace folders (`bronze`, `silver`, `gold`, `orchestration`), the variable library, the Warehouse with its tables, the two lakehouses with their SQL analytics endpoints, and the notebook. Later deployments update the same items: they never create copies, never remove items (`unpublish.skip: true`) and never copy data.
+Measured on the original account (`docs/metrics.md`): the first deployment to an empty workspace took about 39 seconds, before the Warehouse tables and the variable library were added to the repository; a later deployment to the development workspace, with the Warehouse tables, took about 50 seconds, of which about 35 to 40 for the Warehouse alone. The first deployment with everything to an empty workspace has not been timed. A deployment creates the missing items in this order (read in the fabric-cicd code): the workspace folders (`bronze`, `silver`, `gold`, `orchestration`), the variable library, the Warehouse with its tables, the two lakehouses with their SQL analytics endpoints, and the notebook. Later deployments update the same items: they never create copies, never remove items (`unpublish.skip: true`) and never copy data.
 
 ## 6. Check the result
 
@@ -129,5 +129,6 @@ The repository is the only source. Changes made in the Fabric portal come back t
 
 ## Not tried yet
 
+- A deployment of the **whole current repository to an empty workspace**. The empty main workspace received the lakehouses and the notebook before the variable library and the Warehouse tables were added; these two were tried only in the development workspace, which was not empty. The order of creation above and the value set `main` of check 3 have not been seen yet.
 - A deployment to a workspace of **another account**. The configuration has no account-specific value except the workspace names, but this path has only been tried with two workspaces of the same account.
 - The data: nothing in this file loads data. Ingestion comes in phase 4.

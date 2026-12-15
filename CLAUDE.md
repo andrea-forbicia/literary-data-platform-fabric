@@ -77,7 +77,7 @@ When a choice is made, replace the alternatives with the chosen option.
 | Storage | OneLake, one schema-enabled Lakehouse per layer (`lh_bronze`, `lh_silver`) | decided |
 | Bronze | Lakehouse, Files area (original files) | decided |
 | Silver | Delta tables in the Lakehouse | decided |
-| Gold | Warehouse `wh_gold` with T-SQL | decided (deployment with the CLI to be verified in phase 3) |
+| Gold | Warehouse `wh_gold` with T-SQL, tables in a SQL database project | decided (D6, D14) |
 | Transformation | PySpark notebooks up to silver (Spark SQL where needed), T-SQL for gold | decided |
 | Ingestion | Python notebooks, run by the pipeline | decided |
 | Orchestration | Data Factory pipeline | decided |
@@ -85,7 +85,7 @@ When a choice is made, replace the alternatives with the chosen option.
 | Data quality | PySpark checks with a log table | to be decided (phase 8) |
 | Report | Direct Lake semantic model and Power BI report | decided |
 | Versioning | Git and GitHub; the workspaces are not connected to Git | decided (D11) |
-| Deployment | Fabric CLI (`fab deploy`, based on `fabric-cicd`), also for a new account | decided (D11, to be verified in phase 3) |
+| Deployment | Fabric CLI (`fab deploy`, based on `fabric-cicd`), also for a new account | decided (D11) |
 | Streaming | Eventstream and Eventhouse | only if there is time left |
 
 ## Conventions

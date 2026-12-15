@@ -96,13 +96,13 @@ Technical and scope decisions, one record per decision: context, decision, alter
 
 - **Status:** accepted (step 2.3.4, 2026-12-14). The value sets `sample` and `full` are replaced by one value set per environment (D15).
 - **Context:** source URLs, paths, subset years and sample size are used by several items and must be in a single place. The project is developed on a sample and loads the full subset in phase 11.
-- **Decision:** shared values are in a Fabric variable library, with two value sets: `sample` and `full`. The parameter cell of a notebook is used only for values that change at every run, for example a date to load again.
+- **Decision:** shared values are in a Fabric variable library, with two value sets: `sample` and `full` (replaced in step 3.7: a default value set with the sample values, and the value sets `dev` and `main`, D15). The parameter cell of a notebook is used only for values that change at every run, for example a date to load again.
 - **Alternatives considered:**
   - *Only the parameter cell of each notebook.* Simple, and the standard way for a pipeline to pass values to a notebook, but a value used by several notebooks is repeated, and moving from the sample to the full subset means changing several places.
 - **Consequences:**
-  - Moving from the sample to the full subset means changing the active value set, not the code.
+  - Moving from the sample to the full subset means changing values in the repository, not the code: the values of the `main` value set, with a commit (D15). The first plan, changing the active value set, does not work with `fab deploy`, which sets the active value set at every deployment.
   - The T-SQL of the Warehouse is not among the items that can read the library: the pipeline passes the values to gold.
-  - To check in phase 3: whether the active value set is saved in Git, and whether the library can set the default lakehouse of the notebooks.
+  - Checked in phase 3: the active value set is not part of the item definition, so it is not in Git; `fab deploy` sets it (D15). The default lakehouse of the notebooks is set by `deploy/parameter.yml`, not by the library (D13).
 
 ## D9. One folder per layer, under `fabric/`
 
@@ -127,14 +127,14 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - *A new workspace for every branch.* Full isolation, but with one developer it only adds workspaces to create, fill and delete.
 - **Consequences:**
   - The main workspace only contains approved code.
-  - Git carries the definitions, not the data: the development workspace is filled by running the pipeline on the `sample` value set (D8). From phase 11 the main workspace uses `full`.
+  - Git carries the definitions, not the data: the development workspace is filled by running the pipeline on the sample values of the variable library (D8, D15). From phase 11 the `main` value set holds the values of the full subset.
   - Switching the branch of the development workspace overwrites its items: changes made in Fabric must be committed first.
   - To check in phase 3, before any data is written: the notebooks in the development workspace must write to its own lakehouses. Microsoft Learn describes an auto-binding of the default lakehouse for this.
   - The development workspace is not needed to recreate the project on another account.
 
 ## D11. Deployment with the Fabric CLI instead of the Git integration
 
-- **Status:** accepted (step 3.3, 2026-12-14). Confirmed in step 3.5 (sign-in, two deployments with the same item IDs, notebook round trip). The Warehouse tables are still to be tried in step 3.6.
+- **Status:** accepted (step 3.3, 2026-12-14). Confirmed in step 3.5 (sign-in, two deployments with the same item IDs, notebook round trip). Confirmed in step 3.6 for the Warehouse tables, published from a SQL database project (D14).
 - **Context:** the plan was to connect the workspaces to GitHub. The tenant setting that allows it is off, which is its default, and only a tenant administrator can change it or delegate it. The code must stay in the personal GitHub repository.
 - **Decision:** the workspaces are not connected to Git. The repository is the only source: `fab deploy`, which uses the `fabric-cicd` library, publishes the `fabric/` folder to the development workspace from the feature branch and to the main workspace from `main`. Items built in the Fabric interface (pipeline, semantic model, report) come back with `fab export` and a normal commit.
 - **Alternatives considered:**
@@ -146,7 +146,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - By default a deployment also removes the items of the workspace that are not in the repository. This is turned off in the configuration, so deleted items must be removed by hand.
   - The names of the target workspaces are in the deployment configuration, in one place, and are changed on another account.
   - `fab export` does not include logical IDs: references between items, such as the default lakehouse of a notebook, are set for each workspace with a parameter file.
-  - By default the Warehouse is deployed without its tables: its T-SQL needs an optional feature or a separate step, to be tried in step 3.6.
+  - By default the Warehouse is deployed without its tables: the tables are published with the feature flag `enable_warehouse_definition_publish` and a SQL database project in the repository (D14).
   - A deployment always publishes everything and can overwrite changes made in Fabric: export them first.
   - The Git integration, part of the DP-700 exam, is studied but not used.
 
@@ -154,7 +154,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
 
 - **Status:** accepted (step 3.4, 2026-12-15). Confirmed in step 3.5 for existing items (updated, not copied) and in step 3.6 for new ones: the deployment to the empty main workspace created both lakehouses with `defaultSchema` = `dbo`.
 - **Context:** `lh_bronze`, `lh_silver` and `wh_gold` must be in the repository (D11). A lakehouse is schema-enabled only if this is chosen when it is created (D5). The plan was to create them in the interface and save them with `fab export`, but the CLI (version 1.9.0) cannot export Lakehouse and Warehouse items: they are not in its list of exportable types.
-- **Decision:** the three items are created in the Fabric interface, in the development workspace. Their definitions in the repository are written by hand and kept minimal: a `.platform` file for each item (type, name, logical ID) and, for each lakehouse, `lakehouse.metadata.json` with `defaultSchema`. `fab deploy` creates a lakehouse with schemas when this file contains `defaultSchema`, and creates the Warehouse empty. From then on the repository is the reference: the main workspace receives them with `fab deploy` after the merge.
+- **Decision:** the three items are created in the Fabric interface, in the development workspace. Their definitions in the repository are written by hand and kept minimal: a `.platform` file for each item (type, name, logical ID) and, for each lakehouse, `lakehouse.metadata.json` with `defaultSchema`. `fab deploy` creates a lakehouse with schemas when this file contains `defaultSchema`, and creates the Warehouse empty (changed in step 3.6: the Warehouse folder now holds the SQL database project generated by Fabric, and the deployment creates its tables, D14; only its `.platform` file is still written by hand). From then on the repository is the reference: the main workspace receives them with `fab deploy` after the merge.
 - **Alternatives considered:**
   - *Downloading the definitions generated by Fabric with the REST API (`getDefinition` through `fab api`).* The content would be written by Fabric, but the call is asynchronous, the parts must be decoded from base64, it is not certain that the `.platform` file is included, and for the Warehouse it returns a full SQL project that is not needed yet.
   - *Writing the definitions first and creating the items with the first deployment.* The repository would be the source from the first item, but the setting of the schemas would be tried for the first time on a deployment, and a lakehouse without schemas must be deleted and created again.
