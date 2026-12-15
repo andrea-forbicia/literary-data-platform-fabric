@@ -34,17 +34,20 @@
 
 # CELL ********************
 
-import logging
+%run nb_bronze_common
+
+# METADATA ********************
+
+# META {
+# META   "language": "python",
+# META   "language_group": "jupyter_python"
+# META }
+
+# CELL ********************
 
 import notebookutils
 
-logger = logging.getLogger("nb_bronze_openlibrary")
-logger.setLevel(logging.INFO)
-logger.propagate = False  # Fabric already configures the root logger: avoid printing every line twice
-if not logger.handlers:
-    handler = logging.StreamHandler()
-    handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
-    logger.addHandler(handler)
+logger = get_logger("nb_bronze_openlibrary")  # defined in nb_bronze_common
 
 # Log only the workspace and lakehouse entries of the runtime context.
 context = notebookutils.runtime.context

@@ -128,7 +128,7 @@ The repository is the only source. Changes made in the Fabric portal come back t
 ## Rules that matter
 
 - **Lakehouses must be created by the deployment, not by hand.** Schemas are enabled only when the lakehouse is created. A lakehouse that already exists without schemas stays without schemas, and the deployment reports no error (D12).
-- **Export notebooks with `--format .py`.** The default is `.ipynb`. In the `.py` format a blank line of a markdown cell is `# ` with a trailing space: `#` alone is dropped by Fabric. `.editorconfig` keeps editors from trimming that space; check that your editor follows it.
+- **Export notebooks with `--format .py`.** The default is `.ipynb`. In the `.py` format a blank line of a markdown cell is `# ` with a trailing space: `#` alone is dropped by Fabric. `.editorconfig` keeps editors from trimming that space; check that your editor follows it. A magic command such as `%run nb_bronze_common` is written as is in its cell, not commented: `# MAGIC %run ...` is imported wrongly.
 - **Close a notebook in the browser before a deployment.** An open editor can save an older version over the deployed one.
 - **The output folder of `fab export` must exist**, otherwise the export fails with `No such file or directory`.
 - **A notebook exported from your own workspace brings your IDs.** Add a rule for them to `deploy/parameter.yml` (one rule per lakehouse ID and one for the workspace ID), or the notebook keeps pointing to your development workspace when deployed to the main one (D13).
