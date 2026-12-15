@@ -220,3 +220,16 @@ Technical and scope decisions, one record per decision: context, decision, alter
 - **Consequences:**
   - Same rule as the tables (D5): no layer prefix, because each layer has its own item.
   - A path read alone (`Files/openlibrary/...`) does not say its layer: logs and the manifest must name the lakehouse too.
+
+## D17. Shared ingestion code in a notebook included with `%run`
+
+- **Status:** accepted (step 4.1, 2026-12-15); `%run` in a pure Python notebook to be tried in step 4.1.
+- **Context:** the rules of step 4.1 (temporary name then rename, skip existing files, limited retries, generic User-Agent, SHA-256, manifest) are the same for every source. Only the list of URLs and the way the date is found change.
+- **Decision:** the shared functions live in `nb_bronze_common`. Each source has its own notebook (`nb_bronze_openlibrary`, `nb_bronze_gutenberg`) that includes it with `%run nb_bronze_common` and holds only the logic of that source.
+- **Alternatives considered:**
+  - *One generic notebook `nb_bronze_download` with a parameter `source`, run twice by the pipeline.* One item and no `%run`, but the source-specific logic ends up in branches of the same code, against "one notebook per task", and D8 keeps the parameter cell for values that change at every run.
+  - *`notebookutils.notebook.run`.* It runs the shared notebook as a separate child run: its functions are not defined in the session of the caller, so it fits running a step, not sharing functions.
+- **Consequences:**
+  - The source notebooks depend on the name `nb_bronze_common`, which must be deployed to the same workspace.
+  - `%run` runs the shared code in the session of the caller: it uses the default lakehouse of the caller, so `nb_bronze_common` needs none.
+  - If `%run` does not work in pure Python notebooks, this decision falls back to the generic notebook.
