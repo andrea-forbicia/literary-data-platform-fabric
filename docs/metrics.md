@@ -38,3 +38,4 @@ Durations are read from the timestamps of the deployment log, from the loading o
 | Date | Notebook | Step | Input | Result | Duration | Notes |
 |---|---|---|---|---|---|---|
 | 2026-12-15 | `nb_silver_gutenberg` | 5.1.1 | `pg_catalog.csv.gz`, snapshot 2026-11-08 | 79,769 records, 79,769 distinct ebook IDs, 10,943 titles with a line break, 165 without authors | about 4.4 s for the read and the counts | Development workspace. Same numbers as `docs/dataset.md`. Spark session started in 9.7 s. |
+| 2026-12-15 | `nb_silver_gutenberg` | 5.1.2 | same snapshot | 79,769 records, matching `docs/dataset.md`; with the expected value changed on purpose to 79,770 the run stopped with `ValueError` | about 4.7 s for the read and the counts | Development workspace (D23). |

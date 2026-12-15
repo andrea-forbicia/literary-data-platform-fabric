@@ -35,7 +35,8 @@
 # - the header of the file is compared with the expected columns before reading, so a change of layout stops the run instead of shifting the columns;
 # - multi-line CSV: quoted titles contain line breaks, so the file has more physical lines than records;
 # - a quote inside a quoted field is written twice (`""`), so the escape character is `"`, not the backslash used by Spark by default;
-# - a malformed record stops the run (`FAILFAST`): the catalogue is small and well formed, so a parsing error means the format changed.
+# - a malformed record stops the run (`FAILFAST`): the catalogue is small and well formed, so a parsing error means the format changed;
+# - on the snapshot measured in `docs/dataset.md` (2026-11-08) the number of records must be 79,769, or the run stops (D23). On another snapshot the comparison does not apply and the log says so.
 
 # CELL ********************
 
@@ -49,6 +50,10 @@ from pyspark.sql import types as T
 BRONZE_LAKEHOUSE = "lh_bronze"  # same name in every workspace: the deployment creates it (D22)
 CATALOG_FILE = "pg_catalog.csv.gz"
 DATE_FOLDER = re.compile(r"\d{4}-\d{2}-\d{2}")  # date folders of bronze (D16, D20)
+
+# Records of the snapshot measured in docs/dataset.md: a different count on the same file means a wrong read (D23).
+REFERENCE_SNAPSHOT = "2026-11-08"
+REFERENCE_RECORDS = 79_769
 
 # Columns of the catalogue, in the order of the file (docs/dataset.md).
 EXPECTED_HEADER = ["Text#", "Type", "Issued", "Title", "Language", "Authors", "Subjects", "LoCC", "Bookshelves"]
@@ -150,6 +155,16 @@ counts = catalog.agg(
 logger.info("Snapshot %s: %s records, %s distinct ebook IDs, %s titles with a line break, %s without authors",
             snapshot, counts["records"], counts["distinct_ids"],
             counts["titles_with_line_break"], counts["empty_authors"])
+
+# Step 5.1.2: on the reference snapshot the count is known, so a difference stops the run (D23).
+if snapshot != REFERENCE_SNAPSHOT:
+    logger.info("Snapshot %s is not the reference snapshot %s: record count not compared",
+                snapshot, REFERENCE_SNAPSHOT)
+elif counts["records"] != REFERENCE_RECORDS:
+    raise ValueError(f"Snapshot {snapshot}: {counts['records']} records read, {REFERENCE_RECORDS} expected "
+                     "(docs/dataset.md): check the reading options")
+else:
+    logger.info("Snapshot %s: record count matches docs/dataset.md (%s)", snapshot, REFERENCE_RECORDS)
 
 # METADATA ********************
 

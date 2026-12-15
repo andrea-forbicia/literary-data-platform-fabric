@@ -3,8 +3,8 @@
 Update this file at the end of every session.
 
 - **Current phase:** 5 - Cleaning (silver), on branch `feat/phase-5-silver`. Phase 4 complete (PR #7 merged, deployed and loaded in the main workspace).
-- **Last completed step:** 5.1.1. `nb_silver_gutenberg` (PySpark, default lakehouse `lh_silver`) reads the Gutenberg catalogue from `lh_bronze` with an explicit schema and a OneLake path built from IDs (D22): 79,769 records, as in `docs/dataset.md`. Decisions D21 (one silver notebook per source) and D22.
-- **Next step:** 5.1.2, check the number of records against `docs/dataset.md`. Open choices of phase 5 still to make: how the Open Library sample is taken, where unreadable records go, where the Delta copy of the `.gz` files is stored.
+- **Last completed step:** 5.1.2. `nb_silver_gutenberg` (PySpark, default lakehouse `lh_silver`) reads the Gutenberg catalogue from `lh_bronze` with an explicit schema and a OneLake path built from IDs (D22), and stops if the snapshot 2026-11-08 does not give 79,769 records (D23, tried on purpose with a wrong expected value). Decisions D21 to D23.
+- **Next step:** 5.1.3, type the columns and keep only `Type` = `Text`, counting the discarded rows. Open choices of phase 5 still to make: how the Open Library sample is taken, where unreadable records go, where the Delta copy of the `.gz` files is stored.
   - The sample size is added to `vl_literary` in phase 5, where the sample is taken (D19).
 - **Fabric trial expiry date:** around 2027-02-06 (about 54 days left on 2026-12-14).
 - **Open notes:**

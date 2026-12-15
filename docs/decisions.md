@@ -294,3 +294,14 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - A silver notebook cannot write into bronze by mistake: a table name without a lakehouse always lands in `lh_silver`.
   - The path to bronze depends on the name `lh_bronze`, which the deployment keeps the same in every workspace; its ID is looked up at every run, so nothing is replaced at deployment for it.
   - Check 4 of `docs/setup.md` must also be run on a silver notebook, against the ID of `lh_silver`.
+
+## D23. Record count of the Gutenberg catalogue checked only on the measured snapshot
+
+- **Status:** accepted (step 5.1.2, 2026-12-15)
+- **Context:** step 5.1.2 compares the records read with the 79,769 of `docs/dataset.md`, measured on the snapshot of 2026-11-08. The catalogue is updated by its source, so a new snapshot has a different count and that is normal.
+- **Decision:** on the snapshot 2026-11-08, `nb_silver_gutenberg` stops with an error if it does not read 79,769 records. On any other snapshot it logs that the comparison does not apply and goes on.
+- **Alternatives considered:**
+  - *A warning in the log, and the run goes on.* It never blocks the pipeline, but a warning nobody reads is a silent error, and a wrong read would reach silver.
+- **Consequences:**
+  - On the same file, a different count can only mean a wrong read (for example a changed CSV option): it never reaches silver.
+  - The expected count and its snapshot are constants of the notebook, tied to `docs/dataset.md`. They protect only that snapshot: general checks on every load belong to phase 8.
