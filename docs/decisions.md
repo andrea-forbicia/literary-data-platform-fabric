@@ -256,3 +256,14 @@ Technical and scope decisions, one record per decision: context, decision, alter
 - **Consequences:**
   - Each file is downloaded once; moving to the full subset in phase 11 changes silver only.
   - The download of about 5 GB happens in phase 4, with explicit confirmation (step 4.3), and its duration is recorded in `docs/metrics.md`.
+
+## D20. Date folder of the Gutenberg catalogue from its `Last-Modified`
+
+- **Status:** accepted (step 4.2, 2026-12-15)
+- **Context:** the date folder of Open Library comes from the redirect of its `_latest` URL. The Gutenberg catalogue has a fixed URL, so its date must come from somewhere else.
+- **Decision:** the folder is the date, in UTC, of the `Last-Modified` header of `pg_catalog.csv.gz`, read with a `HEAD` request before the download. Without that header the notebook stops with an error instead of choosing a date.
+- **Alternatives considered:**
+  - *The date of the download.* Simple and independent of the headers, but every run on a new day would download the same catalogue again into a new folder: the check on existing files would not stop it, because the folder changes.
+- **Consequences:**
+  - The folder says when the data was published, as for Open Library, and a rerun with an unchanged catalogue downloads nothing.
+  - If the catalogue changes between the `HEAD` and the download, the file lands in the folder of the older date; the manifest keeps its real `Last-Modified`.
