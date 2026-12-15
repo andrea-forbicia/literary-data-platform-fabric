@@ -45,7 +45,7 @@ flowchart LR
 
 | Layer | Content | Fabric item | Written by | Guarantee |
 | --- | --- | --- | --- | --- |
-| Bronze | Original files, unchanged, one folder per source and date, with a manifest | `lh_bronze`, Files area | Ingestion notebooks (D7) | What the source published can always be read again |
+| Bronze | Original files, unchanged, in `Files/<source>/<date>/` (D16), with a `_manifest.json` per folder (D18) | `lh_bronze`, Files area | Python notebooks `nb_bronze_openlibrary` and `nb_bronze_gutenberg`, with the shared rules of `nb_bronze_common` (D7, D17) | What the source published can always be read again, and a rerun downloads nothing twice |
 | Silver | Typed tables, deduplicated where a key exists, subset applied, links between the two sources | `lh_silver`, Delta tables | PySpark notebooks: MERGE, or full overwrite for ratings and reading log (D3) | A rerun creates no duplicates |
 | Gold | Star schema that answers Q1-Q4 of `docs/requirements.md` | `wh_gold`, Warehouse | T-SQL | Only data that passed the blocking checks |
 | Serving | Measures and relationships, report | Semantic model in Direct Lake, Power BI report | - | Same numbers as the SQL queries on gold |
@@ -54,6 +54,8 @@ flowchart LR
 
 - **One item per layer, in the same workspace** (D5 in `docs/decisions.md`). Permissions and SQL endpoints are separate for each layer.
 - **Two copies of the workspace** (D10): the main one is deployed from `main`, the development one from the feature branch and works on the sample. Both are deployed with the Fabric CLI (D11). The diagram shows one of them.
+- **The date folder is the date of the data, not of the run.** Open Library: the date in the dated file name behind the `_latest` redirect; Gutenberg: the `Last-Modified` of the catalogue (D20). A rerun finds the same folder and skips the files already there; a new monthly dump gets a new folder, so bronze keeps the history.
+- **Bronze is complete, the sample is taken in silver** (D19): every file is downloaded once, and phase 11 changes only silver.
 - **Bronze keeps files, not tables.** The Gutenberg mirror only serves the current catalogue: if a cleaning rule is wrong, the original file is the only way to rebuild silver. Keeping the files also separates a download problem from a parsing problem.
 - **The links live in silver.** They are integrated data, not a report model. Gold only reads the result, so the matching rule can change without changing the star schema.
 - **The checks run before gold is written.** A blocking error stops the pipeline and the report keeps showing the last good data: old but correct is better than new but wrong.

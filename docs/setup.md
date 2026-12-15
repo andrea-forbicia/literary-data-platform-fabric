@@ -112,6 +112,23 @@ Replace `<workspace>` with the name of the workspace you deployed to.
 
 The deployment log does not say whether the ID replacements of `deploy/parameter.yml` found anything: check 4 is the only proof.
 
+## 7. Load bronze
+
+The ingestion notebooks download the source files from their public URLs into the Files area of `lh_bronze`. Nothing is uploaded by hand.
+
+In the Fabric portal, open the folder `bronze` of the workspace and run, one at a time, all the cells of:
+
+1. `nb_bronze_gutenberg`: the Project Gutenberg catalogue, about 5.6 MB, in `Files/gutenberg/<date>/`.
+2. `nb_bronze_openlibrary`: the four Open Library dumps, **about 5.05 GB in total**, in `Files/openlibrary/<date>/`. On the original account it took about 17 minutes. Do not stop it while the biggest file (`works`, about 4.1 GB) downloads: it prints nothing until the file is complete.
+
+Each notebook logs one `Downloaded` line per file, with size, duration and SHA-256. A second run logs `Skipped ... already downloaded` and downloads nothing. If a run stops halfway, run it again: complete files are skipped and only the interrupted one starts again. Check the result:
+
+```powershell
+fab ls <workspace>.Workspace/lh_bronze.Lakehouse/Files/openlibrary -l
+```
+
+Each date folder holds the original files and a `_manifest.json` with URL, size, SHA-256 and `Last-Modified` of each file. In phase 9 a pipeline runs these notebooks.
+
 ## Working with the repository
 
 The repository is the only source. Changes made in the Fabric portal come back to the repository before the next deployment, otherwise the deployment overwrites them.
@@ -139,4 +156,4 @@ The repository is the only source. Changes made in the Fabric portal come back t
 
 - A deployment of the **whole current repository to an empty workspace**. The main workspace was filled in two deployments: the lakehouses and the notebook first, when it was empty, then the variable library and the Warehouse table (2026-12-15, about 76 s). Both deployments worked and all four checks passed in both workspaces (value set `main` in the main one), but no single deployment has created everything at once.
 - A deployment to a workspace of **another account**. The configuration has no account-specific value except the workspace names, but this path has only been tried with two workspaces of the same account.
-- The data: nothing in this file loads data. Ingestion comes in phase 4.
+- The ingestion of step 7 in the **main workspace**: tried only in the development workspace.

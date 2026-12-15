@@ -2,9 +2,9 @@
 
 Update this file at the end of every session.
 
-- **Current phase:** 3 - Environment, complete. Next: phase 4 - Ingestion (bronze).
-- **Last completed step:** end of phase 3. PR #6 merged; `main` deployed to the main workspace on 2026-12-15: `vl_literary` created with the value set `main` active, `dim_date` created in `wh_gold`, existing items updated with the same IDs. The context cell logs the main workspace, `lh_bronze` of the main workspace and `vl_literary.environment = main`.
-- **Next step:** phase 4. Before starting: new concepts, Microsoft Learn pages, open choices (CLAUDE.md).
+- **Current phase:** 4 - Ingestion (bronze), steps done; pull request still to do.
+- **Last completed step:** 4.5. Bronze loaded in the development workspace: Gutenberg catalogue (`Files/gutenberg/2026-11-08/`) and the four Open Library dumps of 2026-11-30 (`Files/openlibrary/2026-11-30/`, 5.05 GB, about 17 min), each folder with `_manifest.json`; a rerun downloads nothing. Documentation: `docs/setup.md` step 7, `docs/architecture.md`, `docs/learning/phase-4.md`.
+- **Next step:** pull request of `feat/phase-4-ingestion` (it also carries the closing commit of phase 3), review in a new session, merge, deployment from `main`. Loading bronze in the main workspace (5.05 GB) needs confirmation. Then phase 5.
   - The sample size is added to `vl_literary` in phase 5, where the sample is taken (D19).
 - **Fabric trial expiry date:** around 2027-02-06 (about 54 days left on 2026-12-14).
 - **Open notes:**
