@@ -152,7 +152,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
 
 ## D12. Storage items created in the interface, definitions written by hand
 
-- **Status:** accepted (step 3.4, 2026-12-15). Confirmed in step 3.5 for existing items (updated, not copied). The creation of the lakehouses with schemas in an empty workspace is still to be tried in step 3.6.
+- **Status:** accepted (step 3.4, 2026-12-15). Confirmed in step 3.5 for existing items (updated, not copied) and in step 3.6 for new ones: the deployment to the empty main workspace created both lakehouses with `defaultSchema` = `dbo`.
 - **Context:** `lh_bronze`, `lh_silver` and `wh_gold` must be in the repository (D11). A lakehouse is schema-enabled only if this is chosen when it is created (D5). The plan was to create them in the interface and save them with `fab export`, but the CLI (version 1.9.0) cannot export Lakehouse and Warehouse items: they are not in its list of exportable types.
 - **Decision:** the three items are created in the Fabric interface, in the development workspace. Their definitions in the repository are written by hand and kept minimal: a `.platform` file for each item (type, name, logical ID) and, for each lakehouse, `lakehouse.metadata.json` with `defaultSchema`. `fab deploy` creates a lakehouse with schemas when this file contains `defaultSchema`, and creates the Warehouse empty. From then on the repository is the reference: the main workspace receives them with `fab deploy` after the merge.
 - **Alternatives considered:**
@@ -166,7 +166,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
 
 ## D13. Default lakehouse of the notebooks replaced at deployment with a parameter file
 
-- **Status:** accepted (step 3.6, 2026-12-15). Valid in the development workspace, where it replaces each ID with itself. To be confirmed in step 3.6, with the deployment to the main workspace.
+- **Status:** accepted (step 3.6, 2026-12-15). Confirmed in step 3.6: in the main workspace the deployed notebook holds the IDs of the main `lh_bronze` and of the main workspace (three replacements), and its context cell logs the main workspace both as current workspace and as workspace of the default lakehouse.
 - **Context:** a notebook stores the ID of its default lakehouse and of that lakehouse's workspace. The repository holds the IDs of the development workspace, where the notebooks are exported from. Deployed unchanged to the main workspace, a notebook would keep reading and writing the lakehouses of the development workspace (D10). `fab deploy` replaces a workspace ID only when it is the placeholder `00000000-0000-0000-0000-000000000000`, and replaces an item ID only when it is the logical ID of an item of the repository (from its `.platform` file). The IDs exported by Fabric are real IDs of the development workspace, so neither replacement applies to them.
 - **Decision:** `deploy/parameter.yml`, referenced by `deploy/config.yml`, holds one `find_replace` rule per ID written in the repository: the ID is the `find_value`, and the `replace_value` is a dynamic variable resolved in the target workspace at deployment time (`$items.Lakehouse.<name>.$id`, `$workspace.$id`), the same for every environment (`_ALL_`). The rules only apply to notebooks.
 - **Alternatives considered:**

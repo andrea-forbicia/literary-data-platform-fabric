@@ -4,7 +4,7 @@ Update this file at the end of every session.
 
 - **Current phase:** 3 - Environment (in progress)
 - **Last completed step:** 3.5. Two deployments to the development workspace kept the same item IDs (no copies). Round trip done with `nb_bronze_openlibrary`: created in Fabric, exported, edited in the repository, deployed, edited in Fabric, exported again; the deployed notebook is identical to the repository.
-- **Next step:** 3.6, in progress. Done: `deploy/parameter.yml` replaces the default lakehouse IDs of the notebooks (D13), tested in the development workspace. To do: intermediate pull request and merge, deployment from `main` to the empty main workspace (lakehouses created with schemas? notebook bound to the main `lh_bronze`? check with the log of the context cell), then the Warehouse tables and the list of what the CLI exports and deploys.
+- **Next step:** 3.6, in progress. Done: `deploy/parameter.yml` replaces the default lakehouse IDs of the notebooks (D13), tested in the development workspace. Done too: deployment from `main` to the empty main workspace (pull requests 4 and 5): lakehouses created with schemas, notebook bound to the main `lh_bronze`, checked with the log of the context cell. To do: the Warehouse tables and the list of what the CLI exports and deploys.
 - **Fabric trial expiry date:** around 2027-02-06 (about 54 days left on 2026-12-14).
 - **Open notes:**
   - The tenant blocks the connection to GitHub: the code is deployed with the Fabric CLI (D11). Sign-in and `fab deploy` work on this tenant (steps 3.3 to 3.5).
@@ -16,6 +16,5 @@ Update this file at the end of every session.
   - `fab export` (CLI 1.9.0) cannot export Lakehouse and Warehouse items: their definitions are written by hand (D12).
   - Trial capacity of size FTL64 (64 CU); region not recorded yet.
   - By default the CLI deploys the Warehouse without its tables: try it in phase 3 before building on it (D6, D11).
-  - Before writing any data, verify that the notebooks in the development workspace write to the lakehouses of that workspace (D10).
   - The licence of the Gutenberg catalogue metadata is not verified: `www.gutenberg.org` is blocked in Italy at DNS level.
   - The four Open Library dumps total 5.05 GB: the download in phase 4 needs confirmation.
