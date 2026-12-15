@@ -95,14 +95,14 @@ Replace `<workspace>` with the name of the workspace you deployed to.
    fab ls <workspace>.Workspace -l
    ```
 
-2. Both lakehouses have schemas (expected `dbo`). Not tried yet as written here (see "Not tried yet"):
+2. Both lakehouses have schemas (expected `dbo`):
 
    ```powershell
    fab get <workspace>.Workspace/lh_bronze.Lakehouse -q properties.defaultSchema
    fab get <workspace>.Workspace/lh_silver.Lakehouse -q properties.defaultSchema
    ```
 
-3. The active value set of the variable library (expected `dev` or `main`). Not tried yet (see "Not tried yet"):
+3. The active value set of the variable library (expected `dev` or `main`):
 
    ```powershell
    fab get <workspace>.Workspace/vl_literary.VariableLibrary -q properties.activeValueSetName
@@ -137,7 +137,6 @@ The repository is the only source. Changes made in the Fabric portal come back t
 
 ## Not tried yet
 
-- A deployment of the **whole current repository to an empty workspace**. The empty main workspace received the lakehouses and the notebook before the variable library and the Warehouse tables were added; these two were tried only in the development workspace, which was not empty. The order of creation above and the value set `main` of check 3 have not been seen yet.
-- The **`fab get` commands of checks 2 and 3**. They follow the CLI help and the properties used by fabric-cicd (`activeValueSetName` is the property it sets), but their output has not been recorded. On the original account the schemas were checked after the deployment to the main workspace (D12), and the active value set with the deployment log and check 4 (D15). If one of these commands fails, check 4 still proves the value set.
+- A deployment of the **whole current repository to an empty workspace**. The empty main workspace received the lakehouses and the notebook before the variable library and the Warehouse tables were added; these two were tried only in the development workspace, which was not empty. The order of creation above and the value set `main` of check 3 have not been seen yet. Checks 2 and 3 were run on the development workspace on 2026-12-15 (`dbo`, `dbo`, `dev`).
 - A deployment to a workspace of **another account**. The configuration has no account-specific value except the workspace names, but this path has only been tried with two workspaces of the same account.
 - The data: nothing in this file loads data. Ingestion comes in phase 4.
