@@ -1,0 +1,47 @@
+{
+    "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/variableLibrary/definition/variables/1.0.0/schema.json",
+    "variables": [
+        {
+            "name": "environment",
+            "note": "",
+            "type": "String",
+            "value": "default"
+        },
+        {
+            "name": "gutenberg_catalog_url",
+            "note": "",
+            "type": "String",
+            "value": "https://gutenberg.pglaf.org/cache/epub/feeds/pg_catalog.csv.gz"
+        },
+        {
+            "name": "openlibrary_dump_url_template",
+            "note": "",
+            "type": "String",
+            "value": "https://openlibrary.org/data/ol_dump_{name}_latest.txt.gz"
+        },
+        {
+            "name": "bronze_openlibrary_path",
+            "note": "",
+            "type": "String",
+            "value": "Files/openlibrary"
+        },
+        {
+            "name": "bronze_gutenberg_path",
+            "note": "",
+            "type": "String",
+            "value": "Files/gutenberg"
+        },
+        {
+            "name": "subset_year_from",
+            "note": "",
+            "type": "Integer",
+            "value": 1800
+        },
+        {
+            "name": "subset_year_to",
+            "note": "",
+            "type": "Integer",
+            "value": 1930
+        }
+    ]
+}
