@@ -1,0 +1,23 @@
+# Replacements applied by `fab deploy` to the files it publishes (D11, D13 in docs/decisions.md).
+# The repository is not changed: only the content sent to the target workspace.
+#
+# The notebooks exported from the development workspace store the IDs of their
+# default lakehouse and of that workspace. Each rule finds an ID written in the
+# repository and replaces it with the ID of the same item in the target
+# workspace, read at deployment time.
+#
+# A notebook exported from another workspace (for example on another account)
+# brings different IDs: add a rule for them, or change find_value.
+
+find_replace:
+  # lh_bronze, as written in the notebooks of the repository.
+  - find_value: "bb9d3104-605c-4280-919e-b398ee8309ec"
+    replace_value:
+      _ALL_: "$items.Lakehouse.lh_bronze.$id"
+    item_type: "Notebook"
+
+  # Workspace of the default lakehouse, as written in the notebooks of the repository.
+  - find_value: "16835d1c-c0af-4ac3-acbd-8338d6304cf7"
+    replace_value:
+      _ALL_: "$workspace.$id"
+    item_type: "Notebook"

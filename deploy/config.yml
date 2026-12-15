@@ -5,6 +5,7 @@ core:
     dev: "literary-data-platform-dev"   # deployed from the feature branch
     main: "literary-data-platform"      # deployed from the main branch only
   repository_directory: "../fabric"     # relative to this file
+  parameter: "parameter.yml"            # ID replacements, relative to this file
 
 # Never remove from a workspace the items that are not in the repository:
 # a lakehouse removed by mistake takes its data with it.
