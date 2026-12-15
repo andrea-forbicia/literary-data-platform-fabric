@@ -2,10 +2,11 @@
 
 Update this file at the end of every session.
 
-- **Current phase:** 3 - Environment (steps done; pull request and main deployment still to do)
-- **Last completed step:** 3.8. First version of `docs/setup.md`, linked from the README.
-- **Next step:** end of phase 3: pull request of `feat/phase-3-environment-2` with a review in a new session, merge, then deployment from `main` to the main workspace (creates `dim_date` and `vl_literary`, activates the value set `main`: check `environment = main` with the context cell). Then phase 4.
+- **Current phase:** 3 - Environment, complete. Next: phase 4 - Ingestion (bronze).
+- **Last completed step:** end of phase 3. PR #6 merged; `main` deployed to the main workspace on 2026-12-15: `vl_literary` created with the value set `main` active, `dim_date` created in `wh_gold`, existing items updated with the same IDs. The context cell logs the main workspace, `lh_bronze` of the main workspace and `vl_literary.environment = main`.
+- **Next step:** phase 4. Before starting: new concepts, Microsoft Learn pages, open choices (CLAUDE.md).
   - The sample size and the names of the Open Library dump files are not in `vl_literary` yet: they are added in phase 4, when the sample method is decided and the file names are verified.
+  - The bronze paths of `vl_literary` (`Files/openlibrary`, `Files/gutenberg`) differ from step 4.1.1 (`Files/bronze/<source>/<date>/`): decide which one to keep before writing data.
 - **Fabric trial expiry date:** around 2027-02-06 (about 54 days left on 2026-12-14).
 - **Open notes:**
   - The tenant blocks the connection to GitHub: the code is deployed with the Fabric CLI (D11). Sign-in and `fab deploy` work on this tenant (steps 3.3 to 3.5).

@@ -198,7 +198,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
 
 ## D15. Value sets of the variable library named after the environments
 
-- **Status:** accepted (step 3.7, 2026-12-15). Replaces the value sets `sample` and `full` of D8. Confirmed in the development workspace; the main workspace gets `main` with the deployment after the merge.
+- **Status:** accepted (step 3.7, 2026-12-15). Replaces the value sets `sample` and `full` of D8. Confirmed in both workspaces: after the deployment from `main` (2026-12-15) the main workspace has `main` as active value set and the context cell logs `vl_literary.environment = main`.
 - **Context:** D8 planned two value sets, `sample` and `full`. At every deployment, `fab deploy` activates the value set named like the target environment (`dev`, `main`) and, when there is none, the default value set (read in the fabric-cicd code, `_items/_variablelibrary.py`). With `sample` and `full` every deployment would reset the active value set to the default one.
 - **Decision:** the default value set holds the values of the sample. The value sets `dev` and `main` override only the variables that change between the two workspaces. In phase 11, loading the full subset in the main workspace means changing the values of the `main` value set in the repository.
 - **Alternatives considered:**

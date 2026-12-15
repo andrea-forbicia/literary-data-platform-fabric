@@ -137,6 +137,6 @@ The repository is the only source. Changes made in the Fabric portal come back t
 
 ## Not tried yet
 
-- A deployment of the **whole current repository to an empty workspace**. The empty main workspace received the lakehouses and the notebook before the variable library and the Warehouse tables were added; these two were tried only in the development workspace, which was not empty. The order of creation above and the value set `main` of check 3 have not been seen yet. Checks 2 and 3 were run on the development workspace on 2026-12-15 (`dbo`, `dbo`, `dev`).
+- A deployment of the **whole current repository to an empty workspace**. The main workspace was filled in two deployments: the lakehouses and the notebook first, when it was empty, then the variable library and the Warehouse table (2026-12-15, about 76 s). Both deployments worked and all four checks passed in both workspaces (value set `main` in the main one), but no single deployment has created everything at once.
 - A deployment to a workspace of **another account**. The configuration has no account-specific value except the workspace names, but this path has only been tried with two workspaces of the same account.
 - The data: nothing in this file loads data. Ingestion comes in phase 4.
