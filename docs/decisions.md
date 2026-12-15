@@ -94,7 +94,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
 
 ## D8. Shared parameters in a variable library
 
-- **Status:** accepted (step 2.3.4, 2026-12-14)
+- **Status:** accepted (step 2.3.4, 2026-12-14). The value sets `sample` and `full` are replaced by one value set per environment (D15).
 - **Context:** source URLs, paths, subset years and sample size are used by several items and must be in a single place. The project is developed on a sample and loads the full subset in phase 11.
 - **Decision:** shared values are in a Fabric variable library, with two value sets: `sample` and `full`. The parameter cell of a notebook is used only for values that change at every run, for example a date to load again.
 - **Alternatives considered:**
@@ -194,3 +194,15 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - A deployment that fails on the Warehouse stops there: the items published after it (lakehouses, notebooks) are not published in that run.
   - The Warehouse is published in about 35 to 40 seconds, because the schema is compared, against less than 1 second as an empty shell.
   - The SDK of the project is in preview.
+
+## D15. Value sets of the variable library named after the environments
+
+- **Status:** accepted (step 3.7, 2026-12-15). Replaces the value sets `sample` and `full` of D8.
+- **Context:** D8 planned two value sets, `sample` and `full`. At every deployment, `fab deploy` activates the value set named like the target environment (`dev`, `main`) and, when there is none, the default value set (read in the fabric-cicd code, `_items/_variablelibrary.py`). With `sample` and `full` every deployment would reset the active value set to the default one.
+- **Decision:** the default value set holds the values of the sample. The value sets `dev` and `main` override only the variables that change between the two workspaces. In phase 11, loading the full subset in the main workspace means changing the values of the `main` value set in the repository.
+- **Alternatives considered:**
+  - *Keep `sample` and `full`, and set the active value set after every deployment* (with `fab set` or the REST API). It follows D8, and moving to the full subset is one command without a commit, but the extra command must run after every deployment: if it is forgotten, the main workspace runs on the wrong values without any error. The active value set of each workspace would not be in the repository.
+- **Consequences:**
+  - Each workspace gets its value set at every deployment, with no manual step: the same as the stages of a deployment pipeline, which is the use of value sets in DP-700.
+  - Moving the main workspace to the full subset is a commit reviewed in a pull request.
+  - Sample and full subset cannot be switched inside one workspace by activating another value set: values must change.
