@@ -233,3 +233,15 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - The source notebooks depend on the name `nb_bronze_common`, which must be deployed to the same workspace.
   - `%run` runs the shared code in the session of the caller: it uses the default lakehouse of the caller, so `nb_bronze_common` needs none.
   - In the `.py` format of a notebook the magic command is written as is (`%run nb_bronze_common`), not commented: a cell written as `# MAGIC %run ...` was imported by Fabric as the command repeated twice on one line.
+
+## D18. Bronze manifest as a JSON file in each date folder
+
+- **Status:** accepted (step 4.1, 2026-12-15)
+- **Context:** step 4.1.4 requires a manifest for every downloaded file: URL, date, size, SHA-256 and `Last-Modified`.
+- **Decision:** each date folder of a source holds a `_manifest.json` with one entry per file, for example `Files/openlibrary/<date>/_manifest.json`. An entry is written only after its file has been downloaded completely and renamed to its final name. Times are written in UTC.
+- **Alternatives considered:**
+  - *A Delta table `ingestion_log` in the Tables area of `lh_bronze`.* It can be queried in SQL at once, also from the SQL analytics endpoint, and an ingestion control table is a common pattern. From a pure Python notebook it needs the `deltalake` library instead of Spark, the bronze lakehouse would hold a table next to its files, and idempotence needs a MERGE or a check before each insert.
+- **Consequences:**
+  - The manifest travels with its files: copying a date folder copies its lineage.
+  - Standard Python only (`json`, `hashlib`), no extra library.
+  - The history of all downloads needs reading every manifest: it can be loaded into a table later, for example with the quality checks of phase 8.
