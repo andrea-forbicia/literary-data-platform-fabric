@@ -24,3 +24,4 @@ Durations are read from the timestamps of the deployment log, from the loading o
 | 2026-12-15 | same | `ol_dump_authors_2026-11-30.txt.gz` | 793,263,272 bytes | 415.8 s | |
 | 2026-12-15 | same | `ol_dump_works_2026-11-30.txt.gz` | 4,123,004,703 bytes | 553.2 s | |
 | 2026-12-15 | same, whole run | 4 dumps | 5,053,958,634 bytes | about 17 min (13:58:11 to 14:15:03 UTC) | Includes the `HEAD` requests. No retry was needed. |
+| 2026-12-15 | Open Library, rerun | 4 dumps | nothing downloaded | about 10 s (14:25:58 to 14:26:08 UTC) | Step 4.4: every file skipped; files and manifest unchanged (same modification times). |
