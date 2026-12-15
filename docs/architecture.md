@@ -62,3 +62,20 @@ flowchart LR
 - **Direct Lake reads the gold Delta tables from OneLake**, without copying the data into the model as Import does.
 - **Shared parameters are in a variable library** (D8): source URLs, paths, subset and sample size. Notebooks and pipeline read the same values.
 - **Git holds the definitions, not the data.** Notebooks, pipeline, semantic model and report are in the repository; the data is recreated by running the pipeline.
+
+## Deployment
+
+The repository is the only source of the Fabric items (D11). `fab deploy` (Fabric CLI 1.9.0, fabric-cicd 1.5.0) publishes the `fabric/` folder to a workspace; changes made in the Fabric interface come back with `fab export` or, where the CLI cannot export, with the REST API. Workspace folders follow the folders of the repository. Items are matched by name and type: a deployment updates an existing item, and creates it only when it is missing.
+
+| Item | Back to the repository | What a deployment publishes | Notes |
+|---|---|---|---|
+| Lakehouse | Not exportable: definition written by hand (D12) | An empty shell: no tables, no files | Schemas are enabled only when the deployment creates the lakehouse (`defaultSchema` in `lakehouse.metadata.json`). Tried in step 3.6. |
+| SQL analytics endpoint | Not in the repository | Created by Fabric with its lakehouse | Tried in step 3.6. |
+| Warehouse | Not exportable: REST API `getDefinition`, SQL database project (D14) | The tables of the project, with the feature flag `enable_warehouse_definition_publish` | A change that could lose data stops the deployment while the table holds rows. Tried in step 3.6. |
+| Notebook | `fab export --format .py` | The cells and the metadata; default lakehouse IDs replaced by `deploy/parameter.yml` (D13) | A blank markdown line is `# ` with a trailing space. Tried in steps 3.5 and 3.6. |
+| Variable library | `fab export` | The value sets; the active one is the set named like the target environment (`dev`, `main`), otherwise the default set | Read in the fabric-cicd code, not tried yet (step 3.7). |
+| Data pipeline | `fab export` | The activities; pipelines that call other pipelines are published in dependency order | Read in the fabric-cicd code, not tried yet (phase 9). |
+| Semantic model | `fab export` | The model definition, without data | Connections can be bound per environment in `deploy/parameter.yml`. Not tried yet (phase 10). |
+| Report | `fab export` | The report; a reference to a model of the repository is rewritten to the model of the target workspace | Not tried yet (phase 10). |
+
+What a deployment never does: copy data, remove items that are not in the repository (`unpublish.skip: true`), or run anything. Publish order: variable library, Warehouse, lakehouses, notebooks, semantic model, report, pipeline.
