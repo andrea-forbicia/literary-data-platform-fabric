@@ -209,3 +209,14 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - Sample and full subset cannot be switched inside one workspace by activating another value set: values must change.
   - Tried in step 3.7: the deployment to the development workspace published `vl_literary` first and logged `Active value set changed to 'dev'`; before it the active value set was the default one. The active value set is not part of the item definition (not in the exported files).
   - A pure Python notebook reads the library with `notebookutils.variableLibrary.getLibrary("vl_literary")` (tried in step 3.7: `environment = dev`). Notebooks read only the active value set of their own workspace.
+
+## D16. Bronze files in `Files/<source>/<date>/`, without a layer folder
+
+- **Status:** accepted (step 4.1, 2026-12-15)
+- **Context:** the roadmap placed the original files in `Files/bronze/<source>/<date>/`, while the variable library `vl_literary` already held `Files/openlibrary` and `Files/gutenberg`.
+- **Decision:** the original files go in `Files/<source>/<date>/` of `lh_bronze`, for example `Files/openlibrary/<date>/`. The source folders are the values of `bronze_openlibrary_path` and `bronze_gutenberg_path` in `vl_literary`.
+- **Alternatives considered:**
+  - *`Files/bronze/<source>/<date>/`.* The path names its layer even when read out of context (a log, a shortcut), and it is the layout of medallion tutorials that use a single lakehouse. With one lakehouse per layer (D5) the layer is already in the item name, so the folder would repeat it.
+- **Consequences:**
+  - Same rule as the tables (D5): no layer prefix, because each layer has its own item.
+  - A path read alone (`Files/openlibrary/...`) does not say its layer: logs and the manifest must name the lakehouse too.
