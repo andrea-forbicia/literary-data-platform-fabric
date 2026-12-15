@@ -65,7 +65,7 @@ The order is that of a real data project: first understand what is needed and wh
 - [x] 3.5 Try the full round trip with a minimal notebook: `fab deploy` to the development workspace; change in Fabric, `fab export` and commit. Deploy twice and check that nothing is duplicated or lost.
 - [x] 3.6 Check what the CLI exports and deploys and what it does not, also for the Warehouse (if its tables cannot be deployed in a reproducible way, go back to a lakehouse for gold, D6), and what happens to the default lakehouse of the notebooks: a notebook in the development workspace must write to the lakehouse of that workspace. To be verified before any data is written (D10).
 - [x] 3.7 Create the variable library (D8) with the value sets `sample` and `full`: source URLs, paths, subset, sample size. Check whether the active value set is deployed, and whether the library can set the default lakehouse of the notebooks.
-- [ ] 3.8 Documentation: first version of `docs/setup.md`.
+- [x] 3.8 Documentation: first version of `docs/setup.md`.
 
 ## Phase 4 - Ingestion (bronze)
 
