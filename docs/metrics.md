@@ -10,5 +10,18 @@ Real measured numbers only. Every value has its date and the context in which it
 | 2026-12-15 | `fab deploy` (same) | development workspace | same | about 5 s | Second run: same item IDs, no copies. |
 | 2026-12-15 | `fab deploy` (same) | main workspace, empty | 2 lakehouses, 1 warehouse, 1 notebook, 3 folders | about 39 s | First deployment to an empty workspace: every item created. Most of the time is spent waiting for the Warehouse and the SQL analytics endpoints. |
 | 2026-12-15 | `fab deploy` with `enable_warehouse_definition_publish` | development workspace | same, plus the SQL project of `wh_gold` (1 table) | about 50 s | The Warehouse alone takes about 35 to 40 s: the schema of the project is compared with the Warehouse. |
+| 2026-12-15 | `fab deploy` (same, from `main`) | main workspace, with lakehouses and notebook already there | variable library created, warehouse with `dim_date` created, 2 lakehouses and 1 notebook updated | about 76 s | The Warehouse alone took about 57 s (`dim_date` created). Existing items kept their IDs. |
 
 Durations are read from the timestamps of the deployment log, from the loading of the configuration to the end of the deployment.
+
+## Ingestion (bronze)
+
+| Date | Source | File | Size | Duration | Notes |
+|---|---|---|---|---|---|
+| 2026-12-15 | Project Gutenberg, PGLAF mirror | `pg_catalog.csv.gz` (`Last-Modified` 2026-11-08 22:43:51 UTC) | 5,602,458 bytes | 23.5 s | Development workspace, pure Python notebook. A second run skipped the file. |
+| 2026-12-15 | Open Library, archive.org (dump 2026-11-30) | `ol_dump_ratings_2026-11-30.txt.gz` | 9,543,143 bytes | 2.4 s | Development workspace. Dumps downloaded one after the other, smallest first. |
+| 2026-12-15 | same | `ol_dump_reading-log_2026-11-30.txt.gz` | 128,147,516 bytes | 33.0 s | |
+| 2026-12-15 | same | `ol_dump_authors_2026-11-30.txt.gz` | 793,263,272 bytes | 415.8 s | |
+| 2026-12-15 | same | `ol_dump_works_2026-11-30.txt.gz` | 4,123,004,703 bytes | 553.2 s | |
+| 2026-12-15 | same, whole run | 4 dumps | 5,053,958,634 bytes | about 17 min (13:58:11 to 14:15:03 UTC) | Includes the `HEAD` requests. No retry was needed. |
+| 2026-12-15 | Open Library, rerun | 4 dumps | nothing downloaded | about 10 s (14:25:58 to 14:26:08 UTC) | Step 4.4: every file skipped; files and manifest unchanged (same modification times). |

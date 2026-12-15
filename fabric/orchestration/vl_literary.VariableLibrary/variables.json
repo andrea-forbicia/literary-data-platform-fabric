@@ -20,6 +20,12 @@
             "value": "https://openlibrary.org/data/ol_dump_{name}_latest.txt.gz"
         },
         {
+            "name": "openlibrary_dump_names",
+            "note": "Comma-separated names of the Open Library dumps to download, smallest first; each fills {name} of openlibrary_dump_url_template. Verified with HEAD requests on 2026-12-15.",
+            "type": "String",
+            "value": "ratings,reading-log,authors,works"
+        },
+        {
             "name": "bronze_openlibrary_path",
             "note": "Folder of the Open Library files in the default lakehouse, lh_bronze.",
             "type": "String",

@@ -108,9 +108,36 @@ Replace `<workspace>` with the name of the workspace you deployed to.
    fab get <workspace>.Workspace/vl_literary.VariableLibrary -q properties.activeValueSetName
    ```
 
-4. The notebook is bound to the lakehouse of its own workspace. In the Fabric portal, open `nb_bronze_openlibrary` and run its code cell. In the log, `currentWorkspaceName` and `defaultLakehouseWorkspaceName` must both be your workspace, `defaultLakehouseName` must be `lh_bronze`, and `vl_literary.environment` must be `dev` or `main`.
+4. The notebooks are bound to the lakehouse of their own workspace. Export one and compare its two IDs with the IDs of `lh_bronze` and of the workspace; the export runs nothing:
 
-The deployment log does not say whether the ID replacements of `deploy/parameter.yml` found anything: check 4 is the only proof.
+   ```powershell
+   New-Item -ItemType Directory -Force $env:TEMP\nb-check
+   fab export <workspace>.Workspace/nb_bronze_openlibrary.Notebook -o $env:TEMP\nb-check --format .py -f
+   Select-String -Path $env:TEMP\nb-check\nb_bronze_openlibrary.Notebook\notebook-content.py -Pattern '"default_lakehouse(_workspace_id)?":'
+   fab get <workspace>.Workspace/lh_bronze.Lakehouse -q id
+   fab get <workspace>.Workspace -q id
+   ```
+
+   `default_lakehouse` must be the ID of `lh_bronze` and `default_lakehouse_workspace_id` the ID of the workspace. Do not run `nb_bronze_openlibrary` to check this: it downloads about 5 GB (step 7).
+
+The deployment log does not say whether the ID replacements of `deploy/parameter.yml` found anything: check 4 is the proof. When the notebooks run (step 7), their first log line repeats it: workspace, default lakehouse and `vl_literary.environment`.
+
+## 7. Load bronze
+
+The ingestion notebooks download the source files from their public URLs into the Files area of `lh_bronze`. Nothing is uploaded by hand.
+
+In the Fabric portal, open the folder `bronze` of the workspace and run, one at a time, all the cells of:
+
+1. `nb_bronze_gutenberg`: the Project Gutenberg catalogue, about 5.6 MB, in `Files/gutenberg/<date>/`.
+2. `nb_bronze_openlibrary`: the four Open Library dumps, **about 5.05 GB in total**, in `Files/openlibrary/<date>/`. On the original account it took about 17 minutes. Do not stop it while the biggest file (`works`, about 4.1 GB) downloads: it prints nothing until the file is complete.
+
+Each notebook logs one `Downloaded` line per file, with size, duration and SHA-256. A second run logs `Skipped ... already downloaded` and downloads nothing. If a run stops halfway, run it again: complete files are skipped and only the interrupted one starts again. Check the result:
+
+```powershell
+fab ls <workspace>.Workspace/lh_bronze.Lakehouse/Files/openlibrary -l
+```
+
+Each date folder holds the original files and a `_manifest.json` with URL, size, SHA-256 and `Last-Modified` of each file. In phase 9 a pipeline runs these notebooks.
 
 ## Working with the repository
 
@@ -128,7 +155,7 @@ The repository is the only source. Changes made in the Fabric portal come back t
 ## Rules that matter
 
 - **Lakehouses must be created by the deployment, not by hand.** Schemas are enabled only when the lakehouse is created. A lakehouse that already exists without schemas stays without schemas, and the deployment reports no error (D12).
-- **Export notebooks with `--format .py`.** The default is `.ipynb`. In the `.py` format a blank line of a markdown cell is `# ` with a trailing space: `#` alone is dropped by Fabric. `.editorconfig` keeps editors from trimming that space; check that your editor follows it.
+- **Export notebooks with `--format .py`.** The default is `.ipynb`. In the `.py` format a blank line of a markdown cell is `# ` with a trailing space: `#` alone is dropped by Fabric. `.editorconfig` keeps editors from trimming that space; check that your editor follows it. A magic command such as `%run nb_bronze_common` is written as is in its cell, not commented: `# MAGIC %run ...` is imported wrongly.
 - **Close a notebook in the browser before a deployment.** An open editor can save an older version over the deployed one.
 - **The output folder of `fab export` must exist**, otherwise the export fails with `No such file or directory`.
 - **A notebook exported from your own workspace brings your IDs.** Add a rule for them to `deploy/parameter.yml` (one rule per lakehouse ID and one for the workspace ID), or the notebook keeps pointing to your development workspace when deployed to the main one (D13).
@@ -137,6 +164,6 @@ The repository is the only source. Changes made in the Fabric portal come back t
 
 ## Not tried yet
 
-- A deployment of the **whole current repository to an empty workspace**. The empty main workspace received the lakehouses and the notebook before the variable library and the Warehouse tables were added; these two were tried only in the development workspace, which was not empty. The order of creation above and the value set `main` of check 3 have not been seen yet. Checks 2 and 3 were run on the development workspace on 2026-12-15 (`dbo`, `dbo`, `dev`).
+- A deployment of the **whole current repository to an empty workspace**. The main workspace was filled in two deployments: the lakehouses and the notebook first, when it was empty, then the variable library and the Warehouse table (2026-12-15, about 76 s). Both deployments worked and all four checks passed in both workspaces (value set `main` in the main one), but no single deployment has created everything at once.
 - A deployment to a workspace of **another account**. The configuration has no account-specific value except the workspace names, but this path has only been tried with two workspaces of the same account.
-- The data: nothing in this file loads data. Ingestion comes in phase 4.
+- The ingestion of step 7 in the **main workspace**: tried only in the development workspace.

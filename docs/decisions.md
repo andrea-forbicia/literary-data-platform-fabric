@@ -179,7 +179,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - The repository still holds the IDs of the development workspace, as Fabric exports them: the round trip of step 3.5 does not change them.
   - A notebook exported from a different workspace brings other IDs, and its rule must be added: to be documented in `docs/setup.md`.
   - Every new default lakehouse (for example `lh_silver` in phase 5) needs its own rule.
-  - The deployment log does not report how many rules matched: a wrong `find_value` deploys without errors. The check is the log of the context cell of the notebook in the target workspace.
+  - The deployment log does not report how many rules matched: a wrong `find_value` deploys without errors. The check is the default lakehouse of a notebook exported from the target workspace (`docs/setup.md`, check 4), and the first log line of every ingestion run (workspace, default lakehouse, value set).
 
 ## D14. Warehouse tables in a SQL database project, published by `fab deploy`
 
@@ -198,7 +198,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
 
 ## D15. Value sets of the variable library named after the environments
 
-- **Status:** accepted (step 3.7, 2026-12-15). Replaces the value sets `sample` and `full` of D8. Confirmed in the development workspace; the main workspace gets `main` with the deployment after the merge.
+- **Status:** accepted (step 3.7, 2026-12-15). Replaces the value sets `sample` and `full` of D8. Confirmed in both workspaces: after the deployment from `main` (2026-12-15) the main workspace has `main` as active value set and the context cell logs `vl_literary.environment = main`.
 - **Context:** D8 planned two value sets, `sample` and `full`. At every deployment, `fab deploy` activates the value set named like the target environment (`dev`, `main`) and, when there is none, the default value set (read in the fabric-cicd code, `_items/_variablelibrary.py`). With `sample` and `full` every deployment would reset the active value set to the default one.
 - **Decision:** the default value set holds the values of the sample. The value sets `dev` and `main` override only the variables that change between the two workspaces. In phase 11, loading the full subset in the main workspace means changing the values of the `main` value set in the repository.
 - **Alternatives considered:**
@@ -209,3 +209,63 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - Sample and full subset cannot be switched inside one workspace by activating another value set: values must change.
   - Tried in step 3.7: the deployment to the development workspace published `vl_literary` first and logged `Active value set changed to 'dev'`; before it the active value set was the default one. The active value set is not part of the item definition (not in the exported files).
   - A pure Python notebook reads the library with `notebookutils.variableLibrary.getLibrary("vl_literary")` (tried in step 3.7: `environment = dev`). Notebooks read only the active value set of their own workspace.
+
+## D16. Bronze files in `Files/<source>/<date>/`, without a layer folder
+
+- **Status:** accepted (step 4.1, 2026-12-15)
+- **Context:** the roadmap placed the original files in `Files/bronze/<source>/<date>/`, while the variable library `vl_literary` already held `Files/openlibrary` and `Files/gutenberg`.
+- **Decision:** the original files go in `Files/<source>/<date>/` of `lh_bronze`, for example `Files/openlibrary/<date>/`. The source folders are the values of `bronze_openlibrary_path` and `bronze_gutenberg_path` in `vl_literary`.
+- **Alternatives considered:**
+  - *`Files/bronze/<source>/<date>/`.* The path names its layer even when read out of context (a log, a shortcut), and it is the layout of medallion tutorials that use a single lakehouse. With one lakehouse per layer (D5) the layer is already in the item name, so the folder would repeat it.
+- **Consequences:**
+  - Same rule as the tables (D5): no layer prefix, because each layer has its own item.
+  - A path read alone (`Files/openlibrary/...`) does not say its layer: logs and the manifest must name the lakehouse too.
+
+## D17. Shared ingestion code in a notebook included with `%run`
+
+- **Status:** accepted (step 4.1, 2026-12-15). Tried in the development workspace: `nb_bronze_openlibrary` (pure Python) runs `%run nb_bronze_common` and uses its `get_logger`.
+- **Context:** the rules of step 4.1 (temporary name then rename, skip existing files, limited retries, generic User-Agent, SHA-256, manifest) are the same for every source. Only the list of URLs and the way the date is found change.
+- **Decision:** the shared functions live in `nb_bronze_common`. Each source has its own notebook (`nb_bronze_openlibrary`, `nb_bronze_gutenberg`) that includes it with `%run nb_bronze_common` and holds only the logic of that source.
+- **Alternatives considered:**
+  - *One generic notebook `nb_bronze_download` with a parameter `source`, run twice by the pipeline.* One item and no `%run`, but the source-specific logic ends up in branches of the same code, against "one notebook per task", and D8 keeps the parameter cell for values that change at every run.
+  - *`notebookutils.notebook.run`.* It runs the shared notebook as a separate child run: its functions are not defined in the session of the caller, so it fits running a step, not sharing functions.
+- **Consequences:**
+  - The source notebooks depend on the name `nb_bronze_common`, which must be deployed to the same workspace.
+  - `%run` runs the shared code in the session of the caller: it uses the default lakehouse of the caller, so `nb_bronze_common` needs none.
+  - In the `.py` format of a notebook the magic command is written as is (`%run nb_bronze_common`), not commented: a cell written as `# MAGIC %run ...` was imported by Fabric as the command repeated twice on one line.
+
+## D18. Bronze manifest as a JSON file in each date folder
+
+- **Status:** accepted (step 4.1, 2026-12-15)
+- **Context:** step 4.1.4 requires a manifest for every downloaded file: URL, date, size, SHA-256 and `Last-Modified`.
+- **Decision:** each date folder of a source holds a `_manifest.json` with one entry per file, for example `Files/openlibrary/<date>/_manifest.json`. An entry is written only after its file has been downloaded completely and renamed to its final name. Times are written in UTC.
+- **Alternatives considered:**
+  - *A Delta table `ingestion_log` in the Tables area of `lh_bronze`.* It can be queried in SQL at once, also from the SQL analytics endpoint, and an ingestion control table is a common pattern. From a pure Python notebook it needs the `deltalake` library instead of Spark, the bronze lakehouse would hold a table next to its files, and idempotence needs a MERGE or a check before each insert.
+- **Consequences:**
+  - The manifest travels with its files: copying a date folder copies its lineage.
+  - The SHA-256 is computed on the stream received, not read again from disk: reading 5 GB a second time would add minutes to every download. Two runs at the same time therefore must not write the same temporary file: each run names its temporary files with its own run id (`<name>.<run id>.part`). Two simultaneous runs still both download the file and the last manifest write wins; a lost entry is rebuilt by the next run. The pipeline of phase 9 should not run the same ingestion notebook twice at the same time.
+  - The temporary file of a run that died stays in the folder, ignored; it can be deleted by hand.
+  - Standard Python only (`json`, `hashlib`), no extra library.
+  - The history of all downloads needs reading every manifest: it can be loaded into a table later, for example with the quality checks of phase 8.
+
+## D19. Full files in bronze, sample taken in silver
+
+- **Status:** accepted (step 4.1, 2026-12-15)
+- **Context:** CLAUDE.md asks to develop on a small sample and to load the full subset only in phase 11, while step 4.3 downloads the four Open Library dumps (5.05 GB).
+- **Decision:** bronze always holds the complete files, as published by the sources. The sample is taken when silver reads them; its size becomes a variable of `vl_literary` in phase 5.
+- **Alternatives considered:**
+  - *Download only part of each file during development* (for example the first megabytes). Faster downloads and no 5 GB confirmation until phase 11, but a truncated file is no longer the original: its SHA-256 matches no published file, a cut `.gz` fails at the end of the read, and bronze would have to be rebuilt in phase 11.
+- **Consequences:**
+  - Each file is downloaded once; moving to the full subset in phase 11 changes silver only.
+  - The download of about 5 GB happens in phase 4, with explicit confirmation (step 4.3), and its duration is recorded in `docs/metrics.md`.
+
+## D20. Date folder of the Gutenberg catalogue from its `Last-Modified`
+
+- **Status:** accepted (step 4.2, 2026-12-15)
+- **Context:** the date folder of Open Library comes from the redirect of its `_latest` URL. The Gutenberg catalogue has a fixed URL, so its date must come from somewhere else.
+- **Decision:** the folder is the date, in UTC, of the `Last-Modified` header of `pg_catalog.csv.gz`, read with a `HEAD` request before the download. Without that header the notebook stops with an error instead of choosing a date.
+- **Alternatives considered:**
+  - *The date of the download.* Simple and independent of the headers, but every run on a new day would download the same catalogue again into a new folder: the check on existing files would not stop it, because the folder changes.
+- **Consequences:**
+  - The folder says when the data was published, as for Open Library, and a rerun with an unchanged catalogue downloads nothing.
+  - If the catalogue changes between the `HEAD` and the download, the file lands in the folder of the older date; the manifest keeps its real `Last-Modified`.

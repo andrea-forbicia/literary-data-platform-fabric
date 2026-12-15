@@ -54,7 +54,7 @@ The project is first of all a way to learn: in an interview I must be able to ex
 
 ## Actions that need my explicit confirmation
 
-- Deleting or emptying a lakehouse, a warehouse, a table, a folder in `Files/bronze` or a workspace.
+- Deleting or emptying a lakehouse, a warehouse, a table, a folder in the Files area of `lh_bronze` or a workspace.
 - Overwriting bronze data.
 - Changing tenant, capacity or workspace settings (licence, access).
 - Using paid services or capacities.
