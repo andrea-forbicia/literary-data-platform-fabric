@@ -4,7 +4,7 @@ Update this file at the end of every session.
 
 - **Current phase:** 4 - Ingestion (bronze), steps done; pull request still to do.
 - **Last completed step:** 4.5. Bronze loaded in the development workspace: Gutenberg catalogue (`Files/gutenberg/2026-11-08/`) and the four Open Library dumps of 2026-11-30 (`Files/openlibrary/2026-11-30/`, 5.05 GB, about 17 min), each folder with `_manifest.json`; a rerun downloads nothing. Documentation: `docs/setup.md` step 7, `docs/architecture.md`, `docs/learning/phase-4.md`.
-- **Next step:** pull request of `feat/phase-4-ingestion` (it also carries the closing commit of phase 3), review in a new session, merge, deployment from `main`. Loading bronze in the main workspace (5.05 GB) needs confirmation. Then phase 5.
+- **Next step:** merge of PR #7 (`feat/phase-4-ingestion`, reviewed; review fixes verified in the development workspace), then deployment from `main` and check 4 of `docs/setup.md` in the main workspace. Loading bronze in the main workspace (5.05 GB) needs confirmation. Then phase 5.
   - The sample size is added to `vl_literary` in phase 5, where the sample is taken (D19).
 - **Fabric trial expiry date:** around 2027-02-06 (about 54 days left on 2026-12-14).
 - **Open notes:**
