@@ -2,9 +2,9 @@
 
 Update this file at the end of every session.
 
-- **Current phase:** 4 - Ingestion (bronze), complete (PR #7 merged, deployed and loaded in the main workspace). Phase 5 not started.
-- **Last completed step:** 4.5. Bronze loaded in the development workspace: Gutenberg catalogue (`Files/gutenberg/2026-11-08/`) and the four Open Library dumps of 2026-11-30 (`Files/openlibrary/2026-11-30/`, 5.05 GB, about 17 min), each folder with `_manifest.json`; a rerun downloads nothing. Documentation: `docs/setup.md` step 7, `docs/architecture.md`, `docs/learning/phase-4.md`.
-- **Next step:** PR #7 merged and deployed from `main` to the main workspace on 2026-12-15; checks 1 to 4 of `docs/setup.md` passed (schemas `dbo`, value set `main`, notebooks bound to the `lh_bronze` of the main workspace). Bronze loaded in the main workspace on 2026-12-15 (same folders and sizes as development, about 24 min for Open Library). Phase 4 is complete: next is phase 5 (cleaning, silver), starting with its concepts and open choices.
+- **Current phase:** 5 - Cleaning (silver), on branch `feat/phase-5-silver`. Phase 4 complete (PR #7 merged, deployed and loaded in the main workspace).
+- **Last completed step:** 5.1.1. `nb_silver_gutenberg` (PySpark, default lakehouse `lh_silver`) reads the Gutenberg catalogue from `lh_bronze` with an explicit schema and a OneLake path built from IDs (D22): 79,769 records, as in `docs/dataset.md`. Decisions D21 (one silver notebook per source) and D22.
+- **Next step:** 5.1.2, check the number of records against `docs/dataset.md`. Open choices of phase 5 still to make: how the Open Library sample is taken, where unreadable records go, where the Delta copy of the `.gz` files is stored.
   - The sample size is added to `vl_literary` in phase 5, where the sample is taken (D19).
 - **Fabric trial expiry date:** around 2027-02-06 (about 54 days left on 2026-12-14).
 - **Open notes:**

@@ -269,3 +269,28 @@ Technical and scope decisions, one record per decision: context, decision, alter
 - **Consequences:**
   - The folder says when the data was published, as for Open Library, and a rerun with an unchanged catalogue downloads nothing.
   - If the catalogue changes between the `HEAD` and the download, the file lands in the folder of the older date; the manifest keeps its real `Last-Modified`.
+
+## D21. One silver notebook per source
+
+- **Status:** accepted (phase 5, 2026-12-15)
+- **Context:** phase 5 writes seven silver tables from two sources: `pg_books` and `pg_book_authors` from Project Gutenberg; works, authors, their bridge, ratings and reading log from Open Library. CLAUDE.md asks for one notebook per task.
+- **Decision:** one notebook per source, `nb_silver_gutenberg` and `nb_silver_openlibrary`. Inside each notebook every table has its own function, so the code stays split by table.
+- **Alternatives considered:**
+  - *One notebook per table or group of tables* (for example works, authors, activity). Each notebook is short and can be rerun alone, and the dependencies are visible in the pipeline. With two sources it adds items to deploy and to order without teaching anything new, and the subset filter on works would have to be read back from a table already written by another notebook.
+- **Consequences:**
+  - A table and its bridge table are written in the same run, so they stay consistent with each other.
+  - The pipeline of phase 9 runs two silver activities, which can run in parallel.
+  - A failure halfway through `nb_silver_openlibrary` means rerunning the whole notebook; the result is still correct because every table is loaded with MERGE or a controlled overwrite.
+
+## D22. Silver notebooks bound to `lh_silver`, bronze read through a OneLake path
+
+- **Status:** accepted (phase 5, 2026-12-15)
+- **Context:** a silver notebook reads the files of `lh_bronze` and writes the tables of `lh_silver`. Relative paths (`Files/...`, `Tables/...`) and table names without a lakehouse only work for the default lakehouse of the notebook, and the code may hold no workspace names or IDs.
+- **Decision:** the default lakehouse of the silver notebooks is `lh_silver`, so tables are written with their schema only (`dbo.pg_books`). The bronze files are read with a OneLake path built at run time from IDs: `abfss://<workspace ID>@onelake.dfs.fabric.microsoft.com/<lh_bronze ID>/Files/...`. The workspace ID comes from `notebookutils.runtime.context` (`currentWorkspaceId`), the ID of `lh_bronze` from `notebookutils.lakehouse.get("lh_bronze", <workspace ID>)`. OneLake accepts the workspace and the item both as IDs or both as names, never mixed: the first run, with the workspace ID and `lh_bronze.Lakehouse`, failed with `400 FriendlyNameSupportDisabled`. IDs are preferred to names because a workspace name may contain spaces. A rule of `deploy/parameter.yml` replaces the ID of `lh_silver` written in the notebooks, as for `lh_bronze` (D13).
+- **Alternatives considered:**
+  - *Default lakehouse `lh_bronze`, tables written as `lh_silver.dbo.<table>`.* Relative paths to the bronze files and no new deployment rule, but a table name written without `lh_silver.` creates the table inside bronze, with no error, in the layer that must stay unchanged.
+  - *A shortcut in `lh_silver` to the files of `lh_bronze`.* The files would look local to silver, but the shortcut is created in the interface and its target holds IDs: one more manual step on every new account.
+- **Consequences:**
+  - A silver notebook cannot write into bronze by mistake: a table name without a lakehouse always lands in `lh_silver`.
+  - The path to bronze depends on the name `lh_bronze`, which the deployment keeps the same in every workspace; its ID is looked up at every run, so nothing is replaced at deployment for it.
+  - Check 4 of `docs/setup.md` must also be run on a silver notebook, against the ID of `lh_silver`.

@@ -82,7 +82,7 @@ The order is that of a real data project: first understand what is needed and wh
 ## Phase 5 - Cleaning (silver)
 
 - [ ] 5.1 Project Gutenberg:
-  - [ ] 5.1.1 Read the CSV with an explicit schema, handling quoted fields that contain a line break.
+  - [x] 5.1.1 Read the CSV with an explicit schema, handling quoted fields that contain a line break.
   - [ ] 5.1.2 Check the number of records against the 79,769 of `docs/dataset.md`, if the snapshot is the same.
   - [ ] 5.1.3 Type the columns and keep only `Type` = `Text`, counting the discarded rows.
   - [ ] 5.1.4 Normalise the authors: split multiple values, separate the name from the dates, create the bridge table.

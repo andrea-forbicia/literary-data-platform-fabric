@@ -32,3 +32,9 @@ Durations are read from the timestamps of the deployment log, from the loading o
 | 2026-12-15 | same | `ol_dump_authors_2026-11-30.txt.gz` | 793,263,272 bytes | 679.9 s | Main workspace. |
 | 2026-12-15 | same | `ol_dump_works_2026-11-30.txt.gz` | 4,123,004,703 bytes | 741.5 s | Main workspace. |
 | 2026-12-15 | same, whole run | 4 dumps | 5,053,958,634 bytes | about 24 min (15:37:56 to 16:01:56 UTC) | Main workspace. Same sizes as the development workspace; authors and works were slower than there (download speed from archive.org varies between runs). |
+
+## Cleaning (silver)
+
+| Date | Notebook | Step | Input | Result | Duration | Notes |
+|---|---|---|---|---|---|---|
+| 2026-12-15 | `nb_silver_gutenberg` | 5.1.1 | `pg_catalog.csv.gz`, snapshot 2026-11-08 | 79,769 records, 79,769 distinct ebook IDs, 10,943 titles with a line break, 165 without authors | about 4.4 s for the read and the counts | Development workspace. Same numbers as `docs/dataset.md`. Spark session started in 9.7 s. |

@@ -1,0 +1,159 @@
+# Fabric notebook source
+
+# METADATA ********************
+
+# META {
+# META   "kernel_info": {
+# META     "name": "synapse_pyspark"
+# META   },
+# META   "dependencies": {
+# META     "lakehouse": {
+# META       "default_lakehouse": "f8061942-c7ba-459b-8153-01f8b0ce19ea",
+# META       "default_lakehouse_name": "lh_silver",
+# META       "default_lakehouse_workspace_id": "16835d1c-c0af-4ac3-acbd-8338d6304cf7",
+# META       "known_lakehouses": [
+# META         {
+# META           "id": "f8061942-c7ba-459b-8153-01f8b0ce19ea"
+# META         }
+# META       ]
+# META     }
+# META   }
+# META }
+
+# MARKDOWN ********************
+
+# # nb_silver_gutenberg
+# 
+# Cleans the Project Gutenberg catalogue of the bronze layer into the silver layer (phase 5, step 5.1).
+# 
+# - **Input:** `pg_catalog.csv.gz` in the most recent date folder of `Files/gutenberg/` of `lh_bronze`, read through a OneLake path built at run time from the IDs of the workspace and of `lh_bronze` (D22).
+# - **Output:** none yet. Step 5.1.1 only reads the catalogue and logs what it read; the tables `pg_books` and `pg_book_authors` of the default lakehouse, `lh_silver`, come with steps 5.1.3 and 5.1.4.
+# 
+# Reading rules (`docs/dataset.md`):
+# 
+# - explicit schema, all columns as text: types are applied in step 5.1.3, where the values that do not convert are counted;
+# - the header of the file is compared with the expected columns before reading, so a change of layout stops the run instead of shifting the columns;
+# - multi-line CSV: quoted titles contain line breaks, so the file has more physical lines than records;
+# - a quote inside a quoted field is written twice (`""`), so the escape character is `"`, not the backslash used by Spark by default;
+# - a malformed record stops the run (`FAILFAST`): the catalogue is small and well formed, so a parsing error means the format changed.
+
+# CELL ********************
+
+import logging
+import re
+
+import notebookutils
+from pyspark.sql import functions as F
+from pyspark.sql import types as T
+
+BRONZE_LAKEHOUSE = "lh_bronze"  # same name in every workspace: the deployment creates it (D22)
+CATALOG_FILE = "pg_catalog.csv.gz"
+DATE_FOLDER = re.compile(r"\d{4}-\d{2}-\d{2}")  # date folders of bronze (D16, D20)
+
+# Columns of the catalogue, in the order of the file (docs/dataset.md).
+EXPECTED_HEADER = ["Text#", "Type", "Issued", "Title", "Language", "Authors", "Subjects", "LoCC", "Bookshelves"]
+
+# Same columns with names usable in Spark, all read as text.
+CATALOG_SCHEMA = T.StructType([
+    T.StructField("text_id", T.StringType()),
+    T.StructField("type", T.StringType()),
+    T.StructField("issued", T.StringType()),
+    T.StructField("title", T.StringType()),
+    T.StructField("language", T.StringType()),
+    T.StructField("authors", T.StringType()),
+    T.StructField("subjects", T.StringType()),
+    T.StructField("locc", T.StringType()),
+    T.StructField("bookshelves", T.StringType()),
+])
+
+
+def get_logger(name: str) -> logging.Logger:
+    """Return a logger that prints every line once."""
+    logger = logging.getLogger(name)
+    logger.setLevel(logging.INFO)
+    logger.propagate = False  # Fabric already configures the root logger: avoid printing every line twice
+    if not logger.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+        logger.addHandler(handler)
+    return logger
+
+
+def bronze_path(workspace_id: str, lakehouse_id: str, relative_path: str) -> str:
+    """OneLake path of a file of lh_bronze (D22).
+
+    OneLake accepts a workspace and an item both as IDs or both as names, never mixed
+    (error FriendlyNameSupportDisabled). IDs are used: names may contain spaces.
+    """
+    return f"abfss://{workspace_id}@onelake.dfs.fabric.microsoft.com/{lakehouse_id}/{relative_path}"
+
+
+def latest_date_folder(folder: str) -> str:
+    """Name of the most recent date folder: ISO dates sort as text."""
+    dates = sorted(item.name.rstrip("/") for item in notebookutils.fs.ls(folder)
+                   if item.isDir and DATE_FOLDER.fullmatch(item.name.rstrip("/")))
+    if not dates:
+        raise FileNotFoundError(f"No date folder in {folder}: run nb_bronze_gutenberg first")
+    return dates[-1]
+
+# METADATA ********************
+
+# META {
+# META   "language": "python",
+# META   "language_group": "synapse_pyspark"
+# META }
+
+# CELL ********************
+
+logger = get_logger("nb_silver_gutenberg")
+
+context = notebookutils.runtime.context
+variables = notebookutils.variableLibrary.getLibrary("vl_literary")
+logger.info("Workspace %s (%s), default lakehouse %s, vl_literary.environment = %s",
+            context["currentWorkspaceName"], context["currentWorkspaceId"],
+            context["defaultLakehouseName"], variables.environment)
+
+workspace_id = context["currentWorkspaceId"]
+bronze_id = notebookutils.lakehouse.get(BRONZE_LAKEHOUSE, workspace_id)["id"]  # looked up by name in this workspace
+logger.info("%s has ID %s", BRONZE_LAKEHOUSE, bronze_id)
+
+source_folder = bronze_path(workspace_id, bronze_id, variables.bronze_gutenberg_path)  # .../Files/gutenberg
+snapshot = latest_date_folder(source_folder)
+catalog_path = f"{source_folder}/{snapshot}/{CATALOG_FILE}"
+logger.info("Reading %s", catalog_path)
+
+# Without inferSchema, Spark reads only the first line to name the columns: a cheap check of the layout.
+header = spark.read.option("header", True).csv(catalog_path).columns
+if header != EXPECTED_HEADER:
+    raise ValueError(f"Unexpected header in {catalog_path}: {header}")
+
+catalog = (
+    spark.read
+    .schema(CATALOG_SCHEMA)
+    .option("header", True)       # skip the header line: names come from CATALOG_SCHEMA
+    .option("multiLine", True)    # quoted fields contain line breaks
+    .option("quote", '"')
+    .option("escape", '"')        # "" inside a quoted field is one quote
+    .option("mode", "FAILFAST")   # a malformed record stops the run
+    .csv(catalog_path)
+    .cache()                      # read again by every count below: the .gz is decompressed once
+)
+
+# Counts of step 5.1.1, compared with docs/dataset.md (79,769 records, 10,943 titles with a line break).
+counts = catalog.agg(
+    F.count(F.lit(1)).alias("records"),
+    F.countDistinct("text_id").alias("distinct_ids"),
+    F.sum(F.when(F.col("title").contains("\n"), 1).otherwise(0)).alias("titles_with_line_break"),
+    # Empty fields may be read as null or as "", depending on quoting: count both.
+    F.sum(F.when(F.coalesce(F.trim("authors"), F.lit("")) == "", 1).otherwise(0)).alias("empty_authors"),
+).first()
+logger.info("Snapshot %s: %s records, %s distinct ebook IDs, %s titles with a line break, %s without authors",
+            snapshot, counts["records"], counts["distinct_ids"],
+            counts["titles_with_line_break"], counts["empty_authors"])
+
+# METADATA ********************
+
+# META {
+# META   "language": "python",
+# META   "language_group": "synapse_pyspark"
+# META }
