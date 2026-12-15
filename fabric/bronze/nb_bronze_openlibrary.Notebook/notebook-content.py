@@ -27,10 +27,10 @@
 # 
 # Downloads the Open Library monthly dumps and saves them unchanged in the bronze layer.
 # 
-# - **Input:** the public URLs of the Open Library dumps (`docs/dataset.md`).
-# - **Output:** the original files and a manifest in the Files area of the default lakehouse, `lh_bronze`, one folder per source and date.
+# - **Input:** the dumps named in `openlibrary_dump_names` of the variable library `vl_literary`, at the URL `openlibrary_dump_url_template` (`docs/dataset.md`).
+# - **Output:** `Files/openlibrary/<date>/ol_dump_<name>_<date>.txt.gz` and the `_manifest.json` of the folder, in the default lakehouse, `lh_bronze`.
 # 
-# The download is not implemented yet (phase 4). For now the notebook only logs the context it runs in: workspace, default lakehouse and the active value set of `vl_literary`. Steps 3.6 and 3.7 use this log to check that a notebook deployed to a workspace is bound to the lakehouse of that same workspace and reads the value set of that workspace.
+# The `_latest` URL of a dump redirects to a dated file on archive.org: the date of the dump and the original file name are read from that redirect, and the dated URL is the one downloaded, so all the files of a run come from the same monthly dump. The download rules are in `nb_bronze_common` (step 4.1). The full set is about 5 GB (D19).
 
 # CELL ********************
 
@@ -45,19 +45,29 @@
 
 # CELL ********************
 
+import re
+
 import notebookutils
 
 logger = get_logger("nb_bronze_openlibrary")  # defined in nb_bronze_common
 
-# Log only the workspace and lakehouse entries of the runtime context.
-context = notebookutils.runtime.context
-for key in sorted(context):
-    if "workspace" in key.lower() or "lakehouse" in key.lower():
-        logger.info("%s = %s", key, context[key])
-
-# Log the value of the active value set of the variable library (D15): default, dev or main.
 variables = notebookutils.variableLibrary.getLibrary("vl_literary")
-logger.info("vl_literary.environment = %s", variables.environment)
+url_template = variables.openlibrary_dump_url_template
+dump_names = [name.strip() for name in variables.openlibrary_dump_names.split(",") if name.strip()]
+source_folder = variables.bronze_openlibrary_path  # Files/openlibrary (D16)
+
+# Example of a dated URL: https://ia800603.us.archive.org/1/items/ol_dump_2026-11-30/ol_dump_works_2026-11-30.txt.gz
+DATED_FILE = re.compile(r"/(ol_dump_[a-z_-]+_(\d{4}-\d{2}-\d{2})\.txt\.gz)$")
+
+for name in dump_names:
+    latest_url = url_template.replace("{name}", name)
+    dated_url = head(latest_url, logger)["final_url"]
+    match = DATED_FILE.search(dated_url)
+    if match is None:
+        raise ValueError(f"{latest_url} redirects to {dated_url}: no dated file name, the date folder cannot be chosen")
+    file_name, dump_date = match.groups()
+    logger.info("%s -> %s", latest_url, dated_url)
+    downloaded = download_to_bronze(dated_url, f"{source_folder}/{dump_date}", file_name, logger)
 
 # METADATA ********************
 

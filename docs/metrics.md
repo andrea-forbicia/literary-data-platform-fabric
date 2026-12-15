@@ -19,3 +19,8 @@ Durations are read from the timestamps of the deployment log, from the loading o
 | Date | Source | File | Size | Duration | Notes |
 |---|---|---|---|---|---|
 | 2026-12-15 | Project Gutenberg, PGLAF mirror | `pg_catalog.csv.gz` (`Last-Modified` 2026-11-08 22:43:51 UTC) | 5,602,458 bytes | 23.5 s | Development workspace, pure Python notebook. A second run skipped the file. |
+| 2026-12-15 | Open Library, archive.org (dump 2026-11-30) | `ol_dump_ratings_2026-11-30.txt.gz` | 9,543,143 bytes | 2.4 s | Development workspace. Dumps downloaded one after the other, smallest first. |
+| 2026-12-15 | same | `ol_dump_reading-log_2026-11-30.txt.gz` | 128,147,516 bytes | 33.0 s | |
+| 2026-12-15 | same | `ol_dump_authors_2026-11-30.txt.gz` | 793,263,272 bytes | 415.8 s | |
+| 2026-12-15 | same | `ol_dump_works_2026-11-30.txt.gz` | 4,123,004,703 bytes | 553.2 s | |
+| 2026-12-15 | same, whole run | 4 dumps | 5,053,958,634 bytes | about 17 min (13:58:11 to 14:15:03 UTC) | Includes the `HEAD` requests. No retry was needed. |

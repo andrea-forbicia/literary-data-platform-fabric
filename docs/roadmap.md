@@ -75,7 +75,7 @@ The order is that of a real data project: first understand what is needed and wh
   - [x] 4.1.3 Give the final name only to a complete download; limited retries and a generic User-Agent.
   - [x] 4.1.4 Save a manifest: URL, date, size, SHA-256, `Last-Modified`.
 - [x] 4.2 Project Gutenberg: download `pg_catalog.csv.gz` from the PGLAF mirror.
-- [ ] 4.3 Open Library: download authors, works, ratings and reading log. **Above 5 GB in total my confirmation is required.**
+- [x] 4.3 Open Library: download authors, works, ratings and reading log. **Above 5 GB in total my confirmation is required.**
 - [ ] 4.4 Rerun the ingestion and check that nothing is downloaded again or duplicated.
 - [ ] 4.5 Documentation: sizes and durations in `docs/metrics.md`, note on ingestion in `docs/learning/phase-4.md`.
 
