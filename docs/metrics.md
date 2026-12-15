@@ -13,3 +13,9 @@ Real measured numbers only. Every value has its date and the context in which it
 | 2026-12-15 | `fab deploy` (same, from `main`) | main workspace, with lakehouses and notebook already there | variable library created, warehouse with `dim_date` created, 2 lakehouses and 1 notebook updated | about 76 s | The Warehouse alone took about 57 s (`dim_date` created). Existing items kept their IDs. |
 
 Durations are read from the timestamps of the deployment log, from the loading of the configuration to the end of the deployment.
+
+## Ingestion (bronze)
+
+| Date | Source | File | Size | Duration | Notes |
+|---|---|---|---|---|---|
+| 2026-12-15 | Project Gutenberg, PGLAF mirror | `pg_catalog.csv.gz` (`Last-Modified` 2026-11-08 22:43:51 UTC) | 5,602,458 bytes | 23.5 s | Development workspace, pure Python notebook. A second run skipped the file. |
