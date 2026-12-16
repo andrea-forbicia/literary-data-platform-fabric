@@ -524,3 +524,17 @@ Technical and scope decisions, one record per decision: context, decision, alter
 - **Consequences:**
   - A rerun on the same catalogue updates zero rows; with `=` instead of `<=>`, every row with a null column would count as changed and be rewritten at every run.
   - The condition grows with the number of columns: fine for the few columns of the Gutenberg tables, a row hash would suit a wide table better.
+
+## D42. Records that disappear from the snapshot: hard delete
+
+- **Status:** accepted (step 5.3.2, 2026-12-16)
+- **Context:** after step 5.3.1, `ol_works`, `ol_authors` and `pg_books` insert and update but never delete, while the bridges already delete their missing pairs (D39) and ratings and reading log are rewritten from every dump (D3). A record can disappear for three reasons, all the same case for the MERGE (`WHEN NOT MATCHED BY SOURCE`): the source removed or merged it, it left the subset (a subject or a year changed), or it left the sample (`openlibrary_sample_percent` changed). `docs/requirements.md` asks no question about the history of deletions.
+- **Decision:** the MERGE of `ol_works`, `ol_authors` and `pg_books` deletes the rows that the source no longer holds (`whenNotMatchedBySourceDelete`), like the bridges. Silver mirrors the latest snapshot of the subset. A MERGE that deletes stops the run when its source is empty, because it would empty the table.
+- **Alternatives considered:**
+  - *Soft delete*: an `is_deleted` flag and the snapshot of the disappearance, set with `whenNotMatchedBySourceUpdate`. The history of deletions can be queried in silver even after `VACUUM`, and gold could keep its surrogate keys stable, but two more columns enter the model, every query and gold must filter the flag, a record that comes back must reset it, the delete of the bridges must be restricted (D39), and the kept works would have no events anyway (D3).
+- **Consequences:**
+  - One rule for the whole silver layer: the tables say what the source says now.
+  - The history stays in the Delta log: a deleted row can be read with time travel until `VACUUM` removes the old files (7 days of retention by default).
+  - Whether a gold dimension keeps the row of a record deleted in silver, to keep its surrogate key, is decided by the T-SQL MERGE of phase 7.
+  - A change of `openlibrary_sample_percent` or of the subset rules deletes the works that leave the sample or the subset, with their authors and pairs.
+  - The guard on an empty source protects against a wrong run (for example an empty staging table) that would otherwise delete every row; a real dump with zero records in the subset would stop too, and is investigated by hand.
