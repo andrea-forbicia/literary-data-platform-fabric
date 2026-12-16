@@ -102,6 +102,12 @@ They are stored one row per source row and fully rewritten from every dump (D3 i
 | `ol_ratings`, `ol_reading_log` | Full overwrite | No key, and every dump is a complete snapshot |
 | `work_book_links` | Decided in phase 6 | Depends on the matching rule |
 
+### Staging tables
+
+The schema `staging` of `lh_silver` holds a Delta copy of the Open Library dumps, written in step 5.2.1 (D28). Gzip files cannot be split, so Spark reads each one with a single task: the copy is read in parallel by the later steps instead of decompressing the dumps again. The rows are those of the source, with the JSON still as text.
+
+These tables are not clean data: they are not part of the model above, and they stay out of the semantic model and of gold. The clean tables are in the schema `dbo`.
+
 ## Gold
 
 ```mermaid

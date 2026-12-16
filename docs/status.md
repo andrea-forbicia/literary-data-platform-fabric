@@ -3,8 +3,8 @@
 Update this file at the end of every session.
 
 - **Current phase:** 5 - Cleaning (silver), on branch `feat/phase-5-silver`. Phase 4 complete (PR #7 merged, deployed and loaded in the main workspace).
-- **Last completed step:** 5.1.4, which closes step 5.1 (Project Gutenberg). `nb_silver_gutenberg` writes `dbo.pg_books` (78,518 `Text` records, D24, D25) and `dbo.pg_book_authors` (109,121 entries, key `ebook_id` and `author_position`): every contributor with its role (D26), the life dates as source text and every stated birth or death year, BCE as negative (D27). 14 entries keep digits in the name (for example `jin shi 1053`) and are counted with a warning.
-- **Next step:** 5.2.1, read the Open Library `.gz` files, repartition and save as Delta. Open choices of phase 5 still to make: how the Open Library sample is taken, where unreadable records go, where the Delta copy of the `.gz` files is stored.
+- **Last completed step:** 5.2.1. `nb_silver_openlibrary` (new, default lakehouse `lh_silver`) copies the four Open Library dumps of the snapshot 2026-11-30 completely to the schema `staging` of `lh_silver` (`staging.ol_<dump>_raw`, D28, D29), one row per line with the columns as text, one partition per 128 MB of gzip (D30). About 8 minutes; 42,129,289 works and 15,635,340 authors. Step 5.1 (Gutenberg) is complete, D24 to D27.
+- **Next step:** 5.2.2, extract the fields from the JSON with an explicit schema and set unreadable records aside. Open choices of phase 5 still to make: how the Open Library sample is taken (read from `staging`, D29), where unreadable records go.
   - The sample size is added to `vl_literary` in phase 5, where the sample is taken (D19).
 - **Fabric trial expiry date:** around 2027-02-06 (53 days left on 2026-12-16, as shown in the Fabric interface).
 - **Open notes:**

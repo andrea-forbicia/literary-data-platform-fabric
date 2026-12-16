@@ -353,3 +353,38 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - Whether a year was uncertain is read from `life_dates`, not from the numeric columns.
   - Negative years for BCE must be checked against the convention of Open Library in step 5.2.3.
   - A last part of an entry with digits that matches no known form of dates stays in the name, and the run counts it with a warning: a new form of dates in the source shows up in the log.
+
+## D28. Delta copy of the Open Library dumps in the schema `staging` of `lh_silver`
+
+- **Status:** accepted (step 5.2.1, 2026-12-16)
+- **Context:** gzip files cannot be split, so Spark reads each Open Library dump with a single task: about 4.1 GB compressed for the works. The later steps of phase 5 read the same data many times, so step 5.2.1 saves a Delta copy, which can be read in parallel. The copy holds raw rows, not clean data.
+- **Decision:** `nb_silver_openlibrary` writes the copy in the schema `staging` of `lh_silver`, its default lakehouse (D22). The clean tables stay in `dbo`.
+- **Alternatives considered:**
+  - *Tables in the Tables area of `lh_bronze`.* Raw data stays in the raw layer, the most common layout of medallion tutorials, and silver holds only clean tables. But the silver notebook would have to write into bronze, which D22 makes impossible by mistake, every overwrite of bronze needs the confirmation of the owner (CLAUDE.md), and bronze would hold tables next to its files, which D18 already ruled out for the manifest.
+- **Consequences:**
+  - Bronze keeps only the original files, never changed after the ingestion; each notebook writes only into its own lakehouse.
+  - The SQL analytics endpoint of `lh_silver` shows the staging tables too: they must stay out of the semantic model and of gold, and `docs/data-model.md` says so.
+  - The copy is an optimisation of reading, not a layer: it can be rebuilt at any time from bronze.
+
+## D29. Staging holds the complete dumps; the sample is read from staging
+
+- **Status:** accepted (step 5.2.1, 2026-12-16)
+- **Context:** D19 keeps complete files in bronze and takes the development sample in silver, without saying where. A random sample of a gzip file still needs the whole file decompressed, on a single task; the first rows of a dump are not a random sample (`docs/dataset.md`).
+- **Decision:** step 5.2.1 copies each dump to `staging` completely. The sample is taken by the later steps of phase 5 when they read `staging`.
+- **Alternatives considered:**
+  - *Only the sample in `staging`.* Smaller tables and faster writes during development, but the whole file is decompressed anyway, again at every change of the sample, and `staging` must be rebuilt in phase 11.
+- **Consequences:**
+  - The slow read on a single task happens once per snapshot, and its duration and capacity use are measured once.
+  - Phase 11 does not change `staging`: only the sample size of the later steps changes.
+  - The staging tables are large: their size on OneLake is measured and recorded in `docs/metrics.md`.
+
+## D30. Partitions of the staging copy proportional to the compressed size
+
+- **Status:** accepted (step 5.2.1, 2026-12-16)
+- **Context:** after reading a gzip file the data is in a single partition. The number of partitions given to `repartition` sets how many tasks write the Delta copy and how many files the table gets: each partition writes at least one file. The four dumps go from 9.5 MB (ratings) to 4.1 GB (works), and many small files slow every later read.
+- **Decision:** each dump is repartitioned into one partition per 128 MB of compressed file, at least one: about 31 for the works, 6 for the authors, 1 for the reading log and 1 for the ratings. The 128 MB are a constant of `nb_silver_openlibrary`, not a variable of `vl_literary`, because they do not change between environments (D8).
+- **Alternatives considered:**
+  - *The same number for every dump, equal to the cores of the session* (`spark.sparkContext.defaultParallelism`). Simple, and it follows the size of the Spark pool, but the small dumps would be split into many tiny files, and the works could still get a few very large ones.
+- **Consequences:**
+  - The files of a table have a similar size, and the small dumps are not split into tiny files.
+  - 128 MB was a starting value, kept after the first run (2026-12-16, `docs/metrics.md`): one file per partition, since optimize write was not active, and the Delta copy is about twice the gzip file, so works and authors got files of about 270 to 300 MB.
