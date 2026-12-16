@@ -53,6 +53,8 @@ erDiagram
         int ebook_id PK, FK
         int author_position PK
         string name
+        string role
+        string life_dates
         int birth_year
         int death_year
     }
@@ -69,6 +71,8 @@ erDiagram
 - **Keys are those of the sources** (`/works/OL...W`, `/authors/OL...A`, the ebook ID). Surrogate keys are only created in gold. A Delta table in the lakehouse does not enforce primary keys: uniqueness comes from the load and is verified by the checks of phase 8.
 - **Works and authors are many-to-many**, so the relationship has its own bridge table.
 - **Gutenberg has no author ID.** Authors are stored per book, identified by their position in the `Authors` field. They are not merged into a list of unique people: two spellings of one person would need a matching of their own, and the link with Open Library only needs the names of each book.
+- **`pg_book_authors` holds every contributor of the `Authors` field**, not only the authors: `role` holds the role written in square brackets by the source (Illustrator, Translator, Editor and others) and is null for an author. Who counts as an author is decided where it is used, in the matching of phase 6 and in gold (D26).
+- **Life dates keep their source text** in `life_dates` (for example `1842-1914?`, `active 1909-1917`). `birth_year` and `death_year` hold every year the source states as a birth or a death, uncertain ones included, with years before the common era as negative numbers; a period of activity or a century gives no year (D27).
 - **One work can be linked to several ebooks** (editions or split texts), so the link has a two-column key. Whether an ebook can be linked to several works is decided in step 6.4.
 
 ### Columns left out

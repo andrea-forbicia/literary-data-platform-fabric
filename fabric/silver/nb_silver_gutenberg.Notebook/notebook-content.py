@@ -27,7 +27,7 @@
 # Cleans the Project Gutenberg catalogue of the bronze layer into the silver layer (phase 5, step 5.1).
 # 
 # - **Input:** `pg_catalog.csv.gz` in the most recent date folder of `Files/gutenberg/` of `lh_bronze`, read through a OneLake path built at run time from the IDs of the workspace and of `lh_bronze` (D22).
-# - **Output:** table `dbo.pg_books` of the default lakehouse, `lh_silver`: one row per ebook of type `Text`, with typed columns, rewritten at every run (D25). The table `pg_book_authors` comes with step 5.1.4.
+# - **Output:** table `dbo.pg_books` of the default lakehouse, `lh_silver`: one row per ebook of type `Text`, with typed columns, rewritten at every run (D25); table `dbo.pg_book_authors`: one row per contributor of a book, with its position in the `Authors` field, rewritten in the same way.
 # 
 # Reading rules (`docs/dataset.md`):
 # 
@@ -37,13 +37,21 @@
 # - a quote inside a quoted field is written twice (`""`), so the escape character is `"`, not the backslash used by Spark by default;
 # - a malformed record stops the run (`FAILFAST`): the catalogue is small and well formed, so a parsing error means the format changed;
 # - on the snapshot measured in `docs/dataset.md` (2026-11-08) the number of records must be 79,769, or the run stops (D23). On another snapshot the comparison does not apply and the log says so.
-#
+# 
 # Typing rules (step 5.1.3):
-#
+# 
 # - text values are trimmed, and an empty value becomes null;
 # - only the records with `Type` = `Text` are kept; the discarded records are counted per type;
 # - types are applied with `try_cast`, which returns null for a value that does not convert, whatever the ANSI mode of the session;
 # - a value is not converted when it is not empty before the cast and null after it (D24): a missing or non-convertible `ebook_id` stops the run, a non-convertible `issued` becomes null and is counted in the log.
+# 
+# Author rules (step 5.1.4, `docs/data-model.md`):
+# 
+# - the `Authors` field is split on `"; "`, and each entry keeps its position, which is the key together with `ebook_id`;
+# - every contributor is kept: the role in the final square brackets goes to `role`, null for an author; `pseud.` is written as `pseudonym` (D26);
+# - the last part after a comma holds the life dates when it has a known form of dates; it is kept as text in `life_dates`, and the rest of the entry is the name, as the source writes it;
+# - `birth_year` and `death_year` take every stated year: `?` is dropped, `BCE` makes the year negative, a period of activity or a century gives no year (D27);
+# - a last part with digits that matches no known form of dates stays in the name, and is counted with a warning.
 
 # CELL ********************
 
@@ -64,6 +72,17 @@ REFERENCE_RECORDS = 79_769
 
 KEPT_TYPE = "Text"                 # only texts enter the analysis (docs/dataset.md)
 BOOKS_TABLE = "dbo.pg_books"       # in the default lakehouse, lh_silver (D22)
+AUTHORS_TABLE = "dbo.pg_book_authors"
+
+# Entries of the Authors field, for example "Graham, J. J. (James John), 1850-1920 [Translator]".
+AUTHOR_SEPARATOR = "; "
+ROLE_SUFFIX = r"\s*\[([^\]]+)\]$"                 # role in square brackets at the end of an entry
+ROLE_SPELLINGS = {"pseud.": "pseudonym"}          # two spellings of one role in the source (D26)
+LAST_PART = r",\s*([^,]*)$"                       # text after the last comma
+YEAR = r"\d+\??(?: BCE)?"                         # 1842, 1914?, 385 BCE, 621? BCE
+YEAR_RANGE = rf"^(?:{YEAR}-(?:{YEAR})?|-{YEAR})$"  # 1743-1826, 1585?-, -1204?
+# Known forms of life dates (D27): a range, a single year, a period of activity, a century.
+LIFE_DATES = rf"^(?:{YEAR}-(?:{YEAR})?|-{YEAR}|{YEAR}|active .+|.+ century.*)$"
 
 # Columns of the catalogue, in the order of the file (docs/dataset.md).
 EXPECTED_HEADER = ["Text#", "Type", "Issued", "Title", "Language", "Authors", "Subjects", "LoCC", "Bookshelves"]
@@ -116,6 +135,16 @@ def clean_text(column: str):
     """Trimmed value, or null when it is empty: empty fields may be read as null or as ""."""
     trimmed = F.trim(F.col(column))
     return F.when(trimmed != "", trimmed)
+
+
+def year(dates, pattern: str, bce_pattern: str):
+    """Year captured by pattern in a range of life dates, negative when bce_pattern matches (D27).
+
+    The captured text has digits only, so the cast cannot fail; an empty capture gives null.
+    """
+    digits = F.regexp_extract(dates, pattern, 1)
+    number = F.when(digits != "", digits.cast("int"))
+    return F.when(dates.rlike(YEAR_RANGE), F.when(dates.rlike(bce_pattern), -number).otherwise(number))
 
 # METADATA ********************
 
@@ -211,7 +240,7 @@ typed = (
         F.col("title"),
         F.col("language"),
         F.expr("try_cast(issued AS DATE)").alias("issued"),     # ISO dates, for example 2004-01-01
-        F.col("authors"),                                        # split into pg_book_authors in step 5.1.4
+        F.col("authors"),                                        # split into pg_book_authors below
     )
 )
 
@@ -244,6 +273,74 @@ books = typed.select("ebook_id", "title", "language", "issued")
 # No overwriteSchema: a change of columns or types makes the write fail instead of replacing the schema.
 books.write.format("delta").mode("overwrite").saveAsTable(BOOKS_TABLE)
 logger.info("%s written: %s rows", BOOKS_TABLE, spark.table(BOOKS_TABLE).count())
+
+# METADATA ********************
+
+# META {
+# META   "language": "python",
+# META   "language_group": "synapse_pyspark"
+# META }
+
+# CELL ********************
+
+# Step 5.1.4: one row per contributor of a book, with name, role and life dates (D26, D27).
+# posexplode keeps the position of each entry: Gutenberg has no author ID, so the position is part of the key.
+entries = (
+    typed
+    .filter(F.col("authors").isNotNull())
+    .select("ebook_id", F.posexplode(F.split("authors", AUTHOR_SEPARATOR)).alias("position", "entry"))
+    .withColumn("entry", F.trim("entry"))
+    .withColumn("role_text", F.regexp_extract("entry", ROLE_SUFFIX, 1))
+    .withColumn("without_role", F.trim(F.regexp_replace("entry", ROLE_SUFFIX, "")))
+    .withColumn("last_part", F.trim(F.regexp_extract("without_role", LAST_PART, 1)))
+    .withColumn("has_dates", F.col("last_part").rlike(LIFE_DATES))
+)
+
+role = F.when(F.col("role_text") != "", F.col("role_text"))
+for spelling, standard in ROLE_SPELLINGS.items():
+    role = F.when(F.col("role_text") == spelling, standard).otherwise(role)
+
+life_dates = F.when(F.col("has_dates"), F.col("last_part"))
+book_authors = (
+    entries
+    .select(
+        "ebook_id",
+        (F.col("position") + 1).alias("author_position"),       # 1 for the first entry of the field
+        F.when(F.col("has_dates"), F.trim(F.regexp_replace("without_role", LAST_PART, "")))
+         .otherwise(F.col("without_role")).alias("name"),
+        role.alias("role"),
+        life_dates.alias("life_dates"),
+        year(life_dates, r"^(\d+)", r"^\d+\?? BCE-").alias("birth_year"),
+        year(life_dates, r"-(\d+)\??(?: BCE)?$", r"-\d+\?? BCE$").alias("death_year"),
+        # Digits after the last comma that are not life dates: kept in the name, counted below.
+        (~F.col("has_dates") & F.col("last_part").rlike(r"\d")).alias("unknown_dates"),
+    )
+)
+
+authoring = book_authors.agg(
+    F.count(F.lit(1)).alias("entries"),
+    F.countDistinct("ebook_id").alias("books"),
+    F.sum(F.when(F.col("role").isNotNull(), 1).otherwise(0)).alias("with_role"),
+    F.sum(F.when(F.col("life_dates").isNotNull(), 1).otherwise(0)).alias("with_dates"),
+    F.sum(F.when(F.col("birth_year").isNotNull(), 1).otherwise(0)).alias("with_birth"),
+    F.sum(F.when(F.col("death_year").isNotNull(), 1).otherwise(0)).alias("with_death"),
+    F.sum(F.when(F.col("birth_year") < 0, 1).otherwise(0)).alias("bce_births"),
+    F.sum(F.when(F.coalesce(F.col("name"), F.lit("")) == "", 1).otherwise(0)).alias("empty_names"),
+    F.sum(F.when(F.col("unknown_dates"), 1).otherwise(0)).alias("unknown_dates"),
+).first()
+logger.info("%s author entries in %s books: %s with a role, %s with life dates, %s with a birth year "
+            "(%s before the common era), %s with a death year, %s with an empty name",
+            authoring["entries"], authoring["books"], authoring["with_role"], authoring["with_dates"],
+            authoring["with_birth"], authoring["bce_births"], authoring["with_death"], authoring["empty_names"])
+
+if authoring["unknown_dates"]:
+    examples = [row["name"] for row in book_authors.filter("unknown_dates").limit(5).collect()]
+    logger.warning("%s entries end with digits that match no known form of life dates and stay in the name, "
+                   "for example %s", authoring["unknown_dates"], examples)
+
+# Same overwrite as pg_books, until step 5.3.1 (D25).
+book_authors.drop("unknown_dates").write.format("delta").mode("overwrite").saveAsTable(AUTHORS_TABLE)
+logger.info("%s written: %s rows", AUTHORS_TABLE, spark.table(AUTHORS_TABLE).count())
 
 # METADATA ********************
 

@@ -328,3 +328,28 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - A rerun replaces the table instead of appending: no duplicates. The previous versions stay in the Delta log, so a wrong overwrite can be undone with time travel until the old files are vacuumed.
   - Without `overwriteSchema`, a change of columns or types makes the write fail instead of silently replacing the schema: during development a changed schema needs the table to be dropped first, with the confirmation of the owner.
   - The overwrite rewrites the whole table at every run: fine for about 80,000 rows, and the reason why the MERGE of step 5.3.1 exists.
+  - `dbo.pg_book_authors`, added in step 5.1.4, is written the same way, after `pg_books`. If its write fails, the two tables are out of step until a rerun rewrites both.
+
+## D26. Gutenberg contributors kept with their role
+
+- **Status:** accepted (step 5.1.4, 2026-12-16)
+- **Context:** the `Authors` field of the Gutenberg catalogue lists every contributor of a book. On the snapshot 2026-11-08, 29,815 of the 109,121 entries of the `Text` records end with a role in square brackets: Illustrator 10,078, Translator 7,265, Editor 7,171, then about 25 rarer roles, among them ambiguous ones (`Contributor`, `Dubious author`, `Unknown role`) and two spellings of one role (`pseudonym`, `pseud.`).
+- **Decision:** `pg_book_authors` keeps every entry, with a `role` column: the text in the final square brackets, null when there is none (an author). `pseud.` is written as `pseudonym`; the other roles are kept as the source writes them.
+- **Alternatives considered:**
+  - *Keep only the entries without a role, counting the discarded ones per role.* The table would already be the author list the matching needs, but 27% of the entries would be lost, and the ambiguous roles would have to be decided before knowing how they behave in the matching.
+- **Consequences:**
+  - Silver stays faithful to the source; the filter on authors is applied where it is needed (phase 6, gold), and can change without reading bronze again.
+  - Every query on `pg_book_authors` that means "authors" must filter on `role is null`: the matching of phase 6 must say which roles it uses.
+
+## D27. Gutenberg life dates: every stated year, with the source text kept
+
+- **Status:** accepted (step 5.1.4, 2026-12-16)
+- **Context:** the life dates of the `Authors` field have many forms. On the snapshot 2026-11-08, 86,055 of the 109,121 entries of the `Text` records have the plain form `1743-1826`; the others include open ranges (`1585?-`, `-1204?`), uncertain years (`1842-1914?`), years before the common era (`385 BCE-323 BCE`), periods of activity (`active 1909-1917`) and centuries (`active 12th century`).
+- **Decision:** `birth_year` and `death_year` take every year the source states as a birth or a death: the `?` is dropped, `BCE` makes the year negative, a missing side of an open range is null. A period of activity, a century or a single year without a dash gives no year. The text of the dates is kept as written in `life_dates`.
+- **Alternatives considered:**
+  - *Certain years only: a year with `?` becomes null.* The numeric columns would only hold sure values, but about 2,000 entries would lose at least one year, mostly ancient authors, the hardest to match.
+- **Consequences:**
+  - In the matching of phase 6 the years separate namesakes far apart in time; they are not compared exactly.
+  - Whether a year was uncertain is read from `life_dates`, not from the numeric columns.
+  - Negative years for BCE must be checked against the convention of Open Library in step 5.2.3.
+  - A last part of an entry with digits that matches no known form of dates stays in the name, and the run counts it with a warning: a new form of dates in the source shows up in the log.
