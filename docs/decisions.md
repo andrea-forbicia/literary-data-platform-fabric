@@ -440,3 +440,14 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - With two years (`1927 or 1928`, `1880 or 81`) the first one is kept; the text shows the doubt.
   - The date itself is not validated: `1915-13-45` would give 1915.
   - A new form of date in the source shows up in the log as texts without a year.
+
+## D35. Open Library bridge: author keys not found among the authors are kept
+
+- **Status:** accepted (step 5.2.4, 2026-12-16)
+- **Context:** the bridge `ol_work_authors` turns the array of author keys of each work into one row per pair. In the 1% sample of step 5.2.2 the works name 385,269 distinct author keys, and 40 of them are not in the authors dump at all, not even as redirects. 482 works also have an author entry without a key, which has nothing to link.
+- **Decision:** the pairs with an author key not found among the authors stay in the bridge and are counted in the log; gold links them to the "Unknown" author of step 7.4. Entries without a key are dropped and counted, and a pair named twice by the same work gives one row.
+- **Alternatives considered:**
+  - *Drop the pairs whose author is missing.* Every key of the bridge would exist in `ol_authors` and every join would be safe, but silver would no longer say what the source says (a work with two authors would show one), and the "Unknown" row of gold would have nothing to catch for authors.
+- **Consequences:**
+  - Silver stays faithful to the source; if a later dump holds the author, the pair links by itself.
+  - An inner join between the bridge and `ol_authors` loses these pairs silently: queries use a left join, and the check of facts without a dimension in phase 8 (step 8.2) counts them.

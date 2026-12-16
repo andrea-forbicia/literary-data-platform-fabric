@@ -49,6 +49,13 @@
 # - a period of activity or a century gives no year (`fl. 1549`, `active 18th century`, `18th cent.`);
 # - a year after the year of the snapshot gives no year;
 # - the values without a year are counted per reason in the log, with the most frequent texts as examples.
+#
+# Bridge rules (step 5.2.4, D35): the array of author keys of each work becomes one row per pair (`work_key`, `author_key`):
+#
+# - an author entry without a key (for example `{"type": {"key": "/type/author_role"}}`) has nothing to link: it is dropped and counted;
+# - an author named twice by the same work gives one row: the pair is the key of the bridge;
+# - a key not found among the authors is kept and counted: gold links it to the "Unknown" author (step 7.4);
+# - the bridge stays in memory (cached) for the next steps of 5.2.
 
 # CELL ********************
 
@@ -376,6 +383,46 @@ logger.info("authors: %s readable in the sample (%s distinct keys), %s without n
 log_years(works, "first_publish_date", "first_publish_year", "works", logger)
 log_years(authors, "birth_date", "birth_year", "authors", logger)
 log_years(authors, "death_date", "death_year", "authors", logger)
+
+# METADATA ********************
+
+# META {
+# META   "language": "python",
+# META   "language_group": "synapse_pyspark"
+# META }
+
+# CELL ********************
+
+# Step 5.2.4: bridge between works and authors, one row per pair (D35).
+# explode gives one row per element of the array and no row for a work without authors.
+entries = works.select("work_key", F.explode("author_keys").alias("author_key"))
+work_authors = (
+    entries
+    .filter(F.col("author_key").isNotNull())            # entry without a key: nothing to link
+    .dropDuplicates(["work_key", "author_key"])         # the pair is the key of the bridge
+    .cache()  # used by the next steps of 5.2
+)
+
+entry_counts = entries.agg(
+    F.count(F.lit(1)).alias("entries"),
+    F.sum(F.when(F.col("author_key").isNull(), 1).otherwise(0)).alias("without_key"),
+).first()
+pairs = work_authors.count()
+duplicates = entry_counts["entries"] - entry_counts["without_key"] - pairs
+
+# Keys without a readable author record are kept: gold links them to the "Unknown" author (step 7.4).
+orphans = work_authors.join(authors.select("author_key"), "author_key", "left_anti")
+orphan_counts = orphans.agg(F.count(F.lit(1)).alias("pairs"),
+                            F.countDistinct("author_key").alias("keys")).first()
+
+logger.info("work_authors: %s author entries; %s without a key dropped, %s repeated pairs dropped; "
+            "%s pairs of %s works in the bridge",
+            entry_counts["entries"], entry_counts["without_key"], duplicates, pairs,
+            work_authors.select("work_key").distinct().count())
+if orphan_counts["pairs"]:
+    logger.warning("work_authors: %s pairs with %s author keys not found among the authors, kept (D35), for example %s",
+                   orphan_counts["pairs"], orphan_counts["keys"],
+                   [row["author_key"] for row in orphans.select("author_key").distinct().limit(5).collect()])
 
 # METADATA ********************
 

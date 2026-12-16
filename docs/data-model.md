@@ -72,7 +72,7 @@ erDiagram
 ### Keys and relationships
 
 - **Keys are those of the sources** (`/works/OL...W`, `/authors/OL...A`, the ebook ID). Surrogate keys are only created in gold. A Delta table in the lakehouse does not enforce primary keys: uniqueness comes from the load and is verified by the checks of phase 8.
-- **Works and authors are many-to-many**, so the relationship has its own bridge table.
+- **Works and authors are many-to-many**, so the relationship has its own bridge table. `ol_work_authors` has one row per pair named by a work: entries without a key are dropped, a pair named twice gives one row, and an author key not found in `ol_authors` is kept (D35), so a join with `ol_authors` must be a left join.
 - **Gutenberg has no author ID.** Authors are stored per book, identified by their position in the `Authors` field. They are not merged into a list of unique people: two spellings of one person would need a matching of their own, and the link with Open Library only needs the names of each book.
 - **`pg_book_authors` holds every contributor of the `Authors` field**, not only the authors: `role` holds the role written in square brackets by the source (Illustrator, Translator, Editor and others) and is null for an author. Who counts as an author is decided where it is used, in the matching of phase 6 and in gold (D26).
 - **Life dates keep their source text** in `life_dates` (for example `1842-1914?`, `active 1909-1917`). `birth_year` and `death_year` hold every year the source states as a birth or a death, uncertain ones included, with years before the common era as negative numbers; a period of activity or a century gives no year (D27).
