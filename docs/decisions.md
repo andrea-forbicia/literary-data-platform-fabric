@@ -477,3 +477,15 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - The exclusion on the whole work is the only way to see criticism about fiction, because Open Library splits the subdivision into a subject of its own; an annotated edition of a novel with `criticism and interpretation` is lost too, and the log counts these works.
   - The events of works missing from the works dump (D36) are dropped by the filter: without a year and subjects nothing says that the work is in the subset. D36 still holds before the filter, and the "Unknown" work of gold stays as a guard. The pairs of subset works whose author is missing (D35) are kept.
   - The most frequent fiction subjects of the subset are logged at every run, so a new value that the rule catches by mistake shows up in the log.
+
+## D38. Silver MERGE written with the Delta Lake Python API
+
+- **Status:** accepted (step 5.3.1, 2026-12-16)
+- **Context:** step 5.3.1 loads `ol_works`, `ol_authors` and `pg_books` with a MERGE on the source key. Delta tables in a Fabric notebook can be merged in two ways, and both appear in the DP-700 exam.
+- **Decision:** the MERGE is written with the `DeltaTable` Python API (`DeltaTable.forName(...).merge(...).whenMatchedUpdate(...).whenNotMatchedInsertAll().execute()`), applied directly to the deduplicated DataFrame.
+- **Alternatives considered:**
+  - *Spark SQL `MERGE INTO` on a temporary view.* The syntax is close to the T-SQL `MERGE` of the gold Warehouse (D6), so one form would explain two layers, but it needs a temporary view, the statement is a string built inside Python and harder to parametrise, and the rest of the notebooks use the DataFrame API.
+- **Consequences:**
+  - The notebooks stay in one style, the DataFrame API, from reading to writing.
+  - The merge and update conditions are SQL strings checked only at run time: a wrong column name fails when the cell runs, not before.
+  - The gold layer will use the T-SQL `MERGE` (phase 7): the clauses are the same (`WHEN MATCHED`, `WHEN NOT MATCHED`, `WHEN NOT MATCHED BY SOURCE`), only the syntax changes.
