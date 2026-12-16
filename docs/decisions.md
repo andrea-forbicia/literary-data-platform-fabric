@@ -451,3 +451,15 @@ Technical and scope decisions, one record per decision: context, decision, alter
 - **Consequences:**
   - Silver stays faithful to the source; if a later dump holds the author, the pair links by itself.
   - An inner join between the bridge and `ol_authors` loses these pairs silently: queries use a left join, and the check of facts without a dimension in phase 8 (step 8.2) counts them.
+
+## D36. Open Library events: invalid rows discarded and counted, events of missing works kept
+
+- **Status:** accepted (step 5.2.5, 2026-12-16)
+- **Context:** ratings and reading log are sampled with the hash of the work key (D31). Profiled on the 1% sample of the dump of 2026-11-30: 11,376 ratings, all between 1 and 5, and 144,207 reading log entries, all on the four shelves of the source; every date is `yyyy-MM-dd` and not after the snapshot, every work key has the form `/works/OL…W`. 116 ratings (1.0%, 63 works) and 1,303 reading log entries (0.9%, 311 works) name a work of the sample that is not in the works dump, like the 40 missing authors of D35.
+- **Decision:** events whose work is missing stay in silver and are counted; gold links them to the "Unknown" work of step 7.4. A row with a missing work key, a rating outside 1 to 5, a shelf outside the four of the source, or a date that does not convert or is after the snapshot is discarded and counted with a warning: an event without a valid value is not an event, so the value is not set to null as in D24. Identical rows are kept (D3).
+- **Alternatives considered:**
+  - *Drop the events of missing works with a semi-join on the works.* Every event would have its work in silver and every join would be safe, but the same case as D35 would get the opposite rule, the totals of the report would no longer be those of the source, and the "Unknown" row of gold would have nothing to catch for the facts.
+- **Consequences:**
+  - The same rule holds for every key that the source names but does not describe: authors (D35) and works.
+  - Queries from the facts to the works use a left join, or the "Unknown" row must exist before the facts are loaded; step 8.2 counts the facts without a dimension.
+  - Invalid rows are zero on the current dump: the checks guard against a later dump, and a new kind of bad value shows up in the log.

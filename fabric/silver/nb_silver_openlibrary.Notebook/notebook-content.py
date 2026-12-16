@@ -56,6 +56,14 @@
 # - an author named twice by the same work gives one row: the pair is the key of the bridge;
 # - a key not found among the authors is kept and counted: gold links it to the "Unknown" author (step 7.4);
 # - the bridge stays in memory (cached) for the next steps of 5.2.
+#
+# Event rules (step 5.2.5, D36): ratings and reading log are sampled with the same hash of the work key as the works (D31), so an event of a sampled work is kept even when the work is missing:
+#
+# - `rating` becomes an integer and the date a `date`, with `try_cast`; `edition_key` is not kept (`docs/data-model.md`);
+# - a row is discarded, and counted with a warning, when its work key is missing, its rating is not between 1 and 5 or its shelf is not one of the four of the source, or its date does not convert or is after the snapshot;
+# - identical rows are kept: without a user they can be different readers (D3);
+# - an event whose work is not among the readable works of the sample is kept and counted: gold links it to the "Unknown" work (step 7.4);
+# - ratings and reading log stay in memory (cached) for the next steps of 5.2.
 
 # CELL ********************
 
@@ -103,6 +111,10 @@ YEAR_NUMBER = r"\b(\d{3,4})\b"
 NOT_A_YEAR = r"(?i)\bfl\.|\bfloruit\b|\bactive\b|\bcent|\b\d+(?:st|nd|rd|th)\b"  # activity or century (D27)
 BEFORE_COMMON_ERA = r"(?i)\bb\.? ?c\.?(?:e\.?)?(?![a-z])"                        # BC, B.C., BCE, B.C.E.
 
+# Valid values of the events (docs/dataset.md, step 5.2.5).
+RATING_MIN, RATING_MAX = 1, 5
+SHELVES = ["Want to Read", "Currently Reading", "Already Read", "Stopped Reading"]
+
 # Columns of staging.ol_rejected: the fields of the dump as text, the reason and the snapshot (D32).
 REJECTED_COLUMNS = ["dump", "type", "key", "revision", "last_modified", "json", "reason", "snapshot"]
 
@@ -122,6 +134,15 @@ def get_logger(name: str) -> logging.Logger:
 def staging_table(dump_name: str) -> str:
     """Name of the staging table of a dump, for example staging.ol_reading_log_raw."""
     return f"{STAGING_SCHEMA}.ol_{dump_name.replace('-', '_')}_raw"
+
+
+def in_sample(df: DataFrame, sample_percent: int, key_column: str = "work_key") -> DataFrame:
+    """Rows whose work key falls in the sample: xxhash64 of the key, modulo 100, under the percentage (D31).
+
+    The same key gives the same bucket in every dump, so works, ratings and reading log share the sample.
+    pmod keeps the bucket between 0 and 99: xxhash64 can be negative.
+    """
+    return df.filter(F.pmod(F.xxhash64(key_column), F.lit(SAMPLE_BUCKETS)) < sample_percent)
 
 
 def staging_snapshot(table: str) -> str:
@@ -219,6 +240,46 @@ def log_years(df: DataFrame, text_column: str, year_column: str, dump: str, logg
     outcomes.unpersist()
 
 
+def clean_events(dump: str, value_column: str, value: Column, is_valid, date_column: str,
+                 sample_percent: int, works: DataFrame, logger: logging.Logger) -> DataFrame:
+    """Events of the sampled works, typed and checked; invalid rows are counted and discarded (D36).
+
+    value types the source column, is_valid tells a valid typed value. Events whose work is missing are kept.
+    The result is cached.
+    """
+    raw = spark.table(staging_table(dump))
+    typed_value, typed_date = F.col("typed_value"), F.col("typed_date")
+    reason = (
+        F.when(F.col("work_key").isNull(), "missing_work_key")
+        # isNull first: a comparison with null gives null, which when() treats as false
+        .when(typed_value.isNull() | ~is_valid(typed_value), "invalid_value")
+        .when(typed_date.isNull(), "invalid_date")
+        .when(typed_date > F.col("snapshot"), "date_after_snapshot")
+    )
+    checked = (in_sample(raw, sample_percent)
+               .withColumn("typed_value", value)
+               .withColumn("typed_date", F.expr(f"try_cast({date_column} AS DATE)"))
+               .withColumn("reason", reason)
+               .cache())
+    logger.info("%s: %s rows in staging, %s in the sample", dump, raw.count(), checked.count())
+    for row in checked.filter(F.col("reason").isNotNull()).groupBy("reason").count().collect():
+        examples = [(r["work_key"], r[value_column], r[date_column]) for r in
+                    checked.filter(F.col("reason") == row["reason"]).limit(5).collect()]
+        logger.warning("%s: %s rows discarded, reason %s, for example %s", dump, row["count"], row["reason"], examples)
+
+    events = (checked.filter(F.col("reason").isNull())
+              .select("work_key", typed_value.alias(value_column), typed_date.alias(date_column), "snapshot")
+              .cache())
+    orphans = events.join(works.select("work_key"), "work_key", "left_anti")
+    counts = orphans.agg(F.count(F.lit(1)).alias("rows"), F.countDistinct("work_key").alias("keys")).first()
+    logger.info("%s: %s events kept", dump, events.count())
+    if counts["rows"]:
+        logger.warning("%s: %s events of %s works not among the readable works of the sample, kept (D36)",
+                       dump, counts["rows"], counts["keys"])
+    checked.unpersist()
+    return events
+
+
 def count_not_converted(raw: DataFrame, table: str, logger: logging.Logger) -> None:
     """Values of revision and last_modified not empty before try_cast and null after it (D24)."""
     row = (raw.select("revision", "last_modified")
@@ -275,9 +336,8 @@ logger.info("spark.sql.ansi.enabled = %s", spark.conf.get("spark.sql.ansi.enable
 # CELL ********************
 
 # Step 5.2.2, works: sample on the key column of the dump, then the JSON of the sample only (D31).
-# pmod keeps the bucket between 0 and 99: xxhash64 can be negative.
 works_raw = spark.table(staging_table("works"))
-works_sample = works_raw.filter(F.pmod(F.xxhash64("key"), F.lit(SAMPLE_BUCKETS)) < sample_percent)
+works_sample = in_sample(works_raw, sample_percent, "key")
 logger.info("works: %s records in staging", works_raw.count())
 
 works_parsed = parse_json(keep_type(works_sample, WORK_TYPE, "works", logger), WORK_SCHEMA)
@@ -423,6 +483,25 @@ if orphan_counts["pairs"]:
     logger.warning("work_authors: %s pairs with %s author keys not found among the authors, kept (D35), for example %s",
                    orphan_counts["pairs"], orphan_counts["keys"],
                    [row["author_key"] for row in orphans.select("author_key").distinct().limit(5).collect()])
+
+# METADATA ********************
+
+# META {
+# META   "language": "python",
+# META   "language_group": "synapse_pyspark"
+# META }
+
+# CELL ********************
+
+# Step 5.2.5: ratings and reading log of the sampled works, typed and checked (D36). Identical rows are kept (D3).
+ratings = clean_events("ratings", "rating", F.expr("try_cast(rating AS INT)"),
+                       lambda rating: rating.between(RATING_MIN, RATING_MAX), "rating_date",
+                       sample_percent, works, logger)
+reading_log = clean_events("reading-log", "shelf", F.col("shelf"),
+                           lambda shelf: shelf.isin(SHELVES), "log_date",
+                           sample_percent, works, logger)
+for row in reading_log.groupBy("shelf").count().orderBy(F.desc("count")).collect():
+    logger.info("reading-log, shelf %s: %s events", row["shelf"], row["count"])
 
 # METADATA ********************
 

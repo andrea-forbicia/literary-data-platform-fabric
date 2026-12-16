@@ -93,7 +93,7 @@ The dumps have no user or event identifier, so identical rows can be different u
 | Ratings | 106,906 | 525 (0.5%) | 655 (0.6%) |
 | Reading log | 125,885 | 4,955 (3.9%) | 9,430 (7.5%) |
 
-The source does not tell real repetitions from errors. Removing identical rows would probably delete real readers, so they are kept.
+Events whose work is missing from the works dump are kept, for the "Unknown" work of gold; rows with an invalid rating, shelf or date are discarded and counted (D36). The source does not tell real repetitions from errors. Removing identical rows would probably delete real readers, so they are kept.
 
 They are stored one row per source row and fully rewritten from every dump (D3 in `docs/decisions.md`).
 
