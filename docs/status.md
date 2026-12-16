@@ -3,10 +3,11 @@
 Update this file at the end of every session.
 
 - **Current phase:** 5 - Cleaning (silver), on branch `feat/phase-5-silver`. Phase 4 complete (PR #7 merged, deployed and loaded in the main workspace).
-- **Last completed step:** 5.2.2. The staging copy moved to the new notebook `nb_staging_openlibrary`, which also writes a `snapshot` column (D33). `nb_silver_openlibrary` now reads `staging` only: it checks that every staging table has one snapshot, takes 1% of the works with `xxhash64` of the key (`openlibrary_sample_percent` in `vl_literary`, D31), keeps the authors named by them with a semi-join, parses the JSON with explicit schemas and writes unreadable records to `staging.ol_rejected` (D32). Run: 421,002 works and 385,229 authors, 0 rejected; a temporary cell with six broken lines got the expected reasons. Works and authors stay cached in the session, no `dbo` table yet.
-- **Next step:** 5.2.3, normalise `first_publish_date`, `birth_date` and `death_date` to a year. Notes for the next steps:
-  - Only 10.5% of the sampled works have `first_publish_date` (47.9% on the first rows of `docs/dataset.md`): the subset filter of 5.2.6 will lose most works, so D2 may need to be reconsidered once the loss is counted.
+- **Last completed step:** 5.2.3. `nb_silver_openlibrary` turns `first_publish_date`, `birth_date` and `death_date` into `first_publish_year`, `birth_year` and `death_year`: the first standalone number of 3 or 4 digits, negative for BC, null for a period of activity, a century or a year after the snapshot; the source text is kept (D34). Run: 44,123 of 44,127 work dates, 76,315 of 76,868 birth dates and 33,417 of 34,459 death dates give a year; the rest are placeholders (`9999`), centuries and noise (`,`, `.`). Before it, 5.2.2 moved the staging copy to `nb_staging_openlibrary` and parses the JSON of a 1% hashed sample (D31 to D33). Works and authors stay cached in the session, no `dbo` table yet.
+- **Next step:** 5.2.4, the bridge table between works and authors. Notes for the next steps:
+  - Only 10.5% of the sampled works have `first_publish_date` (47.9% on the first rows of `docs/dataset.md`): the subset filter of 5.2.6 will lose most works, so D2 may need to be reconsidered once the loss is counted. The cause is missing dates, not unreadable ones (5.2.3).
   - 482 works have an author entry with no `author` field (`{"type": {"key": "/type/author_role"}}`), and 40 author keys named by works are not in the authors dump: step 5.2.4 decides what the bridge does with them.
+  - A birth year of 2016 and the order of birth and death years are plausibility checks of phase 8 (step 8.3), not of 5.2.3.
   - `docs/setup.md` has no silver section yet: the run order (`nb_staging_openlibrary` before `nb_silver_openlibrary`) goes there in step 5.5.
 - **Fabric trial expiry date:** around 2027-02-06 (53 days left on 2026-12-16, as shown in the Fabric interface).
 - **Open notes:**
