@@ -305,3 +305,26 @@ Technical and scope decisions, one record per decision: context, decision, alter
 - **Consequences:**
   - On the same file, a different count can only mean a wrong read (for example a changed CSV option): it never reaches silver.
   - The expected count and its snapshot are constants of the notebook, tied to `docs/dataset.md`. They protect only that snapshot: general checks on every load belong to phase 8.
+
+## D24. Values of the Gutenberg catalogue that do not convert: blocking for the key, counted for the other columns
+
+- **Status:** accepted (step 5.1.3, 2026-12-16)
+- **Context:** step 5.1.1 reads every column of the catalogue as text, and step 5.1.3 converts them to their types. With ANSI mode off, a Spark cast of a value that does not convert returns null without an error, so a bad value would disappear without notice unless it is counted.
+- **Decision:** a value is counted as not converted when it is not empty before the cast and null after it. A missing or non-convertible `ebook_id` stops the run, because the key links the book to its authors and to Open Library. A non-convertible `issued` becomes null, the row is kept, and the count goes to the log.
+- **Alternatives considered:**
+  - *Stop the run on any value that does not convert.* Consistent with `FAILFAST` and D23, but one bad date, which neither the matching nor the report uses, would block the whole pipeline.
+- **Consequences:**
+  - The same split between blocking errors and warnings returns in the quality checks of phase 8, which may take these counts over.
+  - A null `issued` in `pg_books` means either an empty or a malformed value in the source: the log of the run tells them apart.
+
+## D25. `pg_books` written with an overwrite until the incremental load
+
+- **Status:** accepted (step 5.1.3, 2026-12-16)
+- **Context:** step 5.1.3 produces the typed Gutenberg books, but the incremental MERGE only comes with step 5.3.1. Until then the notebook must still be rerunnable without duplicates (idempotence).
+- **Decision:** `nb_silver_gutenberg` writes `dbo.pg_books` in `lh_silver` as a Delta table with `mode("overwrite")`, without `overwriteSchema`. Step 5.3.1 replaces the overwrite with a MERGE on `ebook_id`.
+- **Alternatives considered:**
+  - *Write nothing until step 5.1.4, then both tables together.* One write logic for both tables, but step 5.1.3 could only be verified through the log, and a type error would surface together with the problems of the author normalisation.
+- **Consequences:**
+  - A rerun replaces the table instead of appending: no duplicates. The previous versions stay in the Delta log, so a wrong overwrite can be undone with time travel until the old files are vacuumed.
+  - Without `overwriteSchema`, a change of columns or types makes the write fail instead of silently replacing the schema: during development a changed schema needs the table to be dropped first, with the confirmation of the owner.
+  - The overwrite rewrites the whole table at every run: fine for about 80,000 rows, and the reason why the MERGE of step 5.3.1 exists.

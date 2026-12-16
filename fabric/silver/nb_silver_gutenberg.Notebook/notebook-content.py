@@ -27,7 +27,7 @@
 # Cleans the Project Gutenberg catalogue of the bronze layer into the silver layer (phase 5, step 5.1).
 # 
 # - **Input:** `pg_catalog.csv.gz` in the most recent date folder of `Files/gutenberg/` of `lh_bronze`, read through a OneLake path built at run time from the IDs of the workspace and of `lh_bronze` (D22).
-# - **Output:** none yet. Step 5.1.1 only reads the catalogue and logs what it read; the tables `pg_books` and `pg_book_authors` of the default lakehouse, `lh_silver`, come with steps 5.1.3 and 5.1.4.
+# - **Output:** table `dbo.pg_books` of the default lakehouse, `lh_silver`: one row per ebook of type `Text`, with typed columns, rewritten at every run (D25). The table `pg_book_authors` comes with step 5.1.4.
 # 
 # Reading rules (`docs/dataset.md`):
 # 
@@ -37,6 +37,13 @@
 # - a quote inside a quoted field is written twice (`""`), so the escape character is `"`, not the backslash used by Spark by default;
 # - a malformed record stops the run (`FAILFAST`): the catalogue is small and well formed, so a parsing error means the format changed;
 # - on the snapshot measured in `docs/dataset.md` (2026-11-08) the number of records must be 79,769, or the run stops (D23). On another snapshot the comparison does not apply and the log says so.
+#
+# Typing rules (step 5.1.3):
+#
+# - text values are trimmed, and an empty value becomes null;
+# - only the records with `Type` = `Text` are kept; the discarded records are counted per type;
+# - types are applied with `try_cast`, which returns null for a value that does not convert, whatever the ANSI mode of the session;
+# - a value is not converted when it is not empty before the cast and null after it (D24): a missing or non-convertible `ebook_id` stops the run, a non-convertible `issued` becomes null and is counted in the log.
 
 # CELL ********************
 
@@ -54,6 +61,9 @@ DATE_FOLDER = re.compile(r"\d{4}-\d{2}-\d{2}")  # date folders of bronze (D16, D
 # Records of the snapshot measured in docs/dataset.md: a different count on the same file means a wrong read (D23).
 REFERENCE_SNAPSHOT = "2026-11-08"
 REFERENCE_RECORDS = 79_769
+
+KEPT_TYPE = "Text"                 # only texts enter the analysis (docs/dataset.md)
+BOOKS_TABLE = "dbo.pg_books"       # in the default lakehouse, lh_silver (D22)
 
 # Columns of the catalogue, in the order of the file (docs/dataset.md).
 EXPECTED_HEADER = ["Text#", "Type", "Issued", "Title", "Language", "Authors", "Subjects", "LoCC", "Bookshelves"]
@@ -100,6 +110,12 @@ def latest_date_folder(folder: str) -> str:
     if not dates:
         raise FileNotFoundError(f"No date folder in {folder}: run nb_bronze_gutenberg first")
     return dates[-1]
+
+
+def clean_text(column: str):
+    """Trimmed value, or null when it is empty: empty fields may be read as null or as ""."""
+    trimmed = F.trim(F.col(column))
+    return F.when(trimmed != "", trimmed)
 
 # METADATA ********************
 
@@ -165,6 +181,69 @@ elif counts["records"] != REFERENCE_RECORDS:
                      "(docs/dataset.md): check the reading options")
 else:
     logger.info("Snapshot %s: record count matches docs/dataset.md (%s)", snapshot, REFERENCE_RECORDS)
+
+# METADATA ********************
+
+# META {
+# META   "language": "python",
+# META   "language_group": "synapse_pyspark"
+# META }
+
+# CELL ********************
+
+# Step 5.1.3: keep the texts and type the columns.
+# try_cast returns null for a value that does not convert; a plain cast would raise an error with ANSI mode on.
+logger.info("spark.sql.ansi.enabled = %s", spark.conf.get("spark.sql.ansi.enabled"))
+
+cleaned = catalog.select(*[clean_text(column).alias(column) for column in catalog.columns])
+
+# Records per type: everything that is not KEPT_TYPE is discarded.
+for row in cleaned.groupBy("type").count().orderBy(F.desc("count")).collect():
+    logger.info("Type %s: %s records%s", row["type"], row["count"], "" if row["type"] == KEPT_TYPE else " (discarded)")
+
+typed = (
+    cleaned
+    .filter(F.col("type") == KEPT_TYPE)
+    .select(
+        F.col("text_id"),                                        # text value, kept for the counts below
+        F.col("issued").alias("issued_text"),
+        F.expr("try_cast(text_id AS INT)").alias("ebook_id"),
+        F.col("title"),
+        F.col("language"),
+        F.expr("try_cast(issued AS DATE)").alias("issued"),     # ISO dates, for example 2004-01-01
+        F.col("authors"),                                        # split into pg_book_authors in step 5.1.4
+    )
+)
+
+# A value is not converted when it is not empty before the cast and null after it (D24).
+typing = typed.agg(
+    F.count(F.lit(1)).alias("kept"),
+    F.sum(F.when(F.col("text_id").isNull(), 1).otherwise(0)).alias("missing_ids"),
+    F.sum(F.when(F.col("text_id").isNotNull() & F.col("ebook_id").isNull(), 1).otherwise(0)).alias("bad_ids"),
+    F.sum(F.when(F.col("issued_text").isNull(), 1).otherwise(0)).alias("missing_issued"),
+    F.sum(F.when(F.col("issued_text").isNotNull() & F.col("issued").isNull(), 1).otherwise(0)).alias("bad_issued"),
+).first()
+logger.info("%s records kept, %s discarded: %s without ebook ID, %s ebook IDs not converted, "
+            "%s without issued date, %s issued dates not converted",
+            typing["kept"], counts["records"] - typing["kept"], typing["missing_ids"], typing["bad_ids"],
+            typing["missing_issued"], typing["bad_issued"])
+
+# The key links a book to its authors and to Open Library: a row without it stops the run (D24).
+if typing["missing_ids"] or typing["bad_ids"]:
+    examples = [row["text_id"] for row in typed.filter(F.col("ebook_id").isNull()).limit(5).collect()]
+    raise ValueError(f"{typing['missing_ids']} records without ebook ID and {typing['bad_ids']} not converted, "
+                     f"for example {examples}")
+if typing["bad_issued"]:
+    examples = [row["issued_text"] for row in
+                typed.filter(F.col("issued_text").isNotNull() & F.col("issued").isNull()).limit(5).collect()]
+    logger.warning("%s issued dates not converted and written as null, for example %s", typing["bad_issued"], examples)
+
+books = typed.select("ebook_id", "title", "language", "issued")
+
+# Overwrite until the MERGE of step 5.3.1: a rerun replaces the table instead of appending (D25).
+# No overwriteSchema: a change of columns or types makes the write fail instead of replacing the schema.
+books.write.format("delta").mode("overwrite").saveAsTable(BOOKS_TABLE)
+logger.info("%s written: %s rows", BOOKS_TABLE, spark.table(BOOKS_TABLE).count())
 
 # METADATA ********************
 
