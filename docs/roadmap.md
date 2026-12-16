@@ -86,13 +86,13 @@ The order is that of a real data project: first understand what is needed and wh
   - [x] 5.1.2 Check the number of records against the 79,769 of `docs/dataset.md`, if the snapshot is the same.
   - [x] 5.1.3 Type the columns and keep only `Type` = `Text`, counting the discarded rows.
   - [x] 5.1.4 Normalise the authors: split multiple values, separate the name from the dates, create the bridge table.
-- [ ] 5.2 Open Library:
+- [x] 5.2 Open Library:
   - [x] 5.2.1 Read the `.gz` files (not splittable: a single partition), repartition and save as Delta.
   - [x] 5.2.2 Extract the fields from the JSON with an explicit schema; set unreadable records aside instead of losing them.
   - [x] 5.2.3 Normalise free-text dates to a year.
   - [x] 5.2.4 Create the bridge table between works and authors.
   - [x] 5.2.5 Clean ratings and reading log.
-  - [ ] 5.2.6 Apply the subset filter, counting the works lost for a missing year or missing subjects.
+  - [x] 5.2.6 Apply the subset filter, counting the works lost for a missing year or missing subjects.
 - [ ] 5.3 Incremental load:
   - [ ] 5.3.1 Deduplicate the source, then MERGE on the source key, updating only the more recent revisions. Ratings and reading log are fully overwritten instead (D3).
   - [ ] 5.3.2 Decide what to do with records that disappear from the new snapshot.
