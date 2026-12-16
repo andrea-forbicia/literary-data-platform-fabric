@@ -27,7 +27,7 @@
 # Cleans the Open Library dumps copied to `staging` by `nb_staging_openlibrary` into the silver layer (phase 5, steps 5.2.2 onwards, D33).
 #
 # - **Input:** the tables `staging.ol_<dump>_raw` of the default lakehouse, `lh_silver` (D28), all from the same snapshot.
-# - **Output:** table `staging.ol_rejected`: the records of works and authors that cannot be read, with the reason, rewritten at every run (D32). The clean tables of the schema `dbo` come with the next steps of 5.2.
+# - **Output:** table `staging.ol_rejected`: the records of works and authors that cannot be read, with the reason, rewritten at every run (D32). The clean tables of the schema `dbo` come with the incremental load of step 5.3.
 #
 # Sample rules (D29, D31):
 #
@@ -64,6 +64,14 @@
 # - identical rows are kept: without a user they can be different readers (D3);
 # - an event whose work is not among the readable works of the sample is kept and counted: gold links it to the "Unknown" work (step 7.4);
 # - ratings and reading log stay in memory (cached) for the next steps of 5.2.
+#
+# Subset rules (step 5.2.6, D2, D37): fiction first published from `subset_year_from` to `subset_year_to` of `vl_literary`:
+#
+# - a subject is a fiction subject when it contains `fiction`, `novel`, `novels`, `stories` or `tales` as a whole word, and not `nonfiction`, `non-fiction`, `non fiction` or `novelist(s)`: `regimental histories` and `cucurbitales` do not match;
+# - a work is in the subset when its year is in the period, it has at least one fiction subject, and none of its subjects contains `history and criticism` or `criticism and interpretation` (criticism about fiction: Open Library splits the subdivision into a subject of its own);
+# - every work outside the subset is counted with the first reason that excludes it: `no_year`, `outside_period`, `no_subjects`, `no_fiction_subject`, `criticism`;
+# - authors, bridge pairs and events follow the works: only the authors named by the works of the subset, the pairs and the events of those works. The events of works missing from the works dump are dropped too, and counted (D37 amends D36);
+# - the subsets stay in memory (cached) for the incremental load of step 5.3.
 
 # CELL ********************
 
@@ -110,6 +118,11 @@ JSON_OPTIONS = {"mode": "PERMISSIVE", "columnNameOfCorruptRecord": CORRUPT_RECOR
 YEAR_NUMBER = r"\b(\d{3,4})\b"
 NOT_A_YEAR = r"(?i)\bfl\.|\bfloruit\b|\bactive\b|\bcent|\b\d+(?:st|nd|rd|th)\b"  # activity or century (D27)
 BEFORE_COMMON_ERA = r"(?i)\bb\.? ?c\.?(?:e\.?)?(?![a-z])"                        # BC, B.C., BCE, B.C.E.
+
+# Subset filter (step 5.2.6, D37). (?i) ignores the case; \b is a word boundary, so "tales" does not match "cucurbitales".
+FICTION_SUBJECT = r"(?i)\b(?:fiction|novels?|stories|tales)\b"
+NOT_FICTION_SUBJECT = r"(?i)\bnon[- ]?fiction\b|\bnovelists?\b"
+CRITICISM_SUBJECT = r"(?i)\bhistory and criticism\b|\bcriticism and interpretation\b"  # excludes the whole work
 
 # Valid values of the events (docs/dataset.md, step 5.2.5).
 RATING_MIN, RATING_MAX = 1, 5
@@ -293,6 +306,25 @@ def count_not_converted(raw: DataFrame, table: str, logger: logging.Logger) -> N
     else:
         logger.info("%s: every revision and last_modified value converted", table)
 
+
+def any_subject(subjects: Column, condition) -> Column:
+    """True when at least one subject meets the condition, false for a work without subjects.
+
+    exists returns null for a null array, or when a null subject leaves the answer open: coalesce makes it false.
+    """
+    return F.coalesce(F.exists(subjects, condition), F.lit(False))
+
+
+def keep_in_subset(df: DataFrame, keys: DataFrame, key_column: str, name: str, logger: logging.Logger) -> DataFrame:
+    """Rows whose key is among the keys of the subset, with a semi-join; kept and dropped rows are counted.
+
+    The result is cached.
+    """
+    kept = df.join(keys, key_column, "left_semi").cache()
+    total, kept_rows = df.count(), kept.count()
+    logger.info("%s: %s of %s rows in the subset, %s dropped", name, kept_rows, total, total - kept_rows)
+    return kept
+
 # METADATA ********************
 
 # META {
@@ -324,6 +356,11 @@ sample_percent = int(variables.openlibrary_sample_percent)
 if not 1 <= sample_percent <= SAMPLE_BUCKETS:
     raise ValueError(f"openlibrary_sample_percent = {sample_percent}: it must be between 1 and {SAMPLE_BUCKETS}")
 logger.info("Sample: %s%% of the works (D31)", sample_percent)
+
+year_from, year_to = int(variables.subset_year_from), int(variables.subset_year_to)
+if year_from > year_to:
+    raise ValueError(f"subset_year_from = {year_from} is after subset_year_to = {year_to}")
+logger.info("Subset: fiction first published from %s to %s (D2)", year_from, year_to)
 logger.info("spark.sql.ansi.enabled = %s", spark.conf.get("spark.sql.ansi.enabled"))
 
 # METADATA ********************
@@ -502,6 +539,70 @@ reading_log = clean_events("reading-log", "shelf", F.col("shelf"),
                            sample_percent, works, logger)
 for row in reading_log.groupBy("shelf").count().orderBy(F.desc("count")).collect():
     logger.info("reading-log, shelf %s: %s events", row["shelf"], row["count"])
+
+# METADATA ********************
+
+# META {
+# META   "language": "python",
+# META   "language_group": "synapse_pyspark"
+# META }
+
+# CELL ********************
+
+# Step 5.2.6: subset filter on the works (D2, D37); authors, bridge pairs and events follow the works.
+year = F.col("first_publish_year")
+has_fiction = any_subject("subjects", lambda s: s.rlike(FICTION_SUBJECT) & ~s.rlike(NOT_FICTION_SUBJECT))
+has_criticism = any_subject("subjects", lambda s: s.rlike(CRITICISM_SUBJECT))
+
+# The first rule that excludes a work is its reason; null means the work is in the subset.
+classified = (
+    works
+    .withColumn("has_fiction", has_fiction)
+    .withColumn("subset_reason",
+                F.when(year.isNull(), "no_year")
+                .when(~year.between(year_from, year_to), "outside_period")
+                .when(F.coalesce(F.size("subjects"), F.lit(0)) <= 0, "no_subjects")  # size of a null array: -1 or null
+                .when(~F.col("has_fiction"), "no_fiction_subject")
+                .when(has_criticism, "criticism"))
+    .cache()
+)
+for row in classified.groupBy("subset_reason").count().orderBy(F.desc("count")).collect():
+    if row["subset_reason"] is None:
+        logger.info("works: %s in the subset", row["count"])
+    else:
+        logger.info("works: %s outside the subset, reason %s", row["count"], row["subset_reason"])
+
+# Fiction lost to the year, the measure that D2 was reviewed on.
+lost = classified.filter(F.col("has_fiction")).agg(
+    F.count(F.lit(1)).alias("fiction"),
+    F.sum(F.when(F.col("subset_reason") == "no_year", 1).otherwise(0)).alias("no_year"),
+    F.sum(F.when(F.col("subset_reason") == "outside_period", 1).otherwise(0)).alias("outside_period"),
+).first()
+logger.info("works: %s with a fiction subject in any year; %s of them without a year, %s outside the period",
+            lost["fiction"], lost["no_year"], lost["outside_period"])
+criticism = [(row["work_key"], row["title"]) for row in
+             classified.filter(F.col("subset_reason") == "criticism").limit(5).collect()]
+if criticism:
+    logger.info("works: excluded as criticism, for example %s", criticism)
+
+subset_works = classified.filter(F.col("subset_reason").isNull()).drop("has_fiction", "subset_reason").cache()
+# The most frequent fiction subjects of the subset: a value caught by mistake shows up here at every run.
+top_subjects = (subset_works.select(F.explode(F.array_distinct("subjects")).alias("subject"))
+                .filter(F.col("subject").rlike(FICTION_SUBJECT) & ~F.col("subject").rlike(NOT_FICTION_SUBJECT))
+                .groupBy("subject").count().orderBy(F.desc("count"), "subject").limit(15).collect())
+logger.info("works: most frequent fiction subjects in the subset %s",
+            [(row["subject"], row["count"]) for row in top_subjects])
+
+subset_keys = subset_works.select("work_key")
+subset_work_authors = keep_in_subset(work_authors, subset_keys, "work_key", "work_authors", logger)
+subset_authors = keep_in_subset(authors, subset_work_authors.select("author_key").distinct(),
+                                "author_key", "authors", logger)
+subset_ratings = keep_in_subset(ratings, subset_keys, "work_key", "ratings", logger)
+subset_reading_log = keep_in_subset(reading_log, subset_keys, "work_key", "reading-log", logger)
+for name, events in [("ratings", ratings), ("reading-log", reading_log)]:
+    missing = events.join(works.select("work_key"), "work_key", "left_anti").count()
+    logger.info("%s: %s events of works missing from the works dump dropped with the subset (D37)", name, missing)
+classified.unpersist()
 
 # METADATA ********************
 

@@ -455,7 +455,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
 
 ## D36. Open Library events: invalid rows discarded and counted, events of missing works kept
 
-- **Status:** accepted (step 5.2.5, 2026-12-16)
+- **Status:** accepted (step 5.2.5, 2026-12-16); amended by D37: the subset filter drops the events of missing works
 - **Context:** ratings and reading log are sampled with the hash of the work key (D31). Profiled on the 1% sample of the dump of 2026-11-30: 11,376 ratings, all between 1 and 5, and 144,207 reading log entries, all on the four shelves of the source; every date is `yyyy-MM-dd` and not after the snapshot, every work key has the form `/works/OL…W`. 116 ratings (1.0%, 63 works) and 1,303 reading log entries (0.9%, 311 works) name a work of the sample that is not in the works dump, like the 40 missing authors of D35.
 - **Decision:** events whose work is missing stay in silver and are counted; gold links them to the "Unknown" work of step 7.4. A row with a missing work key, a rating outside 1 to 5, a shelf outside the four of the source, or a date that does not convert or is after the snapshot is discarded and counted with a warning: an event without a valid value is not an event, so the value is not set to null as in D24. Identical rows are kept (D3).
 - **Alternatives considered:**
@@ -464,3 +464,16 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - The same rule holds for every key that the source names but does not describe: authors (D35) and works.
   - Queries from the facts to the works use a left join, or the "Unknown" row must exist before the facts are loaded; step 8.2 counts the facts without a dimension.
   - Invalid rows are zero on the current dump: the checks guard against a later dump, and a new kind of bad value shows up in the log.
+
+## D37. Open Library fiction subject: whole words, with exclusions, applied to works only
+
+- **Status:** accepted (step 5.2.6, 2026-12-16)
+- **Context:** D2 selects the works with a year from 1800 to 1930 and at least one fiction subject, and leaves the exact rule to the real values. Subjects are free text: genre values (`fiction`, `juvenile fiction`) and a long tail in the form `<topic>, fiction` or `<topic> -- fiction`. A profiling of the 1% sample (`docs/metrics.md`) with the broad pattern `fiction|novel|stories|tales|romance` caught 135 works in the period, but also false matches inside words (`regimental histories`, `cucurbitales`), subjects about writers or languages (`american novelists`, `romance literature`), and `history and criticism` as a separate subject of the same work.
+- **Decision:** a subject is a fiction subject when it contains `fiction`, `novel`, `novels`, `stories` or `tales` as a whole word (`\b` boundaries, case ignored) and does not contain `nonfiction`, `non-fiction`, `non fiction` or `novelist(s)`. A work is in the subset when its year is in the period, it has at least one fiction subject, and none of its subjects contains `history and criticism` or `criticism and interpretation`. The first rule that excludes a work is its reason, counted in the log. Authors, bridge pairs and events follow the works (`docs/dataset.md`): only the authors named by the works of the subset, the pairs and the events of those works.
+- **Alternatives considered:**
+  - *An exact list of subject values.* Every value is chosen by hand and nothing unexpected gets in, but the long tail `<topic>, fiction` is lost, the list must be kept up to date by hand, and a new dump brings new values.
+  - *Keep `romance` in the pattern.* It catches `romance literature` (Romance languages) and Spanish subjects; `fiction, romance, general` is caught by `fiction` anyway.
+- **Consequences:**
+  - The exclusion on the whole work is the only way to see criticism about fiction, because Open Library splits the subdivision into a subject of its own; an annotated edition of a novel with `criticism and interpretation` is lost too, and the log counts these works.
+  - The events of works missing from the works dump (D36) are dropped by the filter: without a year and subjects nothing says that the work is in the subset. D36 still holds before the filter, and the "Unknown" work of gold stays as a guard. The pairs of subset works whose author is missing (D35) are kept.
+  - The most frequent fiction subjects of the subset are logged at every run, so a new value that the rule catches by mistake shows up in the log.
