@@ -40,15 +40,22 @@
 # - the JSON is read with `from_json` and an explicit schema of the fields used by silver, in `PERMISSIVE` mode: a line that does not fit the schema goes to the field `_corrupt_record` instead of stopping the run;
 # - a record is unreadable, and goes to `staging.ol_rejected`, when its JSON is missing, is not valid JSON, does not fit the schema, has no key, or has a key different from the key column of the dump. The first reason that applies is recorded (D32);
 # - `revision` and `last_modified` come from the columns of the dump and are typed with `try_cast`; the values that do not convert are counted;
-# - `first_publish_date`, `birth_date` and `death_date` stay as text: they become years in step 5.2.3;
 # - works and authors stay in memory (cached) for the next steps of 5.2.
+#
+# Year rules (step 5.2.3, D34): `first_publish_date`, `birth_date` and `death_date` are free text; each gets a year column (`first_publish_year`, `birth_year`, `death_year`) and keeps its text, like the life dates of Gutenberg (D27):
+#
+# - the year is the first standalone number of 3 or 4 digits: a day or a month has at most 2 (`29 Jun 1929` gives 1929, `1880 or 81` gives 1880, `19` gives no year);
+# - uncertain years are kept (`1577?`, `ca. 870`); `BC`, `B.C.` or `BCE` make the year negative, as in D27;
+# - a period of activity or a century gives no year (`fl. 1549`, `active 18th century`, `18th cent.`);
+# - a year after the year of the snapshot gives no year;
+# - the values without a year are counted per reason in the log, with the most frequent texts as examples.
 
 # CELL ********************
 
 import logging
 
 import notebookutils
-from pyspark.sql import DataFrame
+from pyspark.sql import Column, DataFrame
 from pyspark.sql import functions as F
 from pyspark.sql import types as T
 
@@ -65,7 +72,7 @@ AUTHOR_TYPE = "/type/author"
 WORK_SCHEMA = T.StructType([
     T.StructField("key", T.StringType()),
     T.StructField("title", T.StringType()),
-    T.StructField("first_publish_date", T.StringType()),       # free text, a year in step 5.2.3
+    T.StructField("first_publish_date", T.StringType()),       # free text, a year with year_from_text (D34)
     T.StructField("subjects", T.ArrayType(T.StringType())),     # used by the subset filter of step 5.2.6
     T.StructField("authors", T.ArrayType(T.StructType([         # [{"author": {"key": "/authors/OL...A"}, ...}]
         T.StructField("author", T.StructType([T.StructField("key", T.StringType())])),
@@ -76,12 +83,18 @@ WORK_SCHEMA = T.StructType([
 AUTHOR_SCHEMA = T.StructType([
     T.StructField("key", T.StringType()),
     T.StructField("name", T.StringType()),
-    T.StructField("birth_date", T.StringType()),                # free text, a year in step 5.2.3
+    T.StructField("birth_date", T.StringType()),                # free text, a year with year_from_text (D34)
     T.StructField("death_date", T.StringType()),
     T.StructField(CORRUPT_RECORD, T.StringType()),
 ])
 
 JSON_OPTIONS = {"mode": "PERMISSIVE", "columnNameOfCorruptRecord": CORRUPT_RECORD}
+
+# Free-text dates (D34). A day or a month has at most 2 digits, so the first standalone number of 3 or 4 digits is
+# the year. Java regular expressions, as used by regexp_extract and rlike; (?i) ignores the case.
+YEAR_NUMBER = r"\b(\d{3,4})\b"
+NOT_A_YEAR = r"(?i)\bfl\.|\bfloruit\b|\bactive\b|\bcent|\b\d+(?:st|nd|rd|th)\b"  # activity or century (D27)
+BEFORE_COMMON_ERA = r"(?i)\bb\.? ?c\.?(?:e\.?)?(?![a-z])"                        # BC, B.C., BCE, B.C.E.
 
 # Columns of staging.ol_rejected: the fields of the dump as text, the reason and the snapshot (D32).
 REJECTED_COLUMNS = ["dump", "type", "key", "revision", "last_modified", "json", "reason", "snapshot"]
@@ -166,6 +179,39 @@ def typed_metadata() -> list:
             F.expr("try_cast(last_modified AS TIMESTAMP)").alias("last_modified")]
 
 
+def year_from_text(text: Column, max_year: int) -> Column:
+    """Year stated in a free-text date, negative before the common era, null when there is none (D34).
+
+    regexp_extract returns an empty string, not null, when the pattern does not match.
+    """
+    digits = F.regexp_extract(text, YEAR_NUMBER, 1)
+    number = F.when(digits != "", digits.cast("int"))
+    year = F.when(text.rlike(BEFORE_COMMON_ERA), -number).otherwise(number)
+    return (F.when(text.rlike(NOT_A_YEAR), F.lit(None).cast("int"))
+            .when(year <= max_year, year))
+
+
+def log_years(df: DataFrame, text_column: str, year_column: str, dump: str, logger: logging.Logger) -> None:
+    """Texts that became a year and texts that did not, per reason, with the most frequent texts as examples."""
+    text = F.col(text_column)
+    outcome = (F.when(F.col(year_column).isNotNull(), "year")
+               .when(text.rlike(NOT_A_YEAR), "activity_or_century")
+               .when(F.regexp_extract(text, YEAR_NUMBER, 1) != "", "after_snapshot")
+               .otherwise("no_year"))
+    outcomes = df.filter(text.isNotNull()).withColumn("outcome", outcome).cache()
+    for row in outcomes.groupBy("outcome").count().orderBy(F.desc("count")).collect():
+        if row["outcome"] == "year":
+            logger.info("%s, %s: %s texts give %s", dump, text_column, row["count"], year_column)
+        else:
+            examples = [r[text_column] for r in outcomes.filter(F.col("outcome") == row["outcome"])
+                        .groupBy(text_column).count().orderBy(F.desc("count")).limit(5).collect()]
+            logger.warning("%s, %s: %s texts without a year, reason %s, for example %s",
+                           dump, text_column, row["count"], row["outcome"], examples)
+    year_range = df.agg(F.min(year_column).alias("first"), F.max(year_column).alias("last")).first()
+    logger.info("%s, %s: from %s to %s", dump, year_column, year_range["first"], year_range["last"])
+    outcomes.unpersist()
+
+
 def count_not_converted(raw: DataFrame, table: str, logger: logging.Logger) -> None:
     """Values of revision and last_modified not empty before try_cast and null after it (D24)."""
     row = (raw.select("revision", "last_modified")
@@ -204,6 +250,7 @@ if len(set(snapshots.values())) != 1:
     raise ValueError(f"Staging tables from different snapshots {snapshots}: run nb_staging_openlibrary")
 snapshot = next(iter(snapshots.values()))
 logger.info("Staging snapshot %s for %s", snapshot, ", ".join(staging_table(name) for name in dump_names))
+max_year = int(snapshot[:4])  # a year after the snapshot cannot be a publication, a birth or a death (D34)
 
 sample_percent = int(variables.openlibrary_sample_percent)
 if not 1 <= sample_percent <= SAMPLE_BUCKETS:
@@ -236,6 +283,7 @@ works = (
         F.col("key").alias("work_key"),
         F.col("doc.title").alias("title"),
         F.col("doc.first_publish_date").alias("first_publish_date"),
+        year_from_text(F.col("doc.first_publish_date"), max_year).alias("first_publish_year"),   # step 5.2.3
         F.col("doc.subjects").alias("subjects"),
         F.col("doc.authors.author.key").alias("author_keys"),   # array of the author keys, in source order
         *typed_metadata(),
@@ -292,6 +340,8 @@ authors = (
         F.col("doc.name").alias("name"),
         F.col("doc.birth_date").alias("birth_date"),
         F.col("doc.death_date").alias("death_date"),
+        year_from_text(F.col("doc.birth_date"), max_year).alias("birth_year"),                   # step 5.2.3
+        year_from_text(F.col("doc.death_date"), max_year).alias("death_year"),
         *typed_metadata(),
         F.col("snapshot"),
     )
@@ -312,6 +362,20 @@ logger.info("authors: %s readable in the sample (%s distinct keys), %s without n
             "%s with death_date; %s keys named by the works have no readable author record, for example %s",
             named["authors"], named["distinct_keys"], named["without_name"], named["with_birth"],
             named["with_death"], missing.count(), [row["key"] for row in missing.limit(5).collect()])
+
+# METADATA ********************
+
+# META {
+# META   "language": "python",
+# META   "language_group": "synapse_pyspark"
+# META }
+
+# CELL ********************
+
+# Step 5.2.3: free-text dates to years, computed when works and authors are read (D34); here only counted.
+log_years(works, "first_publish_date", "first_publish_year", "works", logger)
+log_years(authors, "birth_date", "birth_year", "authors", logger)
+log_years(authors, "death_date", "death_year", "authors", logger)
 
 # METADATA ********************
 

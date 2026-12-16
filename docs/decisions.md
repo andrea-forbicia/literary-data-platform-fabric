@@ -426,3 +426,17 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - The pipeline of phase 9 runs `nb_staging_openlibrary` before `nb_silver_openlibrary`, so the order is visible.
   - The rules of D28 and D30 now apply to `nb_staging_openlibrary`. Its tables are rewritten with their schema (`overwriteSchema`): `staging` is a copy that can be rebuilt from bronze, and its columns come from the code.
   - The snapshot travels with the data, so the quarantine table (D32) and the MERGE of step 5.3.1 know which dump they read without looking at bronze. A table property would not have been written in the same transaction as the data.
+
+## D34. Open Library free-text dates: the first year of 3 or 4 digits, with the source text kept
+
+- **Status:** accepted (step 5.2.3, 2026-12-16)
+- **Context:** `first_publish_date`, `birth_date` and `death_date` are free text. Profiled on the 1% sample of step 5.2.2 by replacing digits with `9` and letters with `a`: `first_publish_date` has 4 forms (`2007`, `October 1991`, `July 17, 2002`, `October 9, 1998`), all ending with a year of 4 digits; `birth_date` has 229 forms and `death_date` 193. About 90% of the author dates are a plain year; the rest are full dates in many formats (`29 Jun 1929`, `1915-07-13`, `16. Mai 1936`), uncertain years (`1577?`, `ca. 870`, `1927 or 1928`), eras (`620 BC`, `130 A.D.`), periods of activity and centuries (`fl. 1549`, `18th cent.`) and noise (`,`, `)`, `[from old catalog]`).
+- **Decision:** the year is the first standalone number of 3 or 4 digits, extracted with `regexp_extract`. `BC`, `B.C.` or `BCE` make it negative; a period of activity or a century (`fl.`, `active`, `cent`, an ordinal such as `18th`) gives no year; a year after the year of the snapshot gives no year. Uncertain years are kept. The source text is kept next to the year, and the values without a year are counted per reason in the log.
+- **Alternatives considered:**
+  - *A list of date formats tried in order* (`coalesce` of `try_to_date` with `yyyy`, `d MMM yyyy`, `MMMM d, yyyy`, `yyyy-MM-dd` and others). Every accepted value would be a valid date, but it needs dozens of formats, month names in other languages, and a regular expression anyway for `1577?`, `ca. 870` and `620 BC`, which are not dates; the model only needs the year.
+- **Consequences:**
+  - The rule is the one of the Gutenberg life dates (D27), so the years of the two sources can be compared in phase 6. Open Library writes eras as text (`620 BC`), so both sources use negative years before the common era, as D27 asked to check.
+  - A day or a month has at most 2 digits, so it is never taken for the year; a year of 1 or 2 digits (`63`, `19`) gives no year, which loses a few ancient dates instead of inventing wrong ones.
+  - With two years (`1927 or 1928`, `1880 or 81`) the first one is kept; the text shows the doubt.
+  - The date itself is not validated: `1915-13-45` would give 1915.
+  - A new form of date in the source shows up in the log as texts without a year.
