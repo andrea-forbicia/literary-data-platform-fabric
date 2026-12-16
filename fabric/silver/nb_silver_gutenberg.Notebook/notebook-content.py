@@ -53,7 +53,7 @@
 # - `birth_year` and `death_year` take every stated year: `?` is dropped, `BCE` makes the year negative, a period of activity or a century gives no year (D27);
 # - a last part with digits that matches no known form of dates stays in the name, and is counted with a warning.
 # 
-# Load rules (steps 5.3.1 and 5.3.2, D38, D39, D41, D42): the MERGE is written with the Delta Python API, and a table that does not exist is created empty first, so the first load is a MERGE too:
+# Load rules (steps 5.3.1 and 5.3.2, D38, D39, D41, D42); `merge_table` and `changed_condition` come from `nb_silver_common` (D45):
 # 
 # - the catalogue has no revision, so a matched row is updated when at least one column differs, compared with the null-safe equality `<=>` (D41); a rerun on the same catalogue updates nothing;
 # - a repeated `ebook_id` stops the run: without a revision there is no rule to choose one of the rows, and the key is blocking (D24);
@@ -61,12 +61,20 @@
 
 # CELL ********************
 
-import logging
+%run nb_silver_common
+
+# METADATA ********************
+
+# META {
+# META   "language": "python",
+# META   "language_group": "synapse_pyspark"
+# META }
+
+# CELL ********************
+
 import re
 
 import notebookutils
-from delta.tables import DeltaTable
-from pyspark.sql import DataFrame
 from pyspark.sql import functions as F
 from pyspark.sql import types as T
 
@@ -109,18 +117,6 @@ CATALOG_SCHEMA = T.StructType([
 ])
 
 
-def get_logger(name: str) -> logging.Logger:
-    """Return a logger that prints every line once."""
-    logger = logging.getLogger(name)
-    logger.setLevel(logging.INFO)
-    logger.propagate = False  # Fabric already configures the root logger: avoid printing every line twice
-    if not logger.handlers:
-        handler = logging.StreamHandler()
-        handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
-        logger.addHandler(handler)
-    return logger
-
-
 def bronze_path(workspace_id: str, lakehouse_id: str, relative_path: str) -> str:
     """OneLake path of a file of lh_bronze (D22).
 
@@ -143,49 +139,6 @@ def clean_text(column: str):
     """Trimmed value, or null when it is empty: empty fields may be read as null or as ""."""
     trimmed = F.trim(F.col(column))
     return F.when(trimmed != "", trimmed)
-
-
-def changed_condition(columns: list) -> str:
-    """MERGE condition true when at least one of the columns differs between source and target (D41).
-
-    <=> is the null-safe equality: NULL <=> NULL is true, while NULL = NULL is null, which would mark every row
-    with a null column as changed and rewrite it at every run.
-    """
-    return "NOT (" + " AND ".join(f"s.{column} <=> t.{column}" for column in columns) + ")"
-
-
-def merge_table(source: DataFrame, table: str, keys: list, logger: logging.Logger) -> None:
-    """MERGE of source into a Delta table on its key, with the Delta Python API (D38).
-
-    The table is created empty when it does not exist, so the first load is a MERGE where every row is an insert.
-    A matched row is updated only when a column other than the key differs (D41).
-    The rows of the table that the source no longer holds are deleted (D39, D42).
-    A MERGE that deletes would empty the table with an empty source, so an empty source stops the run (D42).
-    A null key never matches, so its row would be inserted again at every run: the source must have none.
-    A source column missing from the table makes the MERGE fail: the schema is not changed silently.
-    """
-    if source.isEmpty():
-        raise ValueError(f"{table}: empty source, the MERGE would delete every row (D42)")
-    DeltaTable.createIfNotExists(spark).tableName(table).addColumns(source.schema).execute()
-    before = DeltaTable.forName(spark, table).history(1).first()["version"]
-
-    condition = " AND ".join(f"t.{key} = s.{key}" for key in keys)
-    merge = (DeltaTable.forName(spark, table).alias("t").merge(source.alias("s"), condition)
-             .whenMatchedUpdateAll(condition=changed_condition([c for c in source.columns if c not in keys]))
-             .whenNotMatchedInsertAll()
-             .whenNotMatchedBySourceDelete())
-    merge.execute()
-
-    last = DeltaTable.forName(spark, table).history(1).first()
-    rows = spark.table(table).count()
-    if last["version"] == before:
-        logger.info("%s: the MERGE wrote no new version, %s rows in the table", table, rows)
-        return
-    metrics = last["operationMetrics"]
-    logger.info("%s: %s version %s, %s source rows, %s inserted, %s updated, %s deleted; %s rows in the table",
-                table, last["operation"], last["version"], metrics.get("numSourceRows"),
-                metrics.get("numTargetRowsInserted"), metrics.get("numTargetRowsUpdated"),
-                metrics.get("numTargetRowsDeleted"), rows)
 
 
 def year(dates, pattern: str, bce_pattern: str):
@@ -328,7 +281,9 @@ if not repeated.isEmpty():
     raise ValueError(f"{repeated.count()} ebook IDs repeated in the catalogue, for example {examples}")
 
 # MERGE on ebook_id: new books inserted, changed books updated (D41), books no longer in the catalogue deleted (D42).
-merge_table(books, BOOKS_TABLE, ["ebook_id"], logger)
+# Assigned: as the last line of the cell, the returned counts would be printed.
+books_merge = merge_table(books, BOOKS_TABLE, ["ebook_id"], logger,
+                          update_condition=changed_condition([c for c in books.columns if c != "ebook_id"]))
 
 # METADATA ********************
 
@@ -395,7 +350,11 @@ if authoring["unknown_dates"]:
                    "for example %s", authoring["unknown_dates"], examples)
 
 # MERGE of every entry on (ebook_id, author_position): entries the catalogue no longer holds are deleted (D39).
-merge_table(book_authors.drop("unknown_dates"), AUTHORS_TABLE, ["ebook_id", "author_position"], logger)
+author_rows = book_authors.drop("unknown_dates")
+author_keys = ["ebook_id", "author_position"]
+author_values = [c for c in author_rows.columns if c not in author_keys]
+authors_merge = merge_table(author_rows, AUTHORS_TABLE, author_keys, logger,  # assigned, as for pg_books
+                            update_condition=changed_condition(author_values))
 
 # METADATA ********************
 

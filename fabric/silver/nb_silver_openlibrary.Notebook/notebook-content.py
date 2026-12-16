@@ -73,7 +73,7 @@
 # - authors, bridge pairs and events follow the works: only the authors named by the works of the subset, the pairs and the events of those works. The events of works missing from the works dump are dropped too, and counted (D37 amends D36);
 # - the subsets stay in memory (cached) for the incremental load of step 5.3.
 #
-# Load rules (steps 5.3.1 and 5.3.2, D3, D38 to D40, D42): the MERGE is written with the Delta Python API, and a table that does not exist is created empty first, so the first load is a MERGE too:
+# Load rules (steps 5.3.1 and 5.3.2, D3, D38 to D40, D42); `merge_table`, `latest_revision` and `NEWER_REVISION` come from `nb_silver_common` (D45):
 #
 # - works and authors keep one row per key, the highest revision, then the latest `last_modified`; the MERGE on the key inserts the new keys and updates a matched row only when the source revision is higher, or when one of the two revisions is null (D40);
 # - every MERGE deletes the rows that the source no longer holds, whether the source removed them or they left the subset or the sample (D39, D42): silver mirrors the latest snapshot, and the history stays in the Delta log. An empty source stops the run instead of emptying the table;
@@ -83,11 +83,21 @@
 
 # CELL ********************
 
+%run nb_silver_common
+
+# METADATA ********************
+
+# META {
+# META   "language": "python",
+# META   "language_group": "synapse_pyspark"
+# META }
+
+# CELL ********************
+
 import logging
 
 import notebookutils
-from delta.tables import DeltaTable
-from pyspark.sql import Column, DataFrame, Window
+from pyspark.sql import Column, DataFrame
 from pyspark.sql import functions as F
 from pyspark.sql import types as T
 
@@ -105,10 +115,6 @@ AUTHOR_COLUMNS = ["author_key", "name", "birth_date", "death_date", "birth_year"
                   "revision", "last_modified"]
 RATING_COLUMNS = ["work_key", "rating", "rating_date"]
 READING_LOG_COLUMNS = ["work_key", "shelf", "log_date"]
-
-# A matched row is updated when the source has a higher revision, or when one of the two is unknown (D40).
-# Without the IS NULL tests, a comparison with null gives null, which the MERGE treats as false.
-NEWER_REVISION = "s.revision > t.revision OR s.revision IS NULL OR t.revision IS NULL"
 
 SAMPLE_BUCKETS = 100  # openlibrary_sample_percent is a number of these buckets (D31)
 CORRUPT_RECORD = "_corrupt_record"  # field filled by from_json with a line that does not fit the schema
@@ -155,18 +161,6 @@ SHELVES = ["Want to Read", "Currently Reading", "Already Read", "Stopped Reading
 
 # Columns of staging.ol_rejected: the fields of the dump as text, the reason and the snapshot (D32).
 REJECTED_COLUMNS = ["dump", "type", "key", "revision", "last_modified", "json", "reason", "snapshot"]
-
-
-def get_logger(name: str) -> logging.Logger:
-    """Return a logger that prints every line once."""
-    logger = logging.getLogger(name)
-    logger.setLevel(logging.INFO)
-    logger.propagate = False  # Fabric already configures the root logger: avoid printing every line twice
-    if not logger.handlers:
-        handler = logging.StreamHandler()
-        handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
-        logger.addHandler(handler)
-    return logger
 
 
 def staging_table(dump_name: str) -> str:
@@ -349,60 +343,6 @@ def keep_in_subset(df: DataFrame, keys: DataFrame, key_column: str, name: str, l
     total, kept_rows = df.count(), kept.count()
     logger.info("%s: %s of %s rows in the subset, %s dropped", name, kept_rows, total, total - kept_rows)
     return kept
-
-
-def latest_revision(df: DataFrame, key_column: str, name: str, logger: logging.Logger) -> DataFrame:
-    """One row per key: the highest revision, then the latest last_modified (D40).
-
-    A MERGE stops with an error when two source rows match the same target row, so the source is deduplicated
-    first. NULLS LAST makes a row with a known revision win over one without. The result is cached.
-    """
-    order = Window.partitionBy(key_column).orderBy(F.col("revision").desc_nulls_last(),
-                                                   F.col("last_modified").desc_nulls_last())
-    latest = (df.withColumn("rank", F.row_number().over(order))
-              .filter(F.col("rank") == 1)
-              .drop("rank")
-              .cache())
-    total, kept = df.count(), latest.count()
-    if total != kept:
-        logger.warning("%s: %s rows for %s keys, older revisions of the same key dropped", name, total, kept)
-    else:
-        logger.info("%s: %s rows, one per key", name, kept)
-    return latest
-
-
-def merge_table(source: DataFrame, table: str, keys: list, logger: logging.Logger,
-                update_condition: str = None) -> None:
-    """MERGE of source into a Delta table on its key, with the Delta Python API (D38).
-
-    The table is created empty when it does not exist, so the first load is a MERGE where every row is an insert.
-    update_condition limits the update of matched rows (D40); without it, matched rows are left as they are.
-    The rows of the table that the source no longer holds are deleted (D39, D42).
-    A MERGE that deletes would empty the table with an empty source, so an empty source stops the run (D42).
-    A null key never matches, so its row would be inserted again at every run: the source must have none.
-    A source column missing from the table makes the MERGE fail: the schema is not changed silently.
-    """
-    if source.isEmpty():
-        raise ValueError(f"{table}: empty source, the MERGE would delete every row (D42)")
-    DeltaTable.createIfNotExists(spark).tableName(table).addColumns(source.schema).execute()
-    before = DeltaTable.forName(spark, table).history(1).first()["version"]
-
-    condition = " AND ".join(f"t.{key} = s.{key}" for key in keys)
-    merge = DeltaTable.forName(spark, table).alias("t").merge(source.alias("s"), condition)
-    if update_condition:
-        merge = merge.whenMatchedUpdateAll(condition=update_condition)
-    merge.whenNotMatchedInsertAll().whenNotMatchedBySourceDelete().execute()
-
-    last = DeltaTable.forName(spark, table).history(1).first()
-    rows = spark.table(table).count()
-    if last["version"] == before:
-        logger.info("%s: the MERGE wrote no new version, %s rows in the table", table, rows)
-        return
-    metrics = last["operationMetrics"]
-    logger.info("%s: %s version %s, %s source rows, %s inserted, %s updated, %s deleted; %s rows in the table",
-                table, last["operation"], last["version"], metrics.get("numSourceRows"),
-                metrics.get("numTargetRowsInserted"), metrics.get("numTargetRowsUpdated"),
-                metrics.get("numTargetRowsDeleted"), rows)
 
 # METADATA ********************
 
