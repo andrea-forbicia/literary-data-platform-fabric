@@ -23,44 +23,68 @@
 # MARKDOWN ********************
 
 # # nb_silver_openlibrary
-# 
-# Cleans the Open Library dumps of the bronze layer into the silver layer (phase 5, step 5.2).
-# 
-# - **Input:** the dumps named in `openlibrary_dump_names` of `vl_literary`, as `ol_dump_<name>_<date>.txt.gz` in the most recent date folder of `Files/openlibrary/` of `lh_bronze`, read through a OneLake path built at run time from the IDs of the workspace and of `lh_bronze` (D22).
-# - **Output:** one table per dump in the schema `staging` of the default lakehouse, `lh_silver`, for example `staging.ol_works_raw` (D28). The clean tables of the schema `dbo` come with the next steps of 5.2.
-# 
-# Staging rules (step 5.2.1):
-# 
-# - a gzip file cannot be split, so Spark reads each dump with a single task; the copy is read in parallel by the later steps (D28);
-# - every dump is copied completely: the development sample is taken by the later steps, when they read `staging` (D29);
-# - each dump is read as text, one row per line, and the line is split on tabs into the columns of `docs/dataset.md`, all as text. The split stops at the last expected column, so extra tabs stay in the last column instead of being lost; a line with fewer fields gets a null last column and is counted with a warning;
-# - the JSON of works and authors stays as text: it is read in step 5.2.2;
-# - each dump is repartitioned into one partition per 128 MB of compressed file, at least one (D30);
-# - every table is rewritten at every run (overwrite), so a rerun gives the same tables.
+#
+# Cleans the Open Library dumps copied to `staging` by `nb_staging_openlibrary` into the silver layer (phase 5, steps 5.2.2 onwards, D33).
+#
+# - **Input:** the tables `staging.ol_<dump>_raw` of the default lakehouse, `lh_silver` (D28), all from the same snapshot.
+# - **Output:** table `staging.ol_rejected`: the records of works and authors that cannot be read, with the reason, rewritten at every run (D32). The clean tables of the schema `dbo` come with the next steps of 5.2.
+#
+# Sample rules (D29, D31):
+#
+# - a work is in the sample when `xxhash64` of its key, modulo 100, is lower than `openlibrary_sample_percent` of `vl_literary`. The hash of a key never changes, so the same works are in the sample at every run and in every snapshot; 100 takes every work;
+# - authors are not sampled on their own: the sample keeps the authors named by the readable works of the sample.
+#
+# Reading rules (step 5.2.2):
+#
+# - only the records of the expected type are read (`/type/work`, `/type/author`); the other types are counted in the log;
+# - the JSON is read with `from_json` and an explicit schema of the fields used by silver, in `PERMISSIVE` mode: a line that does not fit the schema goes to the field `_corrupt_record` instead of stopping the run;
+# - a record is unreadable, and goes to `staging.ol_rejected`, when its JSON is missing, is not valid JSON, does not fit the schema, has no key, or has a key different from the key column of the dump. The first reason that applies is recorded (D32);
+# - `revision` and `last_modified` come from the columns of the dump and are typed with `try_cast`; the values that do not convert are counted;
+# - `first_publish_date`, `birth_date` and `death_date` stay as text: they become years in step 5.2.3;
+# - works and authors stay in memory (cached) for the next steps of 5.2.
 
 # CELL ********************
 
 import logging
-import math
-import re
-import time
 
 import notebookutils
+from pyspark.sql import DataFrame
 from pyspark.sql import functions as F
+from pyspark.sql import types as T
 
-BRONZE_LAKEHOUSE = "lh_bronze"  # same name in every workspace: the deployment creates it (D22)
-DATE_FOLDER = re.compile(r"\d{4}-\d{2}-\d{2}")  # date folders of bronze (D16)
-STAGING_SCHEMA = "staging"      # Delta copy of the dumps, in the default lakehouse, lh_silver (D28)
+STAGING_SCHEMA = "staging"  # Delta copy of the dumps, written by nb_staging_openlibrary (D28, D33)
+REJECTED_TABLE = f"{STAGING_SCHEMA}.ol_rejected"  # unreadable records (D32)
 
-BYTES_PER_PARTITION = 128 * 1024 * 1024  # of compressed file (D30)
+SAMPLE_BUCKETS = 100  # openlibrary_sample_percent is a number of these buckets (D31)
+CORRUPT_RECORD = "_corrupt_record"  # field filled by from_json with a line that does not fit the schema
 
-# Columns of each dump, in the order of the file (docs/dataset.md). Files are tab-separated, without a header.
-DUMP_COLUMNS = {
-    "ratings": ["work_key", "edition_key", "rating", "rating_date"],
-    "reading-log": ["work_key", "edition_key", "shelf", "log_date"],
-    "authors": ["type", "key", "revision", "last_modified", "json"],
-    "works": ["type", "key", "revision", "last_modified", "json"],
-}
+WORK_TYPE = "/type/work"
+AUTHOR_TYPE = "/type/author"
+
+# Fields of the JSON used by silver (docs/data-model.md); every other field is ignored.
+WORK_SCHEMA = T.StructType([
+    T.StructField("key", T.StringType()),
+    T.StructField("title", T.StringType()),
+    T.StructField("first_publish_date", T.StringType()),       # free text, a year in step 5.2.3
+    T.StructField("subjects", T.ArrayType(T.StringType())),     # used by the subset filter of step 5.2.6
+    T.StructField("authors", T.ArrayType(T.StructType([         # [{"author": {"key": "/authors/OL...A"}, ...}]
+        T.StructField("author", T.StructType([T.StructField("key", T.StringType())])),
+    ]))),
+    T.StructField(CORRUPT_RECORD, T.StringType()),
+])
+
+AUTHOR_SCHEMA = T.StructType([
+    T.StructField("key", T.StringType()),
+    T.StructField("name", T.StringType()),
+    T.StructField("birth_date", T.StringType()),                # free text, a year in step 5.2.3
+    T.StructField("death_date", T.StringType()),
+    T.StructField(CORRUPT_RECORD, T.StringType()),
+])
+
+JSON_OPTIONS = {"mode": "PERMISSIVE", "columnNameOfCorruptRecord": CORRUPT_RECORD}
+
+# Columns of staging.ol_rejected: the fields of the dump as text, the reason and the snapshot (D32).
+REJECTED_COLUMNS = ["dump", "type", "key", "revision", "last_modified", "json", "reason", "snapshot"]
 
 
 def get_logger(name: str) -> logging.Logger:
@@ -75,50 +99,85 @@ def get_logger(name: str) -> logging.Logger:
     return logger
 
 
-def bronze_path(workspace_id: str, lakehouse_id: str, relative_path: str) -> str:
-    """OneLake path of a file of lh_bronze, from IDs only: OneLake does not accept IDs and names mixed (D22)."""
-    return f"abfss://{workspace_id}@onelake.dfs.fabric.microsoft.com/{lakehouse_id}/{relative_path}"
-
-
-def latest_date_folder(folder: str) -> str:
-    """Name of the most recent date folder: ISO dates sort as text."""
-    dates = sorted(item.name.rstrip("/") for item in notebookutils.fs.ls(folder)
-                   if item.isDir and DATE_FOLDER.fullmatch(item.name.rstrip("/")))
-    if not dates:
-        raise FileNotFoundError(f"No date folder in {folder}: run nb_bronze_openlibrary first")
-    return dates[-1]
-
-
 def staging_table(dump_name: str) -> str:
     """Name of the staging table of a dump, for example staging.ol_reading_log_raw."""
     return f"{STAGING_SCHEMA}.ol_{dump_name.replace('-', '_')}_raw"
 
 
-def copy_dump_to_staging(path: str, size: int, columns: list, table: str, logger: logging.Logger) -> None:
-    """Copy one gzip dump to a Delta table of staging, one row per line, columns as text (step 5.2.1)."""
-    partitions = max(1, math.ceil(size / BYTES_PER_PARTITION))  # D30
-    started = time.monotonic()
+def staging_snapshot(table: str) -> str:
+    """Snapshot of a staging table: every row must carry the same date (D33)."""
+    if "snapshot" not in spark.table(table).columns:
+        raise ValueError(f"{table} has no snapshot column: run nb_staging_openlibrary first")
+    row = spark.table(table).agg(F.min("snapshot").alias("first"), F.max("snapshot").alias("last"),
+                                 F.count(F.lit(1)).alias("rows")).first()
+    if row["first"] is None or row["first"] != row["last"]:
+        raise ValueError(f"{table}: snapshots from {row['first']} to {row['last']} in {row['rows']} rows, one expected")
+    return row["first"].isoformat()
 
-    # The text reader has a fixed schema (one string column, value): nothing is inferred.
-    # limit=len(columns): the last column keeps any extra tab instead of losing the rest of the line.
-    fields = F.split(F.col("value"), "\t", len(columns))
-    lines = spark.read.text(path).select(*[F.get(fields, i).alias(name) for i, name in enumerate(columns)])
 
-    # The gzip file is read once, by a single task; repartition spreads the rows before the write.
-    lines.repartition(partitions).write.format("delta").mode("overwrite").saveAsTable(table)
-    logger.info("%s written in %.1f s, from %s bytes in %s partitions", table, time.monotonic() - started, size, partitions)
+def keep_type(raw: DataFrame, expected_type: str, dump: str, logger: logging.Logger) -> DataFrame:
+    """Records of the expected type; the other types are counted in the log, not rejected."""
+    for row in raw.groupBy("type").count().orderBy(F.desc("count")).collect():
+        logger.info("%s, type %s: %s records%s", dump, row["type"], row["count"],
+                    "" if row["type"] == expected_type else " (not read)")
+    return raw.filter(F.col("type") == expected_type)
 
-    # Counts on the Delta copy, read in parallel: reading the gzip again would take as long as the copy.
-    counts = spark.table(table).agg(
-        F.count(F.lit(1)).alias("rows"),
-        F.sum(F.when(F.col(columns[-1]).isNull(), 1).otherwise(0)).alias("short_lines"),
-    ).first()
-    detail = spark.sql(f"DESCRIBE DETAIL {table}").first()
-    logger.info("%s: %s rows, %s files, %s bytes", table, counts["rows"], detail["numFiles"], detail["sizeInBytes"])
-    if counts["short_lines"]:
-        examples = [row[columns[0]] for row in spark.table(table).filter(F.col(columns[-1]).isNull()).limit(5).collect()]
-        logger.warning("%s: %s lines with fewer than %s fields, kept with nulls, for example %s",
-                       table, counts["short_lines"], len(columns), examples)
+
+def parse_json(raw: DataFrame, schema: T.StructType) -> DataFrame:
+    """Rows of a dump with the JSON parsed into the column doc and the reason it cannot be read, if any (D32).
+
+    The result is cached: it is split below into readable and unreadable rows, and staging is read once.
+    """
+    doc = F.col("doc")
+    reason = (
+        F.when(F.col("json").isNull(), "missing_json")                      # line with fewer fields (step 5.2.1)
+        # get_json_object returns null for text that is not valid JSON: it tells broken JSON from a schema mismatch.
+        .when(doc[CORRUPT_RECORD].isNotNull() & F.get_json_object("json", "$").isNull(), "invalid_json")
+        .when(doc[CORRUPT_RECORD].isNotNull(), "schema_mismatch")
+        .when(doc["key"].isNull(), "missing_key")
+        .when(doc["key"] != F.col("key"), "key_mismatch")
+    )
+    return (raw.withColumn("doc", F.from_json("json", schema, JSON_OPTIONS))
+            .withColumn("reason", reason)
+            .cache())
+
+
+def log_reasons(parsed: DataFrame, dump: str, logger: logging.Logger) -> None:
+    """Readable and unreadable records of a dump, per reason, with a few keys as examples."""
+    for row in parsed.groupBy("reason").count().orderBy(F.desc("count")).collect():
+        if row["reason"] is None:
+            logger.info("%s: %s readable records", dump, row["count"])
+        else:
+            examples = [r["key"] for r in parsed.filter(F.col("reason") == row["reason"]).limit(5).collect()]
+            logger.warning("%s: %s unreadable records, reason %s, for example %s",
+                           dump, row["count"], row["reason"], examples)
+
+
+def rejected_rows(parsed: DataFrame, dump: str) -> DataFrame:
+    """Unreadable records in the layout of staging.ol_rejected."""
+    return (parsed.filter(F.col("reason").isNotNull())
+            .withColumn("dump", F.lit(dump))
+            .select(*REJECTED_COLUMNS))
+
+
+def typed_metadata() -> list:
+    """revision and last_modified typed with try_cast, which returns null for a value that does not convert."""
+    return [F.expr("try_cast(revision AS INT)").alias("revision"),
+            F.expr("try_cast(last_modified AS TIMESTAMP)").alias("last_modified")]
+
+
+def count_not_converted(raw: DataFrame, table: str, logger: logging.Logger) -> None:
+    """Values of revision and last_modified not empty before try_cast and null after it (D24)."""
+    row = (raw.select("revision", "last_modified")
+           .agg(*[F.sum(F.when(F.col(c).isNotNull() & F.expr(f"try_cast({c} AS {t})").isNull(), 1)
+                        .otherwise(0)).alias(c)
+                  for c, t in [("revision", "INT"), ("last_modified", "TIMESTAMP")]])
+           .first())
+    if row["revision"] or row["last_modified"]:
+        logger.warning("%s: %s revisions and %s last_modified values not converted, written as null",
+                       table, row["revision"], row["last_modified"])
+    else:
+        logger.info("%s: every revision and last_modified value converted", table)
 
 # METADATA ********************
 
@@ -137,28 +196,20 @@ logger.info("Workspace %s (%s), default lakehouse %s, vl_literary.environment = 
             context["currentWorkspaceName"], context["currentWorkspaceId"],
             context["defaultLakehouseName"], variables.environment)
 
-workspace_id = context["currentWorkspaceId"]
-bronze_id = notebookutils.lakehouse.get(BRONZE_LAKEHOUSE, workspace_id)["id"]  # looked up by name in this workspace
-logger.info("%s has ID %s", BRONZE_LAKEHOUSE, bronze_id)
-
-source_folder = bronze_path(workspace_id, bronze_id, variables.bronze_openlibrary_path)  # .../Files/openlibrary
-snapshot = latest_date_folder(source_folder)
 dump_names = [name.strip() for name in variables.openlibrary_dump_names.split(",") if name.strip()]
 
-# Every dump of the run must come from the same monthly snapshot: a missing file stops the run before any copy.
-files = {item.name: item.size for item in notebookutils.fs.ls(f"{source_folder}/{snapshot}") if not item.isDir}
-expected = {name: f"ol_dump_{name}_{snapshot}.txt.gz" for name in dump_names}
-missing = [file_name for file_name in expected.values() if file_name not in files]
-if missing:
-    raise FileNotFoundError(f"Snapshot {snapshot} misses {missing}: run nb_bronze_openlibrary first")
-unknown = [name for name in dump_names if name not in DUMP_COLUMNS]
-if unknown:
-    raise ValueError(f"No columns defined for the dumps {unknown}: add them to DUMP_COLUMNS")
-logger.info("Snapshot %s: %s", snapshot, ", ".join(expected.values()))
+# Every staging table must come from the same snapshot: a stale copy of one dump stops the run (D33).
+snapshots = {name: staging_snapshot(staging_table(name)) for name in dump_names}
+if len(set(snapshots.values())) != 1:
+    raise ValueError(f"Staging tables from different snapshots {snapshots}: run nb_staging_openlibrary")
+snapshot = next(iter(snapshots.values()))
+logger.info("Staging snapshot %s for %s", snapshot, ", ".join(staging_table(name) for name in dump_names))
 
-# Write settings of the session: they change the number and size of the files written (D30).
-for key in ["spark.microsoft.delta.optimizeWrite.enabled", "spark.sql.parquet.vorder.default"]:
-    logger.info("%s = %s", key, spark.conf.get(key, "not set"))
+sample_percent = int(variables.openlibrary_sample_percent)
+if not 1 <= sample_percent <= SAMPLE_BUCKETS:
+    raise ValueError(f"openlibrary_sample_percent = {sample_percent}: it must be between 1 and {SAMPLE_BUCKETS}")
+logger.info("Sample: %s%% of the works (D31)", sample_percent)
+logger.info("spark.sql.ansi.enabled = %s", spark.conf.get("spark.sql.ansi.enabled"))
 
 # METADATA ********************
 
@@ -169,13 +220,117 @@ for key in ["spark.microsoft.delta.optimizeWrite.enabled", "spark.sql.parquet.vo
 
 # CELL ********************
 
-# Step 5.2.1: Delta copy of every dump in staging (D28, D29, D30), smallest first as in vl_literary.
-spark.sql(f"CREATE SCHEMA IF NOT EXISTS {STAGING_SCHEMA}")
+# Step 5.2.2, works: sample on the key column of the dump, then the JSON of the sample only (D31).
+# pmod keeps the bucket between 0 and 99: xxhash64 can be negative.
+works_raw = spark.table(staging_table("works"))
+works_sample = works_raw.filter(F.pmod(F.xxhash64("key"), F.lit(SAMPLE_BUCKETS)) < sample_percent)
+logger.info("works: %s records in staging", works_raw.count())
 
-for name in dump_names:
-    file_name = expected[name]
-    copy_dump_to_staging(f"{source_folder}/{snapshot}/{file_name}", files[file_name],
-                         DUMP_COLUMNS[name], staging_table(name), logger)
+works_parsed = parse_json(keep_type(works_sample, WORK_TYPE, "works", logger), WORK_SCHEMA)
+log_reasons(works_parsed, "works", logger)
+
+works_readable = works_parsed.filter(F.col("reason").isNull())
+works = (
+    works_readable
+    .select(
+        F.col("key").alias("work_key"),
+        F.col("doc.title").alias("title"),
+        F.col("doc.first_publish_date").alias("first_publish_date"),
+        F.col("doc.subjects").alias("subjects"),
+        F.col("doc.authors.author.key").alias("author_keys"),   # array of the author keys, in source order
+        *typed_metadata(),
+        F.col("snapshot"),
+    )
+    .cache()  # used by every next step of 5.2
+)
+count_not_converted(works_readable, "works", logger)
+
+presence = works.agg(
+    F.count(F.lit(1)).alias("works"),
+    F.sum(F.when(F.col("title").isNull(), 1).otherwise(0)).alias("without_title"),
+    F.sum(F.when(F.col("first_publish_date").isNotNull(), 1).otherwise(0)).alias("with_date"),
+    F.sum(F.when(F.size("subjects") > 0, 1).otherwise(0)).alias("with_subjects"),
+    F.sum(F.when(F.size("author_keys") > 0, 1).otherwise(0)).alias("with_authors"),
+    # An entry of authors in another form (for example without "author") gives a null key: counted, not guessed.
+    F.sum(F.when(F.exists("author_keys", lambda key: key.isNull()), 1).otherwise(0)).alias("null_author_keys"),
+).first()
+logger.info("works: %s readable in the sample, %s without title, %s with first_publish_date, %s with subjects, "
+            "%s with authors", presence["works"], presence["without_title"], presence["with_date"],
+            presence["with_subjects"], presence["with_authors"])
+if presence["null_author_keys"]:
+    examples = [row["work_key"] for row in
+                works.filter(F.exists("author_keys", lambda key: key.isNull())).limit(5).collect()]
+    logger.warning("works: %s works have an author entry without a key, for example %s",
+                   presence["null_author_keys"], examples)
+
+# METADATA ********************
+
+# META {
+# META   "language": "python",
+# META   "language_group": "synapse_pyspark"
+# META }
+
+# CELL ********************
+
+# Step 5.2.2, authors: only those named by the readable works of the sample, kept with a semi-join (D31).
+author_keys = (works.select(F.explode("author_keys").alias("key"))
+               .filter(F.col("key").isNotNull())
+               .distinct())
+authors_raw = spark.table(staging_table("authors"))
+authors_sample = authors_raw.join(author_keys, "key", "left_semi")
+logger.info("authors: %s records in staging, %s distinct keys named by the works of the sample",
+            authors_raw.count(), author_keys.count())
+
+authors_parsed = parse_json(keep_type(authors_sample, AUTHOR_TYPE, "authors", logger), AUTHOR_SCHEMA)
+log_reasons(authors_parsed, "authors", logger)
+
+authors_readable = authors_parsed.filter(F.col("reason").isNull())
+authors = (
+    authors_readable
+    .select(
+        F.col("key").alias("author_key"),
+        F.col("doc.name").alias("name"),
+        F.col("doc.birth_date").alias("birth_date"),
+        F.col("doc.death_date").alias("death_date"),
+        *typed_metadata(),
+        F.col("snapshot"),
+    )
+    .cache()  # used by every next step of 5.2
+)
+count_not_converted(authors_readable, "authors", logger)
+
+# Keys named by the works without a readable author record: the bridge of step 5.2.4 decides what to do with them.
+missing = author_keys.join(authors.select(F.col("author_key").alias("key")), "key", "left_anti")
+named = authors.agg(
+    F.count(F.lit(1)).alias("authors"),
+    F.countDistinct("author_key").alias("distinct_keys"),
+    F.sum(F.when(F.col("name").isNull(), 1).otherwise(0)).alias("without_name"),
+    F.sum(F.when(F.col("birth_date").isNotNull(), 1).otherwise(0)).alias("with_birth"),
+    F.sum(F.when(F.col("death_date").isNotNull(), 1).otherwise(0)).alias("with_death"),
+).first()
+logger.info("authors: %s readable in the sample (%s distinct keys), %s without name, %s with birth_date, "
+            "%s with death_date; %s keys named by the works have no readable author record, for example %s",
+            named["authors"], named["distinct_keys"], named["without_name"], named["with_birth"],
+            named["with_death"], missing.count(), [row["key"] for row in missing.limit(5).collect()])
+
+# METADATA ********************
+
+# META {
+# META   "language": "python",
+# META   "language_group": "synapse_pyspark"
+# META }
+
+# CELL ********************
+
+# Step 5.2.2: unreadable records of works and authors, set aside instead of lost (D32).
+# Overwrite: the table holds the records rejected by the last run, so a rerun does not add duplicates.
+rejected = rejected_rows(works_parsed, "works").unionByName(rejected_rows(authors_parsed, "authors"))
+rejected.write.format("delta").mode("overwrite").saveAsTable(REJECTED_TABLE)
+
+written = spark.table(REJECTED_TABLE)
+logger.info("%s written: %s rows", REJECTED_TABLE, written.count())
+for row in written.groupBy("dump", "reason").count().orderBy("dump", "reason").collect():
+    logger.info("%s: %s %s records", REJECTED_TABLE, row["count"], f"{row['dump']}/{row['reason']}")
 
 # METADATA ********************
 

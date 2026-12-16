@@ -88,7 +88,7 @@ The order is that of a real data project: first understand what is needed and wh
   - [x] 5.1.4 Normalise the authors: split multiple values, separate the name from the dates, create the bridge table.
 - [ ] 5.2 Open Library:
   - [x] 5.2.1 Read the `.gz` files (not splittable: a single partition), repartition and save as Delta.
-  - [ ] 5.2.2 Extract the fields from the JSON with an explicit schema; set unreadable records aside instead of losing them.
+  - [x] 5.2.2 Extract the fields from the JSON with an explicit schema; set unreadable records aside instead of losing them.
   - [ ] 5.2.3 Normalise free-text dates to a year.
   - [ ] 5.2.4 Create the bridge table between works and authors.
   - [ ] 5.2.5 Clean ratings and reading log.

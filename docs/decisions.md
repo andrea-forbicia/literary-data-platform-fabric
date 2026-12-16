@@ -272,7 +272,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
 
 ## D21. One silver notebook per source
 
-- **Status:** accepted (phase 5, 2026-12-15)
+- **Status:** accepted (phase 5, 2026-12-15); amended by D33, which moves the staging copy of Open Library to its own notebook
 - **Context:** phase 5 writes seven silver tables from two sources: `pg_books` and `pg_book_authors` from Project Gutenberg; works, authors, their bridge, ratings and reading log from Open Library. CLAUDE.md asks for one notebook per task.
 - **Decision:** one notebook per source, `nb_silver_gutenberg` and `nb_silver_openlibrary`. Inside each notebook every table has its own function, so the code stays split by table.
 - **Alternatives considered:**
@@ -388,3 +388,41 @@ Technical and scope decisions, one record per decision: context, decision, alter
 - **Consequences:**
   - The files of a table have a similar size, and the small dumps are not split into tiny files.
   - 128 MB was a starting value, kept after the first run (2026-12-16, `docs/metrics.md`): one file per partition, since optimize write was not active, and the Delta copy is about twice the gzip file, so works and authors got files of about 270 to 300 MB.
+
+## D31. Open Library sample taken with a hash of the work key
+
+- **Status:** accepted (step 5.2.2, 2026-12-16)
+- **Context:** D29 takes the development sample when the later steps of phase 5 read `staging`. The four dumps are linked: authors through the works, ratings and reading log through the work key. Step 5.3.3 tests the incremental MERGE with two snapshots, which needs the same works in the sample of both.
+- **Decision:** a work is in the sample when a built-in Spark hash of its key, taken modulo a fixed number of buckets, falls under a threshold set by the sample fraction. Authors, ratings and reading log are not sampled on their own: they are kept with a semi-join on the sampled works. The fraction is a variable of `vl_literary` (D19).
+- **Alternatives considered:**
+  - *`DataFrame.sample(fraction, seed)` on each table.* One line of code and the method of most tutorials, but each dump is sampled independently, so most authors of the sampled works and most ratings would be missing and the bridge table would hold orphan keys; a new snapshot gives other rows for the same seed, so the MERGE test would see mostly inserts and deletes instead of updates.
+- **Consequences:**
+  - The sample keeps referential integrity between works, authors, ratings and reading log.
+  - The same work stays in the sample across snapshots and reruns, so step 5.3.3 tests real updates and step 5.4 gets the same counts.
+  - Authors can be sampled only after the author keys are extracted from the works, so the order of the steps matters.
+  - A small fraction also limits the matches with Gutenberg in phase 6: the fraction must leave enough linked books to evaluate the entity resolution.
+
+## D32. Unreadable Open Library records in a quarantine table
+
+- **Status:** accepted (step 5.2.2, 2026-12-16)
+- **Context:** step 5.2.2 extracts the fields of the Open Library JSON with an explicit schema. In the default `PERMISSIVE` mode `from_json` does not fail on a malformed line: it returns nulls. A record is unreadable when its JSON cannot be parsed or its key is missing. The roadmap asks to set these records aside instead of losing them. `badRecordsPath`, which does this automatically, is a Databricks option and is not available in Fabric.
+- **Decision:** unreadable records go to a quarantine table in the schema `staging` of `lh_silver`, with the fields of the original line as text, the dump it comes from, the reason and the snapshot date. The clean tables hold only readable records.
+- **Alternatives considered:**
+  - *Keep every record in the clean table with a validity flag and the raw line.* One table and one write, and no record leaves the table, but every later reader (bridge, subset, gold) must remember to filter on the flag, and a reader that forgets lets empty rows into the model.
+- **Consequences:**
+  - The notebook splits each parsed DataFrame into readable and unreadable rows, so the parsed data is cached to avoid reading `staging` twice.
+  - The rejected counts for `docs/metrics.md` come from a query on the quarantine table, and the quality checks of phase 8 can read it.
+  - Like the other staging tables, the quarantine table stays out of gold and of the semantic model (D28).
+
+## D33. Staging copy of Open Library in its own notebook, `nb_staging_openlibrary`
+
+- **Status:** accepted (step 5.2.2, 2026-12-16); amends D21
+- **Context:** step 5.2.1 put the copy of the dumps to `staging` in `nb_silver_openlibrary` (D28). The copy takes about 8 minutes and changes only once a month, with the snapshot, while the cleaning steps of 5.2 are rerun many times during development. CLAUDE.md asks for one notebook per task.
+- **Decision:** `nb_staging_openlibrary` copies the dumps to `staging`, with the same rules (D28 to D30); `nb_silver_openlibrary` only reads `staging` and cleans it. Every staging row carries its snapshot date in the column `snapshot`, written with the data, and `nb_silver_openlibrary` stops if the staging tables do not all come from one snapshot.
+- **Alternatives considered:**
+  - *One notebook that skips the copy when `staging` already holds the snapshot of bronze.* One item, which works alone, but it mixes two tasks, the skip is a hidden state (a forced copy needs a parameter), and the notebook grows longer to explain.
+- **Consequences:**
+  - The copy runs once per snapshot; a rerun of the cleaning does not decompress the gzip files again.
+  - The pipeline of phase 9 runs `nb_staging_openlibrary` before `nb_silver_openlibrary`, so the order is visible.
+  - The rules of D28 and D30 now apply to `nb_staging_openlibrary`. Its tables are rewritten with their schema (`overwriteSchema`): `staging` is a copy that can be rebuilt from bronze, and its columns come from the code.
+  - The snapshot travels with the data, so the quarantine table (D32) and the MERGE of step 5.3.1 know which dump they read without looking at bronze. A table property would not have been written in the same transaction as the data.

@@ -106,6 +106,10 @@ They are stored one row per source row and fully rewritten from every dump (D3 i
 
 The schema `staging` of `lh_silver` holds a Delta copy of the Open Library dumps, written in step 5.2.1 (D28). Gzip files cannot be split, so Spark reads each one with a single task: the copy is read in parallel by the later steps instead of decompressing the dumps again. The rows are those of the source, with the JSON still as text.
 
+The copy is written by `nb_staging_openlibrary`, once per snapshot, and every row carries the date of its snapshot in the column `snapshot` (D33). `nb_silver_openlibrary` reads it and stops if the tables do not all come from one snapshot.
+
+`staging.ol_rejected` holds the records of works and authors that `nb_silver_openlibrary` cannot read: missing JSON, invalid JSON, JSON that does not fit the schema, missing key, or a key different from the key column of the dump. Each row keeps the fields of the dump as text, the dump, the reason and the snapshot, and the table is rewritten at every run (D32).
+
 These tables are not clean data: they are not part of the model above, and they stay out of the semantic model and of gold. The clean tables are in the schema `dbo`.
 
 ## Gold

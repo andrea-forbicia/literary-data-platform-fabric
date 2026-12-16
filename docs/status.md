@@ -3,9 +3,11 @@
 Update this file at the end of every session.
 
 - **Current phase:** 5 - Cleaning (silver), on branch `feat/phase-5-silver`. Phase 4 complete (PR #7 merged, deployed and loaded in the main workspace).
-- **Last completed step:** 5.2.1. `nb_silver_openlibrary` (new, default lakehouse `lh_silver`) copies the four Open Library dumps of the snapshot 2026-11-30 completely to the schema `staging` of `lh_silver` (`staging.ol_<dump>_raw`, D28, D29), one row per line with the columns as text, one partition per 128 MB of gzip (D30). About 8 minutes; 42,129,289 works and 15,635,340 authors. Step 5.1 (Gutenberg) is complete, D24 to D27.
-- **Next step:** 5.2.2, extract the fields from the JSON with an explicit schema and set unreadable records aside. Open choices of phase 5 still to make: how the Open Library sample is taken (read from `staging`, D29), where unreadable records go.
-  - The sample size is added to `vl_literary` in phase 5, where the sample is taken (D19).
+- **Last completed step:** 5.2.2. The staging copy moved to the new notebook `nb_staging_openlibrary`, which also writes a `snapshot` column (D33). `nb_silver_openlibrary` now reads `staging` only: it checks that every staging table has one snapshot, takes 1% of the works with `xxhash64` of the key (`openlibrary_sample_percent` in `vl_literary`, D31), keeps the authors named by them with a semi-join, parses the JSON with explicit schemas and writes unreadable records to `staging.ol_rejected` (D32). Run: 421,002 works and 385,229 authors, 0 rejected; a temporary cell with six broken lines got the expected reasons. Works and authors stay cached in the session, no `dbo` table yet.
+- **Next step:** 5.2.3, normalise `first_publish_date`, `birth_date` and `death_date` to a year. Notes for the next steps:
+  - Only 10.5% of the sampled works have `first_publish_date` (47.9% on the first rows of `docs/dataset.md`): the subset filter of 5.2.6 will lose most works, so D2 may need to be reconsidered once the loss is counted.
+  - 482 works have an author entry with no `author` field (`{"type": {"key": "/type/author_role"}}`), and 40 author keys named by works are not in the authors dump: step 5.2.4 decides what the bridge does with them.
+  - `docs/setup.md` has no silver section yet: the run order (`nb_staging_openlibrary` before `nb_silver_openlibrary`) goes there in step 5.5.
 - **Fabric trial expiry date:** around 2027-02-06 (53 days left on 2026-12-16, as shown in the Fabric interface).
 - **Open notes:**
   - The tenant blocks the connection to GitHub: the code is deployed with the Fabric CLI (D11). Sign-in and `fab deploy` work on this tenant (steps 3.3 to 3.5).
