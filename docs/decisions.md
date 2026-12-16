@@ -502,3 +502,14 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - The whole bridge is compared at every run: negligible on the subset, to be measured on the full volume in phase 11.
   - The delete also removes the pairs of parents that disappear from the dump, which anticipates step 5.3.2 for the bridges. If step 5.3.2 keeps the disappeared parents, the delete condition must be restricted, and it can only refer to the columns of the target.
   - The table of `docs/data-model.md` changes: the bridges no longer follow their parent record.
+
+## D40. Null revision in the MERGE: the new dump wins
+
+- **Status:** accepted (step 5.3.1, 2026-12-16)
+- **Context:** `ol_works` and `ol_authors` are updated only when the source has a higher revision (step 5.3.1). `revision` is typed with `try_cast` and can be null (D24); on the 1% sample of the dump of 2026-11-30 every revision converted (`docs/metrics.md`, step 5.2.2), so the null case only guards against a later dump. In SQL `NULL > 5` is `NULL`, which the MERGE treats as false: without an explicit rule, three-valued logic decides.
+- **Decision:** the update condition is `s.revision > t.revision OR s.revision IS NULL OR t.revision IS NULL`. Before the MERGE the source keeps one row per key with `row_number()` ordered by `revision DESC NULLS LAST`, then `last_modified DESC`, so a row with a known revision wins over one without.
+- **Alternatives considered:**
+  - *Strict rule, `s.revision > t.revision` only.* The simplest condition, and a rerun always writes zero rows, but a record with a null revision is inserted once and never updated again, and no check reports it.
+- **Consequences:**
+  - A record never stays frozen: with an unknown revision, silver takes the values of the latest snapshot.
+  - Records with a null revision are rewritten at every run: the result does not change (the load stays idempotent), but the MERGE metrics show updates on a rerun. With zero null revisions today, a rerun updates zero rows.
