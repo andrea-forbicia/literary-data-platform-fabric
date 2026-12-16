@@ -102,7 +102,7 @@ They are stored one row per source row and fully rewritten from every dump (D3 i
 | Tables | Load | Reason |
 | --- | --- | --- |
 | `ol_works`, `ol_authors`, `pg_books` | MERGE on the source key | They have a unique key |
-| `ol_work_authors`, `pg_book_authors` | Follow their parent record: when it changes, its rows are replaced | A MERGE on the pairs alone would keep an author removed from the source |
+| `ol_work_authors`, `pg_book_authors` | MERGE on the full key, deleting the rows no longer in the source (D39) | A MERGE that only inserts would keep an author removed from the source |
 | `ol_ratings`, `ol_reading_log` | Full overwrite | No key, and every dump is a complete snapshot |
 | `work_book_links` | Decided in phase 6 | Depends on the matching rule |
 

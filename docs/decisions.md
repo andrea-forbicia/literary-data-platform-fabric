@@ -489,3 +489,16 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - The notebooks stay in one style, the DataFrame API, from reading to writing.
   - The merge and update conditions are SQL strings checked only at run time: a wrong column name fails when the cell runs, not before.
   - The gold layer will use the T-SQL `MERGE` (phase 7): the clauses are the same (`WHEN MATCHED`, `WHEN NOT MATCHED`, `WHEN NOT MATCHED BY SOURCE`), only the syntax changes.
+
+## D39. Bridge tables loaded with a full MERGE that deletes the pairs no longer in the source
+
+- **Status:** accepted (step 5.3.1, 2026-12-16)
+- **Context:** `ol_work_authors` has only its key (`work_key`, `author_key`); `pg_book_authors` has its key (`ebook_id`, `author_position`) and its own columns. A MERGE that only inserts new pairs keeps a pair that the source no longer names (a work going from authors A and B to A alone keeps the pair with B). Every dump is a complete snapshot, and Project Gutenberg has no revision to tell which books changed.
+- **Decision:** each bridge table is loaded with one MERGE of the whole bridge of the subset on its full key, with the Delta Python API (D38): `whenMatchedUpdateAll` (needed only by the columns of `pg_book_authors`), `whenNotMatchedInsertAll` and `whenNotMatchedBySourceDelete`.
+- **Alternatives considered:**
+  - *Replace the rows of the changed parents.* The keys of new works or works with a higher revision are computed before the parent MERGE, their pairs are deleted and their new pairs inserted. It touches only the changed works and scales with the changes, but it needs two writes and an order: if the run stops after the parent MERGE, the rerun sees no changed works and the bridge stays stale. Project Gutenberg would still need a change marker.
+- **Consequences:**
+  - One transaction per bridge, independent of revisions and of the order of the writes: a rerun after a failure repairs the bridge.
+  - The whole bridge is compared at every run: negligible on the subset, to be measured on the full volume in phase 11.
+  - The delete also removes the pairs of parents that disappear from the dump, which anticipates step 5.3.2 for the bridges. If step 5.3.2 keeps the disappeared parents, the delete condition must be restricted, and it can only refer to the columns of the target.
+  - The table of `docs/data-model.md` changes: the bridges no longer follow their parent record.
