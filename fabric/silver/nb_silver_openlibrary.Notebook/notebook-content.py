@@ -73,10 +73,11 @@
 # - authors, bridge pairs and events follow the works: only the authors named by the works of the subset, the pairs and the events of those works. The events of works missing from the works dump are dropped too, and counted (D37 amends D36);
 # - the subsets stay in memory (cached) for the incremental load of step 5.3.
 #
-# Load rules (step 5.3.1, D3, D38 to D40): the MERGE is written with the Delta Python API, and a table that does not exist is created empty first, so the first load is a MERGE too:
+# Load rules (steps 5.3.1 and 5.3.2, D3, D38 to D40, D42): the MERGE is written with the Delta Python API, and a table that does not exist is created empty first, so the first load is a MERGE too:
 #
-# - works and authors keep one row per key, the highest revision, then the latest `last_modified`; the MERGE on the key inserts the new keys and updates a matched row only when the source revision is higher, or when one of the two revisions is null (D40). Works and authors that disappear from the dump are not deleted yet (step 5.3.2);
-# - the bridge is merged whole on the pair, and the pairs that the subset no longer names are deleted (D39);
+# - works and authors keep one row per key, the highest revision, then the latest `last_modified`; the MERGE on the key inserts the new keys and updates a matched row only when the source revision is higher, or when one of the two revisions is null (D40);
+# - every MERGE deletes the rows that the source no longer holds, whether the source removed them or they left the subset or the sample (D39, D42): silver mirrors the latest snapshot, and the history stays in the Delta log. An empty source stops the run instead of emptying the table;
+# - the bridge is merged whole on the pair (D39);
 # - ratings and reading log have no key: they are rewritten from every dump, without `overwriteSchema` (D3);
 # - the columns are those of `docs/data-model.md`: the subjects and author keys of the works and the snapshot are not written.
 
@@ -371,15 +372,18 @@ def latest_revision(df: DataFrame, key_column: str, name: str, logger: logging.L
 
 
 def merge_table(source: DataFrame, table: str, keys: list, logger: logging.Logger,
-                update_condition: str = None, delete_missing: bool = False) -> None:
+                update_condition: str = None) -> None:
     """MERGE of source into a Delta table on its key, with the Delta Python API (D38).
 
     The table is created empty when it does not exist, so the first load is a MERGE where every row is an insert.
     update_condition limits the update of matched rows (D40); without it, matched rows are left as they are.
-    delete_missing deletes the rows of the table that the source no longer holds (D39).
+    The rows of the table that the source no longer holds are deleted (D39, D42).
+    A MERGE that deletes would empty the table with an empty source, so an empty source stops the run (D42).
     A null key never matches, so its row would be inserted again at every run: the source must have none.
     A source column missing from the table makes the MERGE fail: the schema is not changed silently.
     """
+    if source.isEmpty():
+        raise ValueError(f"{table}: empty source, the MERGE would delete every row (D42)")
     DeltaTable.createIfNotExists(spark).tableName(table).addColumns(source.schema).execute()
     before = DeltaTable.forName(spark, table).history(1).first()["version"]
 
@@ -387,10 +391,7 @@ def merge_table(source: DataFrame, table: str, keys: list, logger: logging.Logge
     merge = DeltaTable.forName(spark, table).alias("t").merge(source.alias("s"), condition)
     if update_condition:
         merge = merge.whenMatchedUpdateAll(condition=update_condition)
-    merge = merge.whenNotMatchedInsertAll()
-    if delete_missing:
-        merge = merge.whenNotMatchedBySourceDelete()
-    merge.execute()
+    merge.whenNotMatchedInsertAll().whenNotMatchedBySourceDelete().execute()
 
     last = DeltaTable.forName(spark, table).history(1).first()
     rows = spark.table(table).count()
@@ -710,7 +711,8 @@ for row in written.groupBy("dump", "reason").count().orderBy("dump", "reason").c
 
 # CELL ********************
 
-# Step 5.3.1: incremental load of the dbo tables (D3, D38 to D40). The snapshot is logged, not written.
+# Steps 5.3.1 and 5.3.2: incremental load of the dbo tables (D3, D38 to D40, D42). The snapshot is logged, not written.
+# Every MERGE deletes the rows that the subset no longer holds (D39, D42).
 logger.info("Loading the dbo tables from snapshot %s", snapshot)
 
 # Works and authors: one row per key, then a MERGE that updates only more recent revisions (D40).
@@ -719,9 +721,9 @@ merge_table(works_latest, WORKS_TABLE, ["work_key"], logger, update_condition=NE
 authors_latest = latest_revision(subset_authors.select(*AUTHOR_COLUMNS), "author_key", "authors", logger)
 merge_table(authors_latest, AUTHORS_TABLE, ["author_key"], logger, update_condition=NEWER_REVISION)
 
-# Bridge: the pair is the whole row, so there is nothing to update; pairs the subset no longer names go (D39).
+# Bridge: the pair is the whole row, so there is nothing to update (D39).
 merge_table(subset_work_authors.select("work_key", "author_key"), WORK_AUTHORS_TABLE, ["work_key", "author_key"],
-            logger, delete_missing=True)
+            logger)
 
 # Events: no key, so a full overwrite from every dump (D3). No overwriteSchema: a change of columns or types
 # makes the write fail instead of replacing the schema.

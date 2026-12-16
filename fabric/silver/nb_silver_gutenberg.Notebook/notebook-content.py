@@ -53,12 +53,11 @@
 # - `birth_year` and `death_year` take every stated year: `?` is dropped, `BCE` makes the year negative, a period of activity or a century gives no year (D27);
 # - a last part with digits that matches no known form of dates stays in the name, and is counted with a warning.
 # 
-# Load rules (step 5.3.1, D38, D39, D41): the MERGE is written with the Delta Python API, and a table that does not exist is created empty first, so the first load is a MERGE too:
+# Load rules (steps 5.3.1 and 5.3.2, D38, D39, D41, D42): the MERGE is written with the Delta Python API, and a table that does not exist is created empty first, so the first load is a MERGE too:
 # 
 # - the catalogue has no revision, so a matched row is updated when at least one column differs, compared with the null-safe equality `<=>` (D41); a rerun on the same catalogue updates nothing;
 # - a repeated `ebook_id` stops the run: without a revision there is no rule to choose one of the rows, and the key is blocking (D24);
-# - `pg_books` inserts the new books and updates the changed ones; books that disappear from the catalogue are not deleted yet (step 5.3.2);
-# - `pg_book_authors` is merged whole on (`ebook_id`, `author_position`), and the entries that the catalogue no longer holds are deleted (D39).
+# - `pg_books` is merged on `ebook_id` and `pg_book_authors` on (`ebook_id`, `author_position`): new rows are inserted, changed rows updated, and the rows that the catalogue no longer holds are deleted (D39, D42). An empty source stops the run instead of emptying the table.
 
 # CELL ********************
 
@@ -155,25 +154,26 @@ def changed_condition(columns: list) -> str:
     return "NOT (" + " AND ".join(f"s.{column} <=> t.{column}" for column in columns) + ")"
 
 
-def merge_table(source: DataFrame, table: str, keys: list, logger: logging.Logger,
-                delete_missing: bool = False) -> None:
+def merge_table(source: DataFrame, table: str, keys: list, logger: logging.Logger) -> None:
     """MERGE of source into a Delta table on its key, with the Delta Python API (D38).
 
     The table is created empty when it does not exist, so the first load is a MERGE where every row is an insert.
     A matched row is updated only when a column other than the key differs (D41).
-    delete_missing deletes the rows of the table that the source no longer holds (D39).
+    The rows of the table that the source no longer holds are deleted (D39, D42).
+    A MERGE that deletes would empty the table with an empty source, so an empty source stops the run (D42).
     A null key never matches, so its row would be inserted again at every run: the source must have none.
     A source column missing from the table makes the MERGE fail: the schema is not changed silently.
     """
+    if source.isEmpty():
+        raise ValueError(f"{table}: empty source, the MERGE would delete every row (D42)")
     DeltaTable.createIfNotExists(spark).tableName(table).addColumns(source.schema).execute()
     before = DeltaTable.forName(spark, table).history(1).first()["version"]
 
     condition = " AND ".join(f"t.{key} = s.{key}" for key in keys)
     merge = (DeltaTable.forName(spark, table).alias("t").merge(source.alias("s"), condition)
              .whenMatchedUpdateAll(condition=changed_condition([c for c in source.columns if c not in keys]))
-             .whenNotMatchedInsertAll())
-    if delete_missing:
-        merge = merge.whenNotMatchedBySourceDelete()
+             .whenNotMatchedInsertAll()
+             .whenNotMatchedBySourceDelete())
     merge.execute()
 
     last = DeltaTable.forName(spark, table).history(1).first()
@@ -327,8 +327,7 @@ if not repeated.isEmpty():
     examples = [row["ebook_id"] for row in repeated.limit(5).collect()]
     raise ValueError(f"{repeated.count()} ebook IDs repeated in the catalogue, for example {examples}")
 
-# MERGE on ebook_id: new books inserted, changed books updated (D41); books no longer in the catalogue stay
-# until step 5.3.2.
+# MERGE on ebook_id: new books inserted, changed books updated (D41), books no longer in the catalogue deleted (D42).
 merge_table(books, BOOKS_TABLE, ["ebook_id"], logger)
 
 # METADATA ********************
@@ -396,8 +395,7 @@ if authoring["unknown_dates"]:
                    "for example %s", authoring["unknown_dates"], examples)
 
 # MERGE of every entry on (ebook_id, author_position): entries the catalogue no longer holds are deleted (D39).
-merge_table(book_authors.drop("unknown_dates"), AUTHORS_TABLE, ["ebook_id", "author_position"], logger,
-            delete_missing=True)
+merge_table(book_authors.drop("unknown_dates"), AUTHORS_TABLE, ["ebook_id", "author_position"], logger)
 
 # METADATA ********************
 
