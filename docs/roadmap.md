@@ -95,7 +95,7 @@ The order is that of a real data project: first understand what is needed and wh
   - [x] 5.2.6 Apply the subset filter, counting the works lost for a missing year or missing subjects.
 - [ ] 5.3 Incremental load:
   - [x] 5.3.1 Deduplicate the source, then MERGE on the source key, updating only the more recent revisions. Ratings and reading log are fully overwritten instead (D3).
-  - [ ] 5.3.2 Decide what to do with records that disappear from the new snapshot.
+  - [x] 5.3.2 Decide what to do with records that disappear from the new snapshot.
   - [ ] 5.3.3 Test with two snapshots, or with a second sample built for the purpose and declared as such.
 - [ ] 5.4 Rerun the notebooks and check that the counts do not change.
 - [ ] 5.5 Documentation: rows read, discarded and written in `docs/metrics.md`, note in `docs/learning/phase-5.md`.
