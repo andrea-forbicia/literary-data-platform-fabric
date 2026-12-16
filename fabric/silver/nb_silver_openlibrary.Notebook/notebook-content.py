@@ -599,10 +599,10 @@ subset_authors = keep_in_subset(authors, subset_work_authors.select("author_key"
                                 "author_key", "authors", logger)
 subset_ratings = keep_in_subset(ratings, subset_keys, "work_key", "ratings", logger)
 subset_reading_log = keep_in_subset(reading_log, subset_keys, "work_key", "reading-log", logger)
+classified.unpersist()  # before the loop: as the last line of the cell, its DataFrame would be printed
 for name, events in [("ratings", ratings), ("reading-log", reading_log)]:
     missing = events.join(works.select("work_key"), "work_key", "left_anti").count()
     logger.info("%s: %s events of works missing from the works dump dropped with the subset (D37)", name, missing)
-classified.unpersist()
 
 # METADATA ********************
 
