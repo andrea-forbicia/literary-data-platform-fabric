@@ -513,3 +513,14 @@ Technical and scope decisions, one record per decision: context, decision, alter
 - **Consequences:**
   - A record never stays frozen: with an unknown revision, silver takes the values of the latest snapshot.
   - Records with a null revision are rewritten at every run: the result does not change (the load stays idempotent), but the MERGE metrics show updates on a rerun. With zero null revisions today, a rerun updates zero rows.
+
+## D41. Gutenberg change marker: column-by-column comparison with null-safe equality
+
+- **Status:** accepted (step 5.3.1, 2026-12-16)
+- **Context:** the Gutenberg catalogue has no revision and no modification date per row, so the MERGE of `pg_books` must tell a changed book from its values. The same rule is needed by the `whenMatchedUpdate` clause of `pg_book_authors` (D39): without a condition, every matched row would be rewritten at every run, an overwrite in disguise (D25).
+- **Decision:** a matched row is updated when at least one non-key column differs, with Spark's null-safe equality: `NOT (s.c1 <=> t.c1 AND s.c2 <=> t.c2 AND ...)`. The condition is generated in Python from the list of non-key columns, so a new column is not forgotten. `ol_work_authors` has no non-key column and needs no update clause.
+- **Alternatives considered:**
+  - *A row hash stored in silver* (`sha2(concat_ws(...), 256)`), compared in the MERGE. The classic data warehouse pattern (SCD, Data Vault), one comparison for any number of columns, but a technical column in silver and in the model, and `concat_ws` skips nulls, so different rows can give the same hash unless nulls are replaced by a marker.
+- **Consequences:**
+  - A rerun on the same catalogue updates zero rows; with `=` instead of `<=>`, every row with a null column would count as changed and be rewritten at every run.
+  - The condition grows with the number of columns: fine for the few columns of the Gutenberg tables, a row hash would suit a wide table better.
