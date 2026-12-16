@@ -16,7 +16,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
 
 ## D2. Subset: fiction 1800-1930, filtered on works only
 
-- **Status:** accepted (step 1.6, 2026-12-14)
+- **Status:** accepted (step 1.6, 2026-12-14); reviewed and kept in step 5.2.6 (2026-12-16), after the loss was measured
 - **Context:** the starting idea, taken from `literary-data-platform`, was English-language fiction from about 1800 to 1930. Open Library works have no language, and about half of the works read in a first check have no publication year. Language is only on editions, in a dump of 12.7 GB.
 - **Decision:** filter the works on year and fiction subject, without the editions dump. The scope becomes fiction 1800-1930, with no guarantee on the language. Project Gutenberg is not filtered by language either, so that a work in another language is not reported as unavailable when its text exists.
 - **Alternatives considered:**
@@ -25,6 +25,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - The sources to download stay at about 5 GB.
   - Works without a year or without subjects are lost. The results describe the works that Open Library documents well, probably the better known ones. The loss is measured in phase 5.
   - The README must not describe the subset as English-language.
+- **Review in step 5.2.6:** profiled on the 1% sample of the dump of 2026-11-30 (421,002 readable works, `docs/metrics.md`), only 44,123 works have a year and 5,212 have a year from 1800 to 1930; with a broad fiction pattern on the subjects, 135 remain. Of the 19,197 works with a fiction-like subject, 17,089 (89%) have no year: the year, not the subjects, is what loses most of the fiction. Scaled by 100, the full dump would give in the order of 13,500 works (an estimate, not a measure). The decision is kept: the loss is measured and declared, the subset is large enough for the questions of `docs/requirements.md` at full volume, and the editions dump stays extension E.1, now with a measured reason. Recovering the year from the editions was discarded for now: 12.7 GB more on a trial capacity, and the earliest edition in Open Library is not the first publication, so many works with only modern reprints would still fall after 1930; how many would be recovered cannot be known without the download.
 
 ## D3. Ratings and reading log: original rows, fully overwritten
 

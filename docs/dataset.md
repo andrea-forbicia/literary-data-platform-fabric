@@ -14,7 +14,7 @@ Fiction first published between 1800 and 1930, selected on the Open Library work
 | Project Gutenberg | `Type` is `Text`. No filter on language, period or genre: a book enters the analysis when it is linked to a selected work |
 
 - **Language is not controlled**: the subset also contains works that are not in English.
-- **Works without a year or without subjects are excluded.** They are counted in phase 5. If too many are lost, the editions dump (extension E.1) is the way to recover them.
+- **Works without a year or without subjects are excluded.** They are counted in phase 5. If too many are lost, the editions dump (extension E.1) is the way to recover them. Measured in step 5.2.6 on the 1% sample: 89% of the works with a fiction-like subject have no year; D2 was reviewed and kept.
 - The exact rule for "fiction subject" is written in phase 5 on the real values. It must not catch `Nonfiction`.
 
 ## Project Gutenberg
