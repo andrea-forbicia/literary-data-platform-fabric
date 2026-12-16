@@ -538,3 +538,15 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - Whether a gold dimension keeps the row of a record deleted in silver, to keep its surrogate key, is decided by the T-SQL MERGE of phase 7.
   - A change of `openlibrary_sample_percent` or of the subset rules deletes the works that leave the sample or the subset, with their authors and pairs.
   - The guard on an empty source protects against a wrong run (for example an empty staging table) that would otherwise delete every row; a real dump with zero records in the subset would stop too, and is investigated by hand.
+
+## D43. MERGE test on a synthetic second snapshot, declared as such
+
+- **Status:** accepted (step 5.3.3, 2026-12-16)
+- **Context:** step 5.3.3 tests the MERGE of steps 5.3.1 and 5.3.2 (D38 to D42) on real changes. Past Open Library dumps are on archive.org (about 5 GB more to download), the dump of the end of December should arrive in early January, and Project Gutenberg has no past snapshot (`docs/dataset.md`). Ingestion and staging always read the most recent date folder.
+- **Decision:** a test notebook builds a second snapshot by hand from the current one, with chosen changes that cover every rule (a new work, higher, lower and null revisions, works removed, an author removed from a work, Gutenberg rows unchanged, changed and with a column turned null), runs the MERGE and checks that the Delta metrics are exactly the expected ones. The data is declared as synthetic in the notebook and in `docs/metrics.md`.
+- **Alternatives considered:**
+  - *Two real Open Library dumps.* Real changes on real data, but the expected numbers are unknown, so the test only checks that the counts are plausible; the edge cases (lower or null revision) probably do not appear; staging would need a way to read a snapshot that is not the latest; Gutenberg would stay untested; and an earlier dump means about 5 GB more.
+- **Consequences:**
+  - The test is deterministic and can be rerun in seconds, also after a change of the MERGE code.
+  - A test notebook enters the repository, and `merge_table` must be reused without copying it.
+  - The first real new dump (expected in January, loaded by the pipeline of phase 9) is recorded in `docs/metrics.md` as the check on real changes.
