@@ -562,3 +562,16 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - `dbo` is never touched: a failed test leaves silver clean, and the test can be rerun at any time.
   - The test checks `merge_table` on copies; the function is the same one that loads `dbo`.
   - The schema `test` exists only while the test runs, or after a failed run until the next one.
+
+## D45. Shared silver code in a notebook included with `%run`, `nb_silver_common`
+
+- **Status:** accepted (step 5.3.3, 2026-12-16)
+- **Context:** after step 5.3.1, `merge_table` exists in two almost equal copies, one in each silver notebook, and the test of D43 must run the same function, not a third copy.
+- **Decision:** the functions shared by the silver notebooks (`get_logger`, `merge_table`, `changed_condition`, `latest_revision` and the condition `NEWER_REVISION`) live in `nb_silver_common`, as D17 does for bronze. `nb_silver_gutenberg`, `nb_silver_openlibrary` and the test notebook include it with `%run nb_silver_common`. `merge_table` takes the update condition as a parameter: Open Library passes `NEWER_REVISION` (D40), Gutenberg passes `changed_condition` of its non-key columns (D41). It returns the counts of the MERGE, so the test can compare them.
+- **Alternatives considered:**
+  - *A Python wheel installed in a Fabric Environment.* Versioned, testable outside Fabric and reusable across workspaces, and Environments appear in job postings and in DP-700, but it adds an item to create, deploy and publish (minutes per publish), sessions with custom libraries start more slowly than the starter pool, and every change of a function means building and publishing the wheel again: much weight for four functions.
+- **Consequences:**
+  - One definition: the test runs the code that loads `dbo`.
+  - The silver notebooks depend on the name `nb_silver_common`, deployed to the same workspace; as in D17, it needs no default lakehouse.
+  - The two silver notebooks change after they were verified: rerunning them with unchanged counts is the check of the refactor, and of step 5.4.
+  - With more shared code, the natural next step is a wheel in an Environment.
