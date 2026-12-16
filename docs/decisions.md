@@ -550,3 +550,15 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - The test is deterministic and can be rerun in seconds, also after a change of the MERGE code.
   - A test notebook enters the repository, and `merge_table` must be reused without copying it.
   - The first real new dump (expected in January, loaded by the pipeline of phase 9) is recorded in `docs/metrics.md` as the check on real changes.
+
+## D44. The MERGE test runs on copies in the schema `test` of `lh_silver`
+
+- **Status:** accepted (step 5.3.3, 2026-12-16)
+- **Context:** the test of D43 needs a first snapshot to merge the synthetic second one into. It can use the `dbo` tables themselves and undo the change, or copies.
+- **Decision:** the test notebook copies the `dbo` tables it needs into the schema `test` of `lh_silver` (first snapshot, real rows), builds the second snapshot from them, runs the MERGE on the copies and reads the metrics from their Delta history. It recreates the copies at every run and drops them at the end; it only ever drops tables of the schema `test`.
+- **Alternatives considered:**
+  - *Run the MERGE on the `dbo` tables, then `RESTORE TABLE ... TO VERSION AS OF` the version noted before the test.* It tests the real tables and shows `RESTORE` and time travel, but silver holds synthetic rows while the test runs, a test that stops before the restore leaves silver dirty until it is restored by hand, and every run adds test versions to the history of `dbo`.
+- **Consequences:**
+  - `dbo` is never touched: a failed test leaves silver clean, and the test can be rerun at any time.
+  - The test checks `merge_table` on copies; the function is the same one that loads `dbo`.
+  - The schema `test` exists only while the test runs, or after a failed run until the next one.
