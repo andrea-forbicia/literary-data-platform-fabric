@@ -320,7 +320,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
 
 ## D25. `pg_books` written with an overwrite until the incremental load
 
-- **Status:** accepted (step 5.1.3, 2026-12-16)
+- **Status:** accepted (step 5.1.3, 2026-12-16); superseded in step 5.3.1, where both Gutenberg tables are loaded with a MERGE (D38, D39, D41)
 - **Context:** step 5.1.3 produces the typed Gutenberg books, but the incremental MERGE only comes with step 5.3.1. Until then the notebook must still be rerunnable without duplicates (idempotence).
 - **Decision:** `nb_silver_gutenberg` writes `dbo.pg_books` in `lh_silver` as a Delta table with `mode("overwrite")`, without `overwriteSchema`. Step 5.3.1 replaces the overwrite with a MERGE on `ebook_id`.
 - **Alternatives considered:**

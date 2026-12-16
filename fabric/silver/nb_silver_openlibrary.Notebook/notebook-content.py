@@ -27,7 +27,7 @@
 # Cleans the Open Library dumps copied to `staging` by `nb_staging_openlibrary` into the silver layer (phase 5, steps 5.2.2 onwards, D33).
 #
 # - **Input:** the tables `staging.ol_<dump>_raw` of the default lakehouse, `lh_silver` (D28), all from the same snapshot.
-# - **Output:** table `staging.ol_rejected`: the records of works and authors that cannot be read, with the reason, rewritten at every run (D32). The clean tables of the schema `dbo` come with the incremental load of step 5.3.
+# - **Output:** table `staging.ol_rejected`: the records of works and authors that cannot be read, with the reason, rewritten at every run (D32). Tables `dbo.ol_works`, `dbo.ol_authors` and `dbo.ol_work_authors`, loaded with a MERGE (step 5.3.1), and `dbo.ol_ratings` and `dbo.ol_reading_log`, rewritten at every run (D3).
 #
 # Sample rules (D29, D31):
 #
@@ -72,18 +72,42 @@
 # - every work outside the subset is counted with the first reason that excludes it: `no_year`, `outside_period`, `no_subjects`, `no_fiction_subject`, `criticism`;
 # - authors, bridge pairs and events follow the works: only the authors named by the works of the subset, the pairs and the events of those works. The events of works missing from the works dump are dropped too, and counted (D37 amends D36);
 # - the subsets stay in memory (cached) for the incremental load of step 5.3.
+#
+# Load rules (step 5.3.1, D3, D38 to D40): the MERGE is written with the Delta Python API, and a table that does not exist is created empty first, so the first load is a MERGE too:
+#
+# - works and authors keep one row per key, the highest revision, then the latest `last_modified`; the MERGE on the key inserts the new keys and updates a matched row only when the source revision is higher, or when one of the two revisions is null (D40). Works and authors that disappear from the dump are not deleted yet (step 5.3.2);
+# - the bridge is merged whole on the pair, and the pairs that the subset no longer names are deleted (D39);
+# - ratings and reading log have no key: they are rewritten from every dump, without `overwriteSchema` (D3);
+# - the columns are those of `docs/data-model.md`: the subjects and author keys of the works and the snapshot are not written.
 
 # CELL ********************
 
 import logging
 
 import notebookutils
-from pyspark.sql import Column, DataFrame
+from delta.tables import DeltaTable
+from pyspark.sql import Column, DataFrame, Window
 from pyspark.sql import functions as F
 from pyspark.sql import types as T
 
 STAGING_SCHEMA = "staging"  # Delta copy of the dumps, written by nb_staging_openlibrary (D28, D33)
 REJECTED_TABLE = f"{STAGING_SCHEMA}.ol_rejected"  # unreadable records (D32)
+
+# Silver tables in the default lakehouse, lh_silver, with the columns of docs/data-model.md (step 5.3.1).
+WORKS_TABLE = "dbo.ol_works"
+AUTHORS_TABLE = "dbo.ol_authors"
+WORK_AUTHORS_TABLE = "dbo.ol_work_authors"
+RATINGS_TABLE = "dbo.ol_ratings"
+READING_LOG_TABLE = "dbo.ol_reading_log"
+WORK_COLUMNS = ["work_key", "title", "first_publish_date", "first_publish_year", "revision", "last_modified"]
+AUTHOR_COLUMNS = ["author_key", "name", "birth_date", "death_date", "birth_year", "death_year",
+                  "revision", "last_modified"]
+RATING_COLUMNS = ["work_key", "rating", "rating_date"]
+READING_LOG_COLUMNS = ["work_key", "shelf", "log_date"]
+
+# A matched row is updated when the source has a higher revision, or when one of the two is unknown (D40).
+# Without the IS NULL tests, a comparison with null gives null, which the MERGE treats as false.
+NEWER_REVISION = "s.revision > t.revision OR s.revision IS NULL OR t.revision IS NULL"
 
 SAMPLE_BUCKETS = 100  # openlibrary_sample_percent is a number of these buckets (D31)
 CORRUPT_RECORD = "_corrupt_record"  # field filled by from_json with a line that does not fit the schema
@@ -324,6 +348,60 @@ def keep_in_subset(df: DataFrame, keys: DataFrame, key_column: str, name: str, l
     total, kept_rows = df.count(), kept.count()
     logger.info("%s: %s of %s rows in the subset, %s dropped", name, kept_rows, total, total - kept_rows)
     return kept
+
+
+def latest_revision(df: DataFrame, key_column: str, name: str, logger: logging.Logger) -> DataFrame:
+    """One row per key: the highest revision, then the latest last_modified (D40).
+
+    A MERGE stops with an error when two source rows match the same target row, so the source is deduplicated
+    first. NULLS LAST makes a row with a known revision win over one without. The result is cached.
+    """
+    order = Window.partitionBy(key_column).orderBy(F.col("revision").desc_nulls_last(),
+                                                   F.col("last_modified").desc_nulls_last())
+    latest = (df.withColumn("rank", F.row_number().over(order))
+              .filter(F.col("rank") == 1)
+              .drop("rank")
+              .cache())
+    total, kept = df.count(), latest.count()
+    if total != kept:
+        logger.warning("%s: %s rows for %s keys, older revisions of the same key dropped", name, total, kept)
+    else:
+        logger.info("%s: %s rows, one per key", name, kept)
+    return latest
+
+
+def merge_table(source: DataFrame, table: str, keys: list, logger: logging.Logger,
+                update_condition: str = None, delete_missing: bool = False) -> None:
+    """MERGE of source into a Delta table on its key, with the Delta Python API (D38).
+
+    The table is created empty when it does not exist, so the first load is a MERGE where every row is an insert.
+    update_condition limits the update of matched rows (D40); without it, matched rows are left as they are.
+    delete_missing deletes the rows of the table that the source no longer holds (D39).
+    A null key never matches, so its row would be inserted again at every run: the source must have none.
+    A source column missing from the table makes the MERGE fail: the schema is not changed silently.
+    """
+    DeltaTable.createIfNotExists(spark).tableName(table).addColumns(source.schema).execute()
+    before = DeltaTable.forName(spark, table).history(1).first()["version"]
+
+    condition = " AND ".join(f"t.{key} = s.{key}" for key in keys)
+    merge = DeltaTable.forName(spark, table).alias("t").merge(source.alias("s"), condition)
+    if update_condition:
+        merge = merge.whenMatchedUpdateAll(condition=update_condition)
+    merge = merge.whenNotMatchedInsertAll()
+    if delete_missing:
+        merge = merge.whenNotMatchedBySourceDelete()
+    merge.execute()
+
+    last = DeltaTable.forName(spark, table).history(1).first()
+    rows = spark.table(table).count()
+    if last["version"] == before:
+        logger.info("%s: the MERGE wrote no new version, %s rows in the table", table, rows)
+        return
+    metrics = last["operationMetrics"]
+    logger.info("%s: %s version %s, %s source rows, %s inserted, %s updated, %s deleted; %s rows in the table",
+                table, last["operation"], last["version"], metrics.get("numSourceRows"),
+                metrics.get("numTargetRowsInserted"), metrics.get("numTargetRowsUpdated"),
+                metrics.get("numTargetRowsDeleted"), rows)
 
 # METADATA ********************
 
@@ -622,6 +700,35 @@ written = spark.table(REJECTED_TABLE)
 logger.info("%s written: %s rows", REJECTED_TABLE, written.count())
 for row in written.groupBy("dump", "reason").count().orderBy("dump", "reason").collect():
     logger.info("%s: %s %s records", REJECTED_TABLE, row["count"], f"{row['dump']}/{row['reason']}")
+
+# METADATA ********************
+
+# META {
+# META   "language": "python",
+# META   "language_group": "synapse_pyspark"
+# META }
+
+# CELL ********************
+
+# Step 5.3.1: incremental load of the dbo tables (D3, D38 to D40). The snapshot is logged, not written.
+logger.info("Loading the dbo tables from snapshot %s", snapshot)
+
+# Works and authors: one row per key, then a MERGE that updates only more recent revisions (D40).
+works_latest = latest_revision(subset_works.select(*WORK_COLUMNS), "work_key", "works", logger)
+merge_table(works_latest, WORKS_TABLE, ["work_key"], logger, update_condition=NEWER_REVISION)
+authors_latest = latest_revision(subset_authors.select(*AUTHOR_COLUMNS), "author_key", "authors", logger)
+merge_table(authors_latest, AUTHORS_TABLE, ["author_key"], logger, update_condition=NEWER_REVISION)
+
+# Bridge: the pair is the whole row, so there is nothing to update; pairs the subset no longer names go (D39).
+merge_table(subset_work_authors.select("work_key", "author_key"), WORK_AUTHORS_TABLE, ["work_key", "author_key"],
+            logger, delete_missing=True)
+
+# Events: no key, so a full overwrite from every dump (D3). No overwriteSchema: a change of columns or types
+# makes the write fail instead of replacing the schema.
+for events, columns, table in [(subset_ratings, RATING_COLUMNS, RATINGS_TABLE),
+                               (subset_reading_log, READING_LOG_COLUMNS, READING_LOG_TABLE)]:
+    events.select(*columns).write.format("delta").mode("overwrite").saveAsTable(table)
+    logger.info("%s written: %s rows", table, spark.table(table).count())
 
 # METADATA ********************
 

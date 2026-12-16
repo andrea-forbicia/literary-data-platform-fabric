@@ -27,7 +27,7 @@
 # Cleans the Project Gutenberg catalogue of the bronze layer into the silver layer (phase 5, step 5.1).
 # 
 # - **Input:** `pg_catalog.csv.gz` in the most recent date folder of `Files/gutenberg/` of `lh_bronze`, read through a OneLake path built at run time from the IDs of the workspace and of `lh_bronze` (D22).
-# - **Output:** table `dbo.pg_books` of the default lakehouse, `lh_silver`: one row per ebook of type `Text`, with typed columns, rewritten at every run (D25); table `dbo.pg_book_authors`: one row per contributor of a book, with its position in the `Authors` field, rewritten in the same way.
+# - **Output:** table `dbo.pg_books` of the default lakehouse, `lh_silver`: one row per ebook of type `Text`, with typed columns; table `dbo.pg_book_authors`: one row per contributor of a book, with its position in the `Authors` field. Both are loaded with a MERGE (step 5.3.1).
 # 
 # Reading rules (`docs/dataset.md`):
 # 
@@ -52,6 +52,13 @@
 # - the last part after a comma holds the life dates when it has a known form of dates; it is kept as text in `life_dates`, and the rest of the entry is the name, as the source writes it;
 # - `birth_year` and `death_year` take every stated year: `?` is dropped, `BCE` makes the year negative, a period of activity or a century gives no year (D27);
 # - a last part with digits that matches no known form of dates stays in the name, and is counted with a warning.
+# 
+# Load rules (step 5.3.1, D38, D39, D41): the MERGE is written with the Delta Python API, and a table that does not exist is created empty first, so the first load is a MERGE too:
+# 
+# - the catalogue has no revision, so a matched row is updated when at least one column differs, compared with the null-safe equality `<=>` (D41); a rerun on the same catalogue updates nothing;
+# - a repeated `ebook_id` stops the run: without a revision there is no rule to choose one of the rows, and the key is blocking (D24);
+# - `pg_books` inserts the new books and updates the changed ones; books that disappear from the catalogue are not deleted yet (step 5.3.2);
+# - `pg_book_authors` is merged whole on (`ebook_id`, `author_position`), and the entries that the catalogue no longer holds are deleted (D39).
 
 # CELL ********************
 
@@ -59,6 +66,8 @@ import logging
 import re
 
 import notebookutils
+from delta.tables import DeltaTable
+from pyspark.sql import DataFrame
 from pyspark.sql import functions as F
 from pyspark.sql import types as T
 
@@ -135,6 +144,48 @@ def clean_text(column: str):
     """Trimmed value, or null when it is empty: empty fields may be read as null or as ""."""
     trimmed = F.trim(F.col(column))
     return F.when(trimmed != "", trimmed)
+
+
+def changed_condition(columns: list) -> str:
+    """MERGE condition true when at least one of the columns differs between source and target (D41).
+
+    <=> is the null-safe equality: NULL <=> NULL is true, while NULL = NULL is null, which would mark every row
+    with a null column as changed and rewrite it at every run.
+    """
+    return "NOT (" + " AND ".join(f"s.{column} <=> t.{column}" for column in columns) + ")"
+
+
+def merge_table(source: DataFrame, table: str, keys: list, logger: logging.Logger,
+                delete_missing: bool = False) -> None:
+    """MERGE of source into a Delta table on its key, with the Delta Python API (D38).
+
+    The table is created empty when it does not exist, so the first load is a MERGE where every row is an insert.
+    A matched row is updated only when a column other than the key differs (D41).
+    delete_missing deletes the rows of the table that the source no longer holds (D39).
+    A null key never matches, so its row would be inserted again at every run: the source must have none.
+    A source column missing from the table makes the MERGE fail: the schema is not changed silently.
+    """
+    DeltaTable.createIfNotExists(spark).tableName(table).addColumns(source.schema).execute()
+    before = DeltaTable.forName(spark, table).history(1).first()["version"]
+
+    condition = " AND ".join(f"t.{key} = s.{key}" for key in keys)
+    merge = (DeltaTable.forName(spark, table).alias("t").merge(source.alias("s"), condition)
+             .whenMatchedUpdateAll(condition=changed_condition([c for c in source.columns if c not in keys]))
+             .whenNotMatchedInsertAll())
+    if delete_missing:
+        merge = merge.whenNotMatchedBySourceDelete()
+    merge.execute()
+
+    last = DeltaTable.forName(spark, table).history(1).first()
+    rows = spark.table(table).count()
+    if last["version"] == before:
+        logger.info("%s: the MERGE wrote no new version, %s rows in the table", table, rows)
+        return
+    metrics = last["operationMetrics"]
+    logger.info("%s: %s version %s, %s source rows, %s inserted, %s updated, %s deleted; %s rows in the table",
+                table, last["operation"], last["version"], metrics.get("numSourceRows"),
+                metrics.get("numTargetRowsInserted"), metrics.get("numTargetRowsUpdated"),
+                metrics.get("numTargetRowsDeleted"), rows)
 
 
 def year(dates, pattern: str, bce_pattern: str):
@@ -269,10 +320,16 @@ if typing["bad_issued"]:
 
 books = typed.select("ebook_id", "title", "language", "issued")
 
-# Overwrite until the MERGE of step 5.3.1: a rerun replaces the table instead of appending (D25).
-# No overwriteSchema: a change of columns or types makes the write fail instead of replacing the schema.
-books.write.format("delta").mode("overwrite").saveAsTable(BOOKS_TABLE)
-logger.info("%s written: %s rows", BOOKS_TABLE, spark.table(BOOKS_TABLE).count())
+# Step 5.3.1: two rows with one ebook_id would make the MERGE fail, and without a revision there is no rule to
+# choose one of them: the key is blocking, as in D24.
+repeated = books.groupBy("ebook_id").count().filter(F.col("count") > 1)
+if not repeated.isEmpty():
+    examples = [row["ebook_id"] for row in repeated.limit(5).collect()]
+    raise ValueError(f"{repeated.count()} ebook IDs repeated in the catalogue, for example {examples}")
+
+# MERGE on ebook_id: new books inserted, changed books updated (D41); books no longer in the catalogue stay
+# until step 5.3.2.
+merge_table(books, BOOKS_TABLE, ["ebook_id"], logger)
 
 # METADATA ********************
 
@@ -338,9 +395,9 @@ if authoring["unknown_dates"]:
     logger.warning("%s entries end with digits that match no known form of life dates and stay in the name, "
                    "for example %s", authoring["unknown_dates"], examples)
 
-# Same overwrite as pg_books, until step 5.3.1 (D25).
-book_authors.drop("unknown_dates").write.format("delta").mode("overwrite").saveAsTable(AUTHORS_TABLE)
-logger.info("%s written: %s rows", AUTHORS_TABLE, spark.table(AUTHORS_TABLE).count())
+# MERGE of every entry on (ebook_id, author_position): entries the catalogue no longer holds are deleted (D39).
+merge_table(book_authors.drop("unknown_dates"), AUTHORS_TABLE, ["ebook_id", "author_position"], logger,
+            delete_missing=True)
 
 # METADATA ********************
 
