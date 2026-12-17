@@ -46,7 +46,7 @@
 #
 # - the year is the first standalone number of 3 or 4 digits: a day or a month has at most 2 (`29 Jun 1929` gives 1929, `1880 or 81` gives 1880, `19` gives no year);
 # - uncertain years are kept (`1577?`, `ca. 870`); `BC`, `B.C.` or `BCE` make the year negative, as in D27;
-# - a period of activity or a century gives no year (`fl. 1549`, `active 18th century`, `18th cent.`);
+# - a period of activity or a century gives no year (`fl. 1549`, `active 18th century`, `18th cent.`); a day written as an ordinal keeps the year of its date (`9th April 1893` gives 1893), and a century written as an ordinal alone (`8th B.C.`) has at most 2 digits, so it gives no year anyway (D47);
 # - a year after the year of the snapshot gives no year;
 # - the values without a year are counted per reason in the log, with the most frequent texts as examples.
 #
@@ -147,7 +147,9 @@ JSON_OPTIONS = {"mode": "PERMISSIVE", "columnNameOfCorruptRecord": CORRUPT_RECOR
 # Free-text dates (D34). A day or a month has at most 2 digits, so the first standalone number of 3 or 4 digits is
 # the year. Java regular expressions, as used by regexp_extract and rlike; (?i) ignores the case.
 YEAR_NUMBER = r"\b(\d{3,4})\b"
-NOT_A_YEAR = r"(?i)\bfl\.|\bfloruit\b|\bactive\b|\bcent|\b\d+(?:st|nd|rd|th)\b"  # activity or century (D27)
+# Activity or century (D27). No rule on ordinals: 4th is often a day (9th April 1893), and a century of 1 or 2 digits
+# (8th B.C.) never gives a year of 3 or 4 digits anyway (D47).
+NOT_A_YEAR = r"(?i)\bfl\.|\bfloruit\b|\bactive\b|\bcent"
 BEFORE_COMMON_ERA = r"(?i)\bb\.? ?c\.?(?:e\.?)?(?![a-z])"                        # BC, B.C., BCE, B.C.E.
 
 # Subset filter (step 5.2.6, D37). (?i) ignores the case; \b is a word boundary, so "tales" does not match "cucurbitales".

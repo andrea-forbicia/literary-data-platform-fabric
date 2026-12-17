@@ -430,7 +430,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
 
 ## D34. Open Library free-text dates: the first year of 3 or 4 digits, with the source text kept
 
-- **Status:** accepted (step 5.2.3, 2026-12-16)
+- **Status:** accepted (step 5.2.3, 2026-12-16); amended by D47, which removes the ordinal from the signs of a century
 - **Context:** `first_publish_date`, `birth_date` and `death_date` are free text. Profiled on the 1% sample of step 5.2.2 by replacing digits with `9` and letters with `a`: `first_publish_date` has 4 forms (`2007`, `October 1991`, `July 17, 2002`, `October 9, 1998`), all ending with a year of 4 digits; `birth_date` has 229 forms and `death_date` 193. About 90% of the author dates are a plain year; the rest are full dates in many formats (`29 Jun 1929`, `1915-07-13`, `16. Mai 1936`), uncertain years (`1577?`, `ca. 870`, `1927 or 1928`), eras (`620 BC`, `130 A.D.`), periods of activity and centuries (`fl. 1549`, `18th cent.`) and noise (`,`, `)`, `[from old catalog]`).
 - **Decision:** the year is the first standalone number of 3 or 4 digits, extracted with `regexp_extract`. `BC`, `B.C.` or `BCE` make it negative; a period of activity or a century (`fl.`, `active`, `cent`, an ordinal such as `18th`) gives no year; a year after the year of the snapshot gives no year. Uncertain years are kept. The source text is kept next to the year, and the values without a year are counted per reason in the log.
 - **Alternatives considered:**
@@ -588,3 +588,15 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - A lower revision is still never applied, whatever its columns: an older dump cannot overwrite a newer record.
   - A rerun with the same rules and the same snapshot still updates zero rows (only the null revisions of D40), so the load stays idempotent.
   - The same columns are compared at every run: one more comparison per matched row, negligible for the subset and to be measured in phase 11.
+
+## D47. Ordinals are not a sign of a century in the Open Library year rule
+
+- **Status:** accepted (review of phase 5, 2026-12-17); amends D34
+- **Context:** D34 gives no year to a period of activity or a century, and recognised a century also by an ordinal number (`18th`). The review of phase 5 found that the ordinal also matches days: `9th April 1893` gave no year. Measured on the 1% sample of the dump of 2026-11-30 (`docs/metrics.md`): the ordinal alone excluded 0 values of `first_publish_date`, 15 of `birth_date` and 6 of `death_date`; 19 of them were dates with a year of 4 digits (13 births, 6 deaths), the other 2 were centuries without the word `century` (`4th`, `8th B.C.`).
+- **Decision:** the ordinal is removed from the rule. A century is still recognised by `cent` (`18th century`, `18th cent.`). A century written as an ordinal alone has 1 or 2 digits, so the rule of the year (3 or 4 digits) gives it no year anyway.
+- **Alternatives considered:**
+  - *Treat the ordinal as a century only when the text holds no number of 3 or 4 digits.* The same years in the tables, and `4th` and `8th B.C.` stay counted as centuries in the log, but the rule needs one more condition to explain, for two lines of log.
+- **Consequences:**
+  - 19 years come back on the 1% sample, about a hundred times as many on the full dump (phase 11).
+  - In the log of the year rule, a century written as an ordinal alone is counted as `no_year` instead of `activity_or_century`.
+  - With D46, rows already in `dbo` with one of these dates get the year at the next run, without a new dump.
