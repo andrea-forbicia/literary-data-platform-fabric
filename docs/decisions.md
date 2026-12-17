@@ -674,3 +674,15 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - Small spelling differences, the ones that the Soundex blocking lets through, lower the score only a little.
   - Extra words lower the score a lot: step 6.1 removes the subtitle of titles (the text after a colon or a semicolon), which helps any metric.
   - The cost of Levenshtein grows with the product of the two lengths: negligible on short titles and the current number of pairs, to be measured in phase 11.
+
+## D54. Score as a weighted mean of the two similarities, with the title weighing more
+
+- **Status:** accepted (phase 6, step 6.3, 2026-12-17)
+- **Context:** D53 gives every candidate pair two similarities, title and author. They must become one decision: link or not. The blocking (D52) groups the pairs by author surname, so inside a block most pairs have a high author similarity, also when the book is a different work of the same author (two novels by Dickens: author 1.0, title about 0.4). The title is what tells the works of one author apart.
+- **Decision:** `score = w * title_similarity + (1 - w) * author_similarity`, with `w` greater than 0.5, and one threshold on the score. The value of `w` and the threshold are chosen on the distribution of the two similarities measured on the candidate pairs; the use of the years is a separate choice.
+- **Alternatives considered:**
+  - *One threshold per similarity* (`title >= x` and `author >= y`). No compensation, so a wrong title never passes thanks to the author, and the rule is easy to state. But there are two thresholds to tune, the boundary is a step, a true match with a lower author similarity (initials: "j sheridan le fanu" and "joseph sheridan le fanu", 0.78) is cut when `y` is high, and the value to store and to rank the multiple matches of step 6.4 would need a definition of its own.
+- **Consequences:**
+  - One number per pair: it is stored in `work_book_links.score` and ranks the matches of step 6.4.
+  - A high author similarity can still lift a mediocre title above the threshold. The weight of the title limits this; the precision check of step 6.6 measures what is left.
+  - One threshold to move to trade precision against recall.
