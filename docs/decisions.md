@@ -636,3 +636,15 @@ Technical and scope decisions, one record per decision: context, decision, alter
 - **Consequences:**
   - The 2,869 books without an author (anthologies and collections with editors or compilers only, and 131 books with no author entry at all) cannot be linked through the author: they enter the estimate of the recall in step 6.7.
   - The rule can be widened later without reading bronze again, because silver keeps every role (D26).
+
+## D51. Accents removed with native Spark functions, with a count of the non-ASCII characters left
+
+- **Status:** accepted (phase 6, before step 6.1, 2026-12-17)
+- **Context:** step 6.1 normalises titles and author names of both sources before they are compared. Lower case, punctuation, spaces and the "Surname, Name" order are handled with native functions (`lower`, `regexp_replace`, `split`, `trim`) in any case. Accents are the open point: "Émile Zola" and "Emile Zola" must become equal, and Spark has no built-in function that removes them (the Spark version of the workspace runtime is to be checked when the code is written).
+- **Decision:** accents are removed with native functions only: `translate` with a table of accented Latin characters and their base letters, and `regexp_replace` for the characters that become two letters (æ, œ, ß). After the normalisation the notebook counts the values that still hold non-ASCII characters and logs the most frequent ones, so a character missing from the table is visible.
+- **Alternatives considered:**
+  - *A pandas UDF with `unicodedata.normalize("NFKD")` that drops the combining marks.* It covers every accent of Unicode with a few lines and no table, but the data leave the JVM for a Python process, Catalyst cannot see inside the function, and NFKD does not decompose ø, ł, æ, đ and ß, which would need explicit replacements anyway.
+- **Consequences:**
+  - The whole normalisation stays in the JVM and in the optimised plan.
+  - The table covers only the characters written in it; non-Latin alphabets (for example Cyrillic) stay as they are, and both cases show up in the count of non-ASCII values.
+  - If the count shows many missing characters, a UDF can replace the accent step alone without changing the rest of the normalisation.
