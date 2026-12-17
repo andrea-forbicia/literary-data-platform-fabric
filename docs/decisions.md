@@ -679,13 +679,16 @@ Technical and scope decisions, one record per decision: context, decision, alter
 
 - **Status:** accepted (phase 6, step 6.3, 2026-12-17)
 - **Context:** D53 gives every candidate pair two similarities, title and author. They must become one decision: link or not. The blocking (D52) groups the pairs by author surname, so inside a block most pairs have a high author similarity, also when the book is a different work of the same author (two novels by Dickens: author 1.0, title about 0.4). The title is what tells the works of one author apart.
-- **Decision:** `score = w * title_similarity + (1 - w) * author_similarity`, with `w` greater than 0.5, and one threshold on the score. The value of `w` and the threshold are chosen on the distribution of the two similarities measured on the candidate pairs; the use of the years is a separate choice.
+- **Decision:** `score = w * title_similarity + (1 - w) * author_similarity`, with `w` greater than 0.5, and one threshold on the score. The use of the years is a separate choice (D55).
+- **Value of `w` (2026-12-17):** `w = 0.7`, chosen on the similarities of the 1% sample (`docs/metrics.md`, step 6.3). The weakest true match has title 1.0 and author 0.53 ("The Scarlet Pimpernel", `emma orczy` and `emmuska orczy orczy`), the strongest false pair title 0.71 and author 1.0 (two "Dotty Dimple" books by the same author): any `w` above 0.62 separates them. With 0.7 they score 0.86 and 0.80. The author keeps 30% of the score, the only defence against an equal generic title by a different author when the years are missing (D55).
 - **Alternatives considered:**
+  - *`w = 0.8`.* The margin between the two pairs above grows from 0.06 to 0.14 (0.91 against 0.77), but an equal title would pass with an author similarity of about 0.25, where most pairs of different authors fall (0.1 to 0.5).
   - *One threshold per similarity* (`title >= x` and `author >= y`). No compensation, so a wrong title never passes thanks to the author, and the rule is easy to state. But there are two thresholds to tune, the boundary is a step, a true match with a lower author similarity (initials: "j sheridan le fanu" and "joseph sheridan le fanu", 0.78) is cut when `y` is high, and the value to store and to rank the multiple matches of step 6.4 would need a definition of its own.
 - **Consequences:**
   - One number per pair: it is stored in `work_book_links.score` and ranks the matches of step 6.4.
   - A high author similarity can still lift a mediocre title above the threshold. The weight of the title limits this; the precision check of step 6.6 measures what is left.
   - One threshold to move to trade precision against recall.
+  - The margin of 0.06 is measured on 111 works: the subset of phase 11 can bring pairs into it, so `w` and the threshold are checked again by the precision and recall checks of steps 6.6 and 6.7.
 
 ## D55. The years of the authors are a veto, not a part of the score
 
