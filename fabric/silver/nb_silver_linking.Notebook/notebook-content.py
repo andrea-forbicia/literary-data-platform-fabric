@@ -33,6 +33,7 @@
 # 
 # - only the Gutenberg entries without a role count as authors (D50); a book without one has no author to compare;
 # - a title keeps only the text before the first colon, semicolon or line break, which holds the subtitle; when nothing is left, the whole title is kept;
+# - a title then loses a known tail after a comma, to the end: `, complete`, `, or ...` (an alternative title), `, a novel`, `, a romance`, `, a tale`, `, a story` (also with `an`), as whole words in any case; when nothing is left, the title is kept (D56);
 # - text is lower case; combining marks are removed, then accented Latin letters become their base letter with `translate`, and æ, œ, ß, þ and ĳ become two letters (D51); `&` becomes `and`; apostrophes and the modifier letters of transliterations (`ʹ`, `ʻ`, `ʾ`) are removed (`o'brien` becomes `obrien`); every other character that is not a letter or a digit becomes a space; spaces are reduced to one; an empty result is null;
 # - a leading English article (`the`, `a`, `an`) is removed from titles;
 # - in a name, text in parentheses is removed: Gutenberg writes there the full form of initials, for example `Lewis, C. S. (Clive Staples)`, while Open Library usually keeps the initials;
@@ -94,6 +95,9 @@ ACCENTED_TO = "".join(base * len(letters) for base, letters in ACCENTED.items())
 TWO_LETTERS = {"æ": "ae", "œ": "oe", "ß": "ss", "þ": "th", "ĳ": "ij"}
 
 SUBTITLE = r"(?s)[:;\r\n].*$"           # from the first colon, semicolon or line break to the end
+# Known tails after a comma, to the end (D56): ", Complete", ", or <alternative title>", ", a Novel" and similar.
+# Whole words in any case, so ", Orlando" or ", a Novella" are not tails. Group 1 is the tail, for the log.
+TITLE_TAIL = r"(?is)\s*,\s*(complete|or|an?\s+(?:novel|romance|tale|story))\b.*$"
 LEADING_ARTICLE = r"^(?:the|a|an) "     # English articles, at the start of a normalised title
 NAME_SUFFIX = r"(?i)^(?:jr|sr|ii|iii|iv)\.?$"
 NON_ASCII = r"[^\x00-\x7F]"
@@ -119,10 +123,22 @@ def normalize(text: Column) -> Column:
     return F.when(text != "", text)
 
 
-def normalize_title(title: Column) -> Column:
-    """Normalised title without subtitle and leading English article."""
+def without_subtitle(title: Column) -> Column:
+    """Title before the first colon, semicolon or line break; a title that starts with a separator is kept whole."""
     main = F.trim(F.regexp_replace(title, SUBTITLE, ""))
-    main = F.when(main != "", main).otherwise(title)  # a title that starts with a separator is kept whole
+    return F.when(main != "", main).otherwise(title)
+
+
+def title_tail(title: Column) -> Column:
+    """The known tail after a comma that normalize_title removes (D56), lower case with single spaces; "" if none."""
+    return F.regexp_replace(F.lower(F.regexp_extract(without_subtitle(title), TITLE_TAIL, 1)), r"\s+", " ")
+
+
+def normalize_title(title: Column) -> Column:
+    """Normalised title without subtitle, known tail after a comma (D56) and leading English article."""
+    main = without_subtitle(title)
+    cut = F.trim(F.regexp_replace(main, TITLE_TAIL, ""))
+    main = F.when(cut != "", cut).otherwise(main)      # a title that is only a tail is kept
     text = F.regexp_replace(normalize(main), LEADING_ARTICLE, "")
     return F.when(text != "", text)
 
@@ -164,6 +180,16 @@ def log_examples(df: DataFrame, raw: str, normalized: str, label: str, logger: l
     rows = (df.filter(F.col(raw).rlike(NON_ASCII) | F.col(raw).contains(","))
             .orderBy(raw).limit(5).collect())
     logger.info("%s, examples: %s", label, [(row[raw], row[normalized]) for row in rows])
+
+
+def log_title_tails(df: DataFrame, label: str, logger: logging.Logger) -> None:
+    """Count the titles that lose a known tail after a comma (D56), per tail, with a few examples."""
+    tails = df.withColumn("tail", title_tail(F.col("title"))).filter(F.col("tail") != "")
+    counts = tails.groupBy("tail").count().orderBy(F.desc("count"), "tail").collect()
+    examples = tails.orderBy("title").limit(5).collect()
+    logger.info("%s: %s titles lose a tail after a comma, per tail %s, for example %s", label,
+                sum(row["count"] for row in counts), [(row["tail"], row["count"]) for row in counts],
+                [(row["title"], row["title_norm"]) for row in examples])
 
 
 def similarity(a: Column, b: Column) -> Column:
@@ -241,6 +267,7 @@ logger.info("Gutenberg: %s books, %s with an empty normalised title; %s author e
             names["empty"], names["no_surname"])
 
 log_examples(pg_titles, "title", "title_norm", "Gutenberg titles", logger)
+log_title_tails(pg_titles, "Gutenberg titles", logger)
 log_examples(pg_names, "name", "name_norm", "Gutenberg names", logger)
 log_non_ascii(pg_titles, "title", "title_norm", "Gutenberg titles", logger)
 log_non_ascii(pg_names, "name", "name_norm", "Gutenberg names", logger)
@@ -280,6 +307,7 @@ logger.info("Open Library: %s works, %s with an empty normalised title; %s work-
             names["empty"], names["works_with_surname"], titles["works"] - names["works_with_surname"])
 
 log_examples(ol_titles, "title", "title_norm", "Open Library titles", logger)
+log_title_tails(ol_titles, "Open Library titles", logger)
 log_examples(ol_names.filter(F.col("name").isNotNull()), "name", "name_norm", "Open Library names", logger)
 log_non_ascii(ol_titles, "title", "title_norm", "Open Library titles", logger)
 log_non_ascii(ol_names.filter(F.col("name").isNotNull()), "name", "name_norm", "Open Library names", logger)
