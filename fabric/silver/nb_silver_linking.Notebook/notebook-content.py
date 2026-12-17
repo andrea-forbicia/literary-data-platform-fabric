@@ -103,6 +103,8 @@ NAME_SUFFIX = r"(?i)^(?:jr|sr|ii|iii|iv)\.?$"
 NON_ASCII = r"[^\x00-\x7F]"
 YEAR_TOLERANCE = 1                      # years of the same author may differ by this much (D55)
 TITLE_WEIGHT = 0.7                      # weight of the title similarity in the score; the author has the rest (D54)
+TITLE_MINIMUM = 0.9                     # a match needs at least this title similarity... (D54)
+SCORE_THRESHOLD = 0.8                   # ...and at least this score (D54)
 
 
 def normalize(text: Column) -> Column:
@@ -492,6 +494,53 @@ strongest = kept.filter(~high_title).orderBy(F.desc("score"), "work_key", "ebook
 for label, rows in (("Lowest scores with title similarity >= 0.9", weakest),
                     ("Highest scores with title similarity < 0.9", strongest)):
     logger.info("%s: %s", label,
+                [(row["ol_title_raw"], row["pg_title_raw"], row["ol_name"], row["pg_name"],
+                  round(row["title_similarity"], 2), round(row["author_similarity"], 2), round(row["score"], 3))
+                 for row in rows])
+
+# METADATA ********************
+
+# META {
+# META   "language": "python",
+# META   "language_group": "synapse_pyspark"
+# META }
+
+# CELL ********************
+
+# Step 6.3: matches (D54, D55). Not vetoed, title similarity at least TITLE_MINIMUM and score at least
+# SCORE_THRESHOLD. The decision is a column, so the pairs that miss it stay visible for the checks of 6.6 and 6.7.
+title_ok = F.col("title_similarity") >= TITLE_MINIMUM
+score_ok = F.col("score") >= SCORE_THRESHOLD
+decided = scored.withColumn("is_match", ~F.col("year_conflict") & title_ok & score_ok).cache()
+matches = decided.filter("is_match")
+
+counts = matches.agg(F.count(F.lit(1)).alias("pairs"),
+                     F.countDistinct("work_key").alias("works"),
+                     F.countDistinct("ebook_id").alias("books")).first()
+total_works = ol_titles.count()
+logger.info("Matches: %s pairs, %s of %s works and %s books linked; title >= %s and score >= %s, not vetoed",
+            counts["pairs"], counts["works"], total_works, counts["books"], TITLE_MINIMUM, SCORE_THRESHOLD)
+
+# Several matches on one side: a work with several books (editions, volumes) or a book with several works.
+# How to keep them is the rule of step 6.4; here they are only counted, with examples.
+for key, other, label in (("work_key", "ebook_id", "Works with several books"),
+                          ("ebook_id", "work_key", "Books with several works")):
+    several = (matches.groupBy(key)
+               .agg(F.count(F.lit(1)).alias("matches"),
+                    F.sort_array(F.collect_list(other)).alias("others"),
+                    F.first("ol_title_raw").alias("ol_title"), F.first("pg_title_raw").alias("pg_title"))
+               .filter(F.col("matches") > 1))
+    rows = several.orderBy(F.desc("matches"), key).limit(10).collect()
+    logger.info("%s: %s, for example %s", label, several.count(),
+                [(row[key], row["matches"], row["others"], row["ol_title"], row["pg_title"]) for row in rows])
+
+# Near misses: not vetoed, and only one of the two thresholds reached.
+for label, condition in (("Title reached, score below", title_ok & ~score_ok),
+                         ("Score reached, title below", ~title_ok & score_ok)):
+    near = (decided.filter(~F.col("year_conflict") & condition)
+            .orderBy(F.desc("score"), "work_key", "ebook_id"))
+    rows = near.limit(15).collect()
+    logger.info("%s: %s pairs, for example %s", label, near.count(),
                 [(row["ol_title_raw"], row["pg_title_raw"], row["ol_name"], row["pg_name"],
                   round(row["title_similarity"], 2), round(row["author_similarity"], 2), round(row["score"], 3))
                  for row in rows])
