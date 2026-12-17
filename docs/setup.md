@@ -1,6 +1,6 @@
 # Setup
 
-How to recreate the project on another Microsoft Fabric account. First version, written at the end of phase 3: it covers the environment and the deployment. Later phases add their own steps (ingestion, pipeline, report).
+How to recreate the project on another Microsoft Fabric account. First version, written at the end of phase 3: it covers the environment and the deployment. Later phases add their own steps: ingestion (step 7) and cleaning (step 8) so far; pipeline and report later.
 
 Every step below was done on the original account on 2026-12-15, but not yet in one run from start to end: "Not tried yet" at the end lists what is missing. Menu names of the Fabric portal change often, so the steps describe what to do, not where to click.
 
@@ -120,6 +120,8 @@ Replace `<workspace>` with the name of the workspace you deployed to.
 
    `default_lakehouse` must be the ID of `lh_bronze` and `default_lakehouse_workspace_id` the ID of the workspace. Do not run `nb_bronze_openlibrary` to check this: it downloads about 5 GB (step 7).
 
+   Repeat the check on one notebook of the folder `silver`, for example `nb_silver_gutenberg`, against the ID of `lh_silver`: the silver notebooks are bound to `lh_silver` and read bronze through a OneLake path built at run time (D22).
+
 The deployment log does not say whether the ID replacements of `deploy/parameter.yml` found anything: check 4 is the proof. When the notebooks run (step 7), their first log line repeats it: workspace, default lakehouse and `vl_literary.environment`.
 
 ## 7. Load bronze
@@ -138,6 +140,24 @@ fab ls <workspace>.Workspace/lh_bronze.Lakehouse/Files/openlibrary -l
 ```
 
 Each date folder holds the original files and a `_manifest.json` with URL, size, SHA-256 and `Last-Modified` of each file. In phase 9 a pipeline runs these notebooks.
+
+## 8. Load silver
+
+The silver notebooks clean the bronze files into Delta tables of `lh_silver`: the schema `staging` holds a raw copy of the Open Library dumps, the schema `dbo` the clean tables (`docs/data-model.md`). Step 7 must be complete first.
+
+In the Fabric portal, open the folder `silver` of the workspace and run all the cells of each notebook, in this order:
+
+1. `nb_silver_gutenberg`: the catalogue into `dbo.pg_books` and `dbo.pg_book_authors`. It does not depend on Open Library and can run at the same time as the next one.
+2. `nb_staging_openlibrary`: a Delta copy of the four dumps in `staging` (about 10.5 GB on OneLake for the dump of 2026-11-30). On the original account it took about 8.5 minutes, most of it for `works`, which Spark reads with a single task. It runs once per Open Library snapshot.
+3. `nb_silver_openlibrary`, **only after `nb_staging_openlibrary` has finished**: it reads `staging`, takes the sample and the subset, and loads `dbo.ol_works`, `dbo.ol_authors`, `dbo.ol_work_authors`, `dbo.ol_ratings` and `dbo.ol_reading_log`. It stops if the staging tables do not all come from the same snapshot.
+
+Do not run `nb_silver_common`: it only defines the functions that the other notebooks include with `%run` (D45).
+
+The sample size and the subset come from `vl_literary`: `openlibrary_sample_percent` (1 on the original account), `subset_year_from` and `subset_year_to`. Each notebook logs, as its first line, the workspace, the default lakehouse and `vl_literary.environment`; then the rows read, discarded and written. Your counts depend on the snapshots you downloaded: the ones of the original account are in `docs/metrics.md`. `nb_silver_gutenberg` compares the record count with the measured one only on the catalogue of 2026-11-08 (D23).
+
+A second run on the same snapshot writes nothing new: the logs say `the MERGE wrote no new version` for every merged table, and the counts stay the same. The ratings and the reading log are rewritten with the same rows (D3). When a new monthly dump arrives, run step 7, then `nb_staging_openlibrary`, then `nb_silver_openlibrary`: new records are inserted, changed ones updated, and the ones no longer in the dump deleted (D42).
+
+Optional: `nb_test_silver_merge`, after the two silver notebooks, checks the MERGE on a synthetic second snapshot (D43). It only reads `dbo`, works on copies in the schema `test`, and drops them when every check passes; a failed check stops the run and leaves the copies for inspection.
 
 ## Working with the repository
 
@@ -166,4 +186,4 @@ The repository is the only source. Changes made in the Fabric portal come back t
 
 - A deployment of the **whole current repository to an empty workspace**. The main workspace was filled in two deployments: the lakehouses and the notebook first, when it was empty, then the variable library and the Warehouse table (2026-12-15, about 76 s). Both deployments worked and all four checks passed in both workspaces (value set `main` in the main one), but no single deployment has created everything at once.
 - A deployment to a workspace of **another account**. The configuration has no account-specific value except the workspace names, but this path has only been tried with two workspaces of the same account.
-- The ingestion of step 7 in the **main workspace**: tried only in the development workspace.
+- The cleaning of step 8 in the **main workspace**: tried only in the development workspace, where every run of `docs/metrics.md` was made.

@@ -64,3 +64,19 @@ Durations are read from the timestamps of the deployment log, from the loading o
 | 2026-12-17 | `nb_staging_openlibrary` | 5.4, rerun of the silver chain | same 4 dumps, snapshot 2026-11-30 | Same rows, files and bytes as the reruns of step 5.2.1: `ol_ratings_raw` 1,080,014 rows, 1 file, 14,980,292 bytes; `ol_reading_log_raw` 13,503,908, 1 file, 198,950,124; `ol_authors_raw` 15,635,340, 6 files, 1,769,869,115; `ol_works_raw` 42,129,289, 31 files, 8,482,913,419 | about 8.5 min (ratings written at 08:31:01, works counted at 08:39:21 UTC); ratings 10.0 s, reading log 29.7 s, authors 85.9 s, works 352.8 s | Development workspace. The cell header shows 3 min 4 s, which does not match the log timestamps; the timestamps are recorded. |
 | 2026-12-17 | `nb_silver_gutenberg` | 5.4, rerun of the silver chain | same catalogue as step 5.3.1 | Text 78,518 records kept, 1,251 discarded (Sound 1,114, Dataset 89, Image 33, MovingImage 8, Collection 4, StillImage 3), 0 without ebook ID or issued date. MERGE wrote no new version: `pg_books` 78,518, `pg_book_authors` 109,121 rows (in 78,387 books) | MERGE cells 22 s and 13 s | Same 14 author entries with unparsed digits as before. |
 | 2026-12-17 | `nb_silver_openlibrary` | 5.4, rerun of the silver chain | staging tables of snapshot 2026-11-30, rewritten by the rerun above | Every MERGE wrote no new version: `ol_works` 111, `ol_authors` 115, `ol_work_authors` 121 rows; `ol_ratings` 58 and `ol_reading_log` 727 rewritten | load cell 47 s (08:43:47 to 08:44:35 UTC) | Started after the end of staging. The rewritten staging tables gave the same silver tables: the chain is idempotent on the same snapshot. |
+
+### Rows read, discarded and written (step 5.5)
+
+Summary of the rows above, for the development workspace: Gutenberg catalogue of 2026-11-08, Open Library dump of 2026-11-30, `openlibrary_sample_percent` = 1, subset 1800-1930 (D2, D37). "Out of the sample" and "outside the subset" are not errors: those rows are left out on purpose. "Discarded" are the rows dropped by a rule of silver.
+
+| Silver table | Read | Out of the sample | Discarded | Outside the subset | Written |
+|---|---|---|---|---|---|
+| `pg_books` | 79,769 catalogue records | not sampled | 1,251 not `Text` (Sound 1,114, Dataset 89, Image 33, MovingImage 8, Collection 4, StillImage 3); 0 without a valid `ebook_id` | not filtered | 78,518 |
+| `pg_book_authors` | 109,121 author entries of the 78,518 books (78,387 books have at least one) | not sampled | 0 (no empty name) | not filtered | 109,121 |
+| `ol_works` | 42,129,289 rows of `staging.ol_works_raw` | 41,708,287 (421,002 in the sample) | 0 unreadable (`staging.ol_rejected` empty) | 420,891: 376,879 without a year, 38,911 outside the period, 2,204 without subjects, 2,893 without a fiction subject, 4 criticism | 111 |
+| `ol_authors` | 15,635,340 rows of `staging.ol_authors_raw` | all but the 385,229 authors named by the sampled works (40 more keys named but not in the dump) | 0 unreadable | 385,114 not named by a subset work | 115 |
+| `ol_work_authors` | 457,525 author entries of the sampled works | | 511 without a key, 12 repeated pairs | 456,881 pairs of works outside the subset | 121 |
+| `ol_ratings` | 1,080,014 rows of `staging.ol_ratings_raw` | 1,068,638 (11,376 in the sample) | 0 invalid | 11,318, of which 116 of works missing from the works dump | 58 |
+| `ol_reading_log` | 13,503,908 rows of `staging.ol_reading_log_raw` | 13,359,701 (144,207 in the sample) | 0 invalid | 143,480, of which 1,303 of works missing from the works dump | 727 |
+
+Durations of the whole silver chain, rerun of step 5.4 (2026-12-17): `nb_staging_openlibrary` about 8.5 min, `nb_silver_gutenberg` MERGE cells 22 s and 13 s, `nb_silver_openlibrary` load cell 47 s. The staging copy is the only slow part, and it runs once per snapshot (D33).

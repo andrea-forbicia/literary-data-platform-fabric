@@ -98,7 +98,7 @@ The order is that of a real data project: first understand what is needed and wh
   - [x] 5.3.2 Decide what to do with records that disappear from the new snapshot.
   - [x] 5.3.3 Test with two snapshots, or with a second sample built for the purpose and declared as such.
 - [x] 5.4 Rerun the notebooks and check that the counts do not change.
-- [ ] 5.5 Documentation: rows read, discarded and written in `docs/metrics.md`, note in `docs/learning/phase-5.md`.
+- [x] 5.5 Documentation: rows read, discarded and written in `docs/metrics.md`, note in `docs/learning/phase-5.md`.
 
 ## Phase 6 - Source integration
 
