@@ -56,6 +56,11 @@
 # - a pair is vetoed when a year of its most similar authors (birth or death) is known in both sources and differs by more than one year, and no year known in both agrees within one year; a missing year never vetoes a pair, and one agreeing year keeps it (D55). The run logs how many pairs the veto discards and every pair with title similarity >= 0.9 that it discards or whose author similarity is below 0.9;
 # - the score of a pair is `TITLE_WEIGHT * title similarity + (1 - TITLE_WEIGHT) * author similarity`, with `TITLE_WEIGHT` = 0.7 (D54); the run logs the distribution of the scores of the pairs not vetoed, the lowest scores among the pairs with title similarity >= 0.9 and the highest among the others, where the threshold will fall;
 # - a pair is a match when it is not vetoed, its title similarity is at least `TITLE_MINIMUM` (0.9) and its score at least `SCORE_THRESHOLD` (0.8) (D54): the title decides whether it is the same work, the score with the author confirms the person. The run logs the matches, the works and books they link, how many works match several books and how many books match several works (the case of step 6.4), and the pairs that miss only one of the two thresholds.
+#
+# Several matches (step 6.4, D58):
+#
+# - among the matches, a pair is kept only when its title similarity is the highest among the matches of its work and also among the matches of its book; ties are kept, so a work keeps every book with the same best title (volumes, duplicates);
+# - the run logs the matches kept and dropped, with every dropped pair, and the works and books still matched several times.
 
 # CELL ********************
 
@@ -72,7 +77,7 @@
 
 import logging
 
-from pyspark.sql import Column, DataFrame
+from pyspark.sql import Column, DataFrame, Window
 from pyspark.sql import functions as F
 
 # Silver tables in the default lakehouse, lh_silver.
@@ -219,6 +224,24 @@ def log_year_agreement(df: DataFrame, year: str, label: str, logger: logging.Log
                  F.count(F.when(both & (F.abs(pg - ol) <= YEAR_TOLERANCE), 1)).alias("agree")).first()
     logger.info("%s, %s: %s pairs, %s with the year in both sources, %s of them within %s year, %s further apart",
                 label, year, row["pairs"], row["both"], row["agree"], YEAR_TOLERANCE, row["both"] - row["agree"])
+
+
+def log_several_matches(df: DataFrame, label: str, logger: logging.Logger) -> None:
+    """Count the works matched by several books and the books matched by several works, with examples.
+
+    The title of the key is the same on every row of a group; each match on the other side keeps its own title.
+    """
+    for key, key_title, other, other_title, text in (
+            ("work_key", "ol_title_raw", "ebook_id", "pg_title_raw", "Works with several books"),
+            ("ebook_id", "pg_title_raw", "work_key", "ol_title_raw", "Books with several works")):
+        several = (df.groupBy(key)
+                   .agg(F.count(F.lit(1)).alias("matches"),
+                        F.first(key_title).alias("title"),
+                        F.sort_array(F.collect_list(F.struct(other, other_title))).alias("others"))
+                   .filter(F.col("matches") > 1))
+        rows = several.orderBy(F.desc("matches"), key).limit(10).collect()
+        logger.info("%s%s: %s, for example %s", label, text, several.count(),
+                    [(row[key], row["title"], [(match[0], match[1]) for match in row["others"]]) for row in rows])
 
 
 def year_conflict() -> Column:
@@ -524,18 +547,7 @@ logger.info("Matches: %s pairs, %s of %s works and %s books linked; title >= %s 
 
 # Several matches on one side: a work with several books (editions, volumes) or a book with several works.
 # How to keep them is the rule of step 6.4; here they are only counted, with examples.
-# The title of the key is the same on every row of a group; each match on the other side keeps its own title.
-for key, key_title, other, other_title, label in (
-        ("work_key", "ol_title_raw", "ebook_id", "pg_title_raw", "Works with several books"),
-        ("ebook_id", "pg_title_raw", "work_key", "ol_title_raw", "Books with several works")):
-    several = (matches.groupBy(key)
-               .agg(F.count(F.lit(1)).alias("matches"),
-                    F.first(key_title).alias("title"),
-                    F.sort_array(F.collect_list(F.struct(other, other_title))).alias("others"))
-               .filter(F.col("matches") > 1))
-    rows = several.orderBy(F.desc("matches"), key).limit(10).collect()
-    logger.info("%s: %s, for example %s", label, several.count(),
-                [(row[key], row["title"], [(match[0], match[1]) for match in row["others"]]) for row in rows])
+log_several_matches(matches, "", logger)
 
 # Near misses: not vetoed, and only one of the two thresholds reached.
 for label, condition in (("Title reached, score below", title_ok & ~score_ok),
@@ -547,6 +559,37 @@ for label, condition in (("Title reached, score below", title_ok & ~score_ok),
                 [(row["ol_title_raw"], row["pg_title_raw"], row["ol_name"], row["pg_name"],
                   round(row["title_similarity"], 2), round(row["author_similarity"], 2), round(row["score"], 3))
                  for row in rows])
+
+# METADATA ********************
+
+# META {
+# META   "language": "python",
+# META   "language_group": "synapse_pyspark"
+# META }
+
+# CELL ********************
+
+# Step 6.4: several matches (D58). Both maxima are computed on the matches only, so a pair below the thresholds
+# never removes a match, and both are compared at the same time: the order of the two directions does not matter.
+by_work = Window.partitionBy("work_key")
+by_book = Window.partitionBy("ebook_id")
+ranked = (matches
+          .withColumn("work_best_title", F.max("title_similarity").over(by_work))
+          .withColumn("book_best_title", F.max("title_similarity").over(by_book)))
+is_best = ((F.col("title_similarity") == F.col("work_best_title"))
+           & (F.col("title_similarity") == F.col("book_best_title")))
+links = ranked.filter(is_best).drop("work_best_title", "book_best_title").cache()
+dropped = ranked.filter(~is_best).orderBy("work_key", "ebook_id").collect()
+
+counts = links.agg(F.count(F.lit(1)).alias("pairs"),
+                   F.countDistinct("work_key").alias("works"),
+                   F.countDistinct("ebook_id").alias("books")).first()
+logger.info("Best title (D58): %s of %s matches kept, linking %s works and %s books; %s dropped: %s",
+            counts["pairs"], matches.count(), counts["works"], counts["books"], len(dropped),
+            [(row["work_key"], row["ebook_id"], row["ol_title_raw"], row["pg_title_raw"],
+              round(row["title_similarity"], 2), round(row["work_best_title"], 2), round(row["book_best_title"], 2))
+             for row in dropped])
+log_several_matches(links, "After D58: ", logger)
 
 # METADATA ********************
 
