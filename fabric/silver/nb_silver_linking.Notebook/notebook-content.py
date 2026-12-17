@@ -52,7 +52,8 @@
 # - the similarity of two normalised texts is `1 - levenshtein(a, b) / greatest(length(a), length(b))`: 1 for equal texts, 0 when no character can be kept;
 # - every candidate pair gets the similarity of the two titles and the similarity of the most similar pair of author names, over every author of the book (D50) and every author of the work, not only those of the shared block;
 # - the run logs the distribution of both similarities, the best title of each work, a few pairs with a partial title match and how often the years of the most similar authors agree; the weights of the score and the threshold are chosen on these numbers (D54);
-# - a pair is vetoed when a year of its most similar authors (birth or death) is known in both sources and differs by more than one year, and no year known in both agrees within one year; a missing year never vetoes a pair, and one agreeing year keeps it (D55). The run logs how many pairs the veto discards and every pair with title similarity >= 0.9 that it discards or whose author similarity is below 0.9.
+# - a pair is vetoed when a year of its most similar authors (birth or death) is known in both sources and differs by more than one year, and no year known in both agrees within one year; a missing year never vetoes a pair, and one agreeing year keeps it (D55);
+# - the score of a pair is `TITLE_WEIGHT * title similarity + (1 - TITLE_WEIGHT) * author similarity`, with `TITLE_WEIGHT` = 0.7 (D54); the run logs the distribution of the scores of the pairs not vetoed, the lowest scores among the pairs with title similarity >= 0.9 and the highest among the others, where the threshold will fall. The run logs how many pairs the veto discards and every pair with title similarity >= 0.9 that it discards or whose author similarity is below 0.9.
 
 # CELL ********************
 
@@ -97,6 +98,7 @@ LEADING_ARTICLE = r"^(?:the|a|an) "     # English articles, at the start of a no
 NAME_SUFFIX = r"(?i)^(?:jr|sr|ii|iii|iv)\.?$"
 NON_ASCII = r"[^\x00-\x7F]"
 YEAR_TOLERANCE = 1                      # years of the same author may differ by this much (D55)
+TITLE_WEIGHT = 0.7                      # weight of the title similarity in the score; the author has the rest (D54)
 
 
 def normalize(text: Column) -> Column:
@@ -170,12 +172,13 @@ def similarity(a: Column, b: Column) -> Column:
     return 1 - F.levenshtein(a, b) / F.greatest(F.length(a), F.length(b))
 
 
-def log_histogram(df: DataFrame, column: str, label: str, logger: logging.Logger) -> None:
-    """Count the values of a similarity in buckets of 0.1; exactly 1 has its own bucket, null is logged as None."""
-    bucket = F.when(F.col(column) == 1, F.lit(1.0)).otherwise(F.floor(F.col(column) * 10) / 10)
+def log_histogram(df: DataFrame, column: str, label: str, logger: logging.Logger, buckets: int = 10) -> None:
+    """Count the values between 0 and 1 in buckets of 1 / buckets; exactly 1 has its own bucket, null is logged as
+    None. The value is multiplied by an integer, not divided by the width, so 0.85 falls in the bucket 0.85."""
+    bucket = F.when(F.col(column) == 1, F.lit(1.0)).otherwise(F.floor(F.col(column) * buckets) / buckets)
     rows = df.groupBy(bucket.alias("bucket")).count().orderBy("bucket").collect()
     logger.info("%s, pairs per bucket: %s", label,
-                [(None if row["bucket"] is None else round(row["bucket"], 1), row["count"]) for row in rows])
+                [(None if row["bucket"] is None else round(row["bucket"], 2), row["count"]) for row in rows])
 
 
 def log_year_agreement(df: DataFrame, year: str, label: str, logger: logging.Logger) -> None:
@@ -438,6 +441,32 @@ logger.info("Pairs with title similarity >= 0.9 and a year conflict or an author
             [(row["work_key"], row["ebook_id"], row["ol_title_raw"], row["pg_title_raw"], row["ol_name"],
               row["pg_name"], round(row["author_similarity"], 2), (row["ol_birth_year"], row["ol_death_year"]),
               (row["pg_birth_year"], row["pg_death_year"]), row["year_conflict"]) for row in to_check])
+
+# METADATA ********************
+
+# META {
+# META   "language": "python",
+# META   "language_group": "synapse_pyspark"
+# META }
+
+# CELL ********************
+
+# Step 6.3: score of every pair (D54). The vetoed pairs keep their score, so the checks can see what the veto cut.
+scored = vetoed.withColumn(
+    "score", TITLE_WEIGHT * F.col("title_similarity") + (1 - TITLE_WEIGHT) * F.col("author_similarity")).cache()
+kept = scored.filter(~F.col("year_conflict"))
+
+log_histogram(kept, "score", "Score of the pairs not vetoed", logger, buckets=20)
+
+# Around the threshold: the weakest pairs with an equal or almost equal title, and the strongest of the others.
+weakest = kept.filter(high_title).orderBy("score", "work_key", "ebook_id").limit(10).collect()
+strongest = kept.filter(~high_title).orderBy(F.desc("score"), "work_key", "ebook_id").limit(10).collect()
+for label, rows in (("Lowest scores with title similarity >= 0.9", weakest),
+                    ("Highest scores with title similarity < 0.9", strongest)):
+    logger.info("%s: %s", label,
+                [(row["ol_title_raw"], row["pg_title_raw"], row["ol_name"], row["pg_name"],
+                  round(row["title_similarity"], 2), round(row["author_similarity"], 2), round(row["score"], 3))
+                 for row in rows])
 
 # METADATA ********************
 
