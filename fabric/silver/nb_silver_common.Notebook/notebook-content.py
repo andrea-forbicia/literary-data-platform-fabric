@@ -22,7 +22,7 @@
 # - the MERGE is written with the Delta Python API, and a table that does not exist is created empty first, so the first load is a MERGE too (D38);
 # - a matched row is updated only when the update condition holds: a higher revision, a null one, or the same revision with a column that differs, for Open Library (D40, D46); a column that differs with the null-safe equality `<=>` for Gutenberg (D41). Without a condition, matched rows are left as they are;
 # - every MERGE deletes the rows that the source no longer holds (D39, D42), and an empty source stops the run instead of emptying the table;
-# - the counts of the MERGE are read from the Delta history of the table, logged and returned; a MERGE that changes no row writes no new version.
+# - the counts of the MERGE are read from the Delta history of the table, from the most recent `MERGE` commit after the version read before the MERGE, so a commit written right after it (for example an `OPTIMIZE` of auto compaction) is not taken for it (D48); they are logged and returned. A MERGE that changes no row writes no new version.
 
 # CELL ********************
 
@@ -98,6 +98,9 @@ def merge_table(source: DataFrame, table: str, keys: list, logger: logging.Logge
     empty the table with an empty source, so an empty source stops the run.
     A null key never matches, so its row would be inserted again at every run: the source must have none.
     A source column missing from the table makes the MERGE fail: the schema is not changed silently.
+    The counts come from the most recent MERGE commit after the version read before it, not from the last commit:
+    a commit that Delta writes right after the MERGE, such as an OPTIMIZE of auto compaction, has no MERGE metrics
+    (D48). No MERGE commit means that the MERGE changed no row.
     """
     if source.isEmpty():
         raise ValueError(f"{table}: empty source, the MERGE would delete every row (D42)")
@@ -110,11 +113,14 @@ def merge_table(source: DataFrame, table: str, keys: list, logger: logging.Logge
         merge = merge.whenMatchedUpdateAll(condition=update_condition)
     merge.whenNotMatchedInsertAll().whenNotMatchedBySourceDelete().execute()
 
-    last = DeltaTable.forName(spark, table).history(1).first()
+    merges = (DeltaTable.forName(spark, table).history()
+              .filter((F.col("version") > before) & (F.col("operation") == "MERGE"))
+              .orderBy(F.desc("version")).limit(1).collect())
     rows = spark.table(table).count()
-    if last["version"] == before:
+    if not merges:
         logger.info("%s: the MERGE wrote no new version, %s rows in the table", table, rows)
         return {"version": None, "inserted": 0, "updated": 0, "deleted": 0, "rows": rows}
+    last = merges[0]
     metrics = last["operationMetrics"]
     counts = {"version": last["version"], "rows": rows,
               **{name: int(metrics.get(metric, 0)) for name, metric in [("inserted", "numTargetRowsInserted"),

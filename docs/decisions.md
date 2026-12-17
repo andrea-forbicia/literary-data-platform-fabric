@@ -600,3 +600,15 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - 19 years come back on the 1% sample, about a hundred times as many on the full dump (phase 11).
   - In the log of the year rule, a century written as an ordinal alone is counted as `no_year` instead of `activity_or_century`.
   - With D46, rows already in `dbo` with one of these dates get the year at the next run, without a new dump.
+
+## D48. MERGE counts read from the MERGE commit, not from the last commit
+
+- **Status:** accepted (review of phase 5, 2026-12-17)
+- **Context:** `merge_table` of `nb_silver_common` (D45) reads the counts of the MERGE (inserted, updated, deleted) from the Delta history. It read the last commit of the table (`history(1)`) and took it for the MERGE. A commit that Delta writes right after the MERGE, such as an `OPTIMIZE` of auto compaction, would be read instead: it has no MERGE metrics, so the function would report 0 inserted, 0 updated and 0 deleted for a MERGE that changed rows, and the test of D43 would fail without a clear reason. Auto compaction is not enabled today; it is a setting to evaluate in phase 11. Found in the review of the phase 5 code.
+- **Decision:** after the MERGE, `merge_table` reads the history from the version read before the MERGE and takes the most recent commit with `operation = MERGE`. No such commit means that the MERGE changed no row.
+- **Alternatives considered:**
+  - *Keep `history(1)` and stop the run when its operation is not `MERGE`.* Almost no code to change and never a wrong count in silence, but with auto compaction enabled every load that writes would stop, and the fix would still be needed.
+- **Consequences:**
+  - The counts stay right if a later setting adds commits after the MERGE.
+  - With two writers merging into the same table at the same time, the counts of the other MERGE could be read: each silver table has one writer, the notebook that loads it, and the pipeline of phase 9 must keep it so.
+  - `history()` reads the whole commit history of the table: small for these tables; to be measured in phase 11.
