@@ -27,7 +27,7 @@
 # Links the Project Gutenberg books to the Open Library works of the subset (phase 6).
 # 
 # - **Input:** tables `dbo.pg_books`, `dbo.pg_book_authors`, `dbo.ol_works`, `dbo.ol_work_authors` and `dbo.ol_authors` of the default lakehouse, `lh_silver`.
-# - **Output:** for now (steps 6.1 and 6.2) none: the normalised titles and author names and the candidate pairs of the blocking stay in the session, and the run logs their counts. The table `dbo.work_book_links` is written from step 6.5.
+# - **Output:** for now (steps 6.1 to 6.3) none: the normalised titles and author names, the candidate pairs of the blocking and their similarities stay in the session, and the run logs their counts. The table `dbo.work_book_links` is written from step 6.5.
 # 
 # Normalisation rules (step 6.1), the same for both sources:
 # 
@@ -46,6 +46,12 @@
 # - a (book, work) pair is a candidate when at least one author of the book and one author of the work have the same key; a pair that shares several keys is kept once;
 # - an author without a surname gives no key, so a book or a work without one has no candidate;
 # - the run logs the candidate pairs against the full cross product, the largest blocks and the works left without a candidate.
+#
+# Similarity rules (step 6.3, D53, D54):
+#
+# - the similarity of two normalised texts is `1 - levenshtein(a, b) / greatest(length(a), length(b))`: 1 for equal texts, 0 when no character can be kept;
+# - every candidate pair gets the similarity of the two titles and the similarity of the most similar pair of author names, over every author of the book (D50) and every author of the work, not only those of the shared block;
+# - the run logs the distribution of both similarities, the best title of each work, a few pairs with a partial title match and how often the years of the most similar authors agree; the weights of the score and the threshold are chosen on these numbers (D54).
 
 # CELL ********************
 
@@ -154,6 +160,31 @@ def log_examples(df: DataFrame, raw: str, normalized: str, label: str, logger: l
     rows = (df.filter(F.col(raw).rlike(NON_ASCII) | F.col(raw).contains(","))
             .orderBy(raw).limit(5).collect())
     logger.info("%s, examples: %s", label, [(row[raw], row[normalized]) for row in rows])
+
+
+def similarity(a: Column, b: Column) -> Column:
+    """Normalised Levenshtein similarity (D53): 1 for equal texts, 0 when no character can be kept; null when a
+    text is null. The normalisation never leaves an empty text, so the length of the longer text is never 0."""
+    return 1 - F.levenshtein(a, b) / F.greatest(F.length(a), F.length(b))
+
+
+def log_histogram(df: DataFrame, column: str, label: str, logger: logging.Logger) -> None:
+    """Count the values of a similarity in buckets of 0.1; exactly 1 has its own bucket, null is logged as None."""
+    bucket = F.when(F.col(column) == 1, F.lit(1.0)).otherwise(F.floor(F.col(column) * 10) / 10)
+    rows = df.groupBy(bucket.alias("bucket")).count().orderBy("bucket").collect()
+    logger.info("%s, pairs per bucket: %s", label,
+                [(None if row["bucket"] is None else round(row["bucket"], 1), row["count"]) for row in rows])
+
+
+def log_year_agreement(df: DataFrame, year: str, label: str, logger: logging.Logger) -> None:
+    """How many pairs have the year in both sources, and how many of them differ by at most one year."""
+    pg, ol = F.col(f"pg_{year}"), F.col(f"ol_{year}")
+    both = pg.isNotNull() & ol.isNotNull()
+    row = df.agg(F.count(F.lit(1)).alias("pairs"),
+                 F.count(F.when(both, 1)).alias("both"),
+                 F.count(F.when(both & (F.abs(pg - ol) <= 1), 1)).alias("agree")).first()
+    logger.info("%s, %s: %s pairs, %s with the year in both sources, %s of them within one year, %s further apart",
+                label, year, row["pairs"], row["both"], row["agree"], row["both"] - row["agree"])
 
 # METADATA ********************
 
@@ -288,6 +319,81 @@ missed = ol_titles.join(candidates, "work_key", "left_anti").join(work_authors, 
 missed_count = missed.count()
 logger.info("Blocking: %s works without a candidate, for example %s", missed_count,
             [(row["work_key"], row["title"], row["authors"]) for row in missed.orderBy("work_key").limit(10).collect()])
+
+# METADATA ********************
+
+# META {
+# META   "language": "python",
+# META   "language_group": "synapse_pyspark"
+# META }
+
+# CELL ********************
+
+# Step 6.3: the two similarities of every candidate pair (D53). The score combines them with weights chosen on the
+# distribution logged here (D54).
+pairs = (candidates
+         .join(pg_titles.select("ebook_id", F.col("title").alias("pg_title_raw"), F.col("title_norm").alias("pg_title")),
+               "ebook_id")
+         .join(ol_titles.select("work_key", F.col("title").alias("ol_title_raw"), F.col("title_norm").alias("ol_title")),
+               "work_key")
+         .withColumn("title_similarity", similarity(F.col("pg_title"), F.col("ol_title"))))
+
+# Every author of the book against every author of the work. The max of a struct compares its fields in order,
+# so it keeps the most similar pair with its names and years; ties are broken by the following fields.
+author_pairs = (candidates
+                .join(pg_names.filter(F.col("name_norm").isNotNull())
+                      .select("ebook_id", F.col("name_norm").alias("pg_name"),
+                              F.col("birth_year").alias("pg_birth_year"), F.col("death_year").alias("pg_death_year")),
+                      "ebook_id")
+                .join(ol_names.filter(F.col("name_norm").isNotNull())
+                      .select("work_key", F.col("name_norm").alias("ol_name"),
+                              F.col("birth_year").alias("ol_birth_year"), F.col("death_year").alias("ol_death_year")),
+                      "work_key")
+                .withColumn("author_similarity", similarity(F.col("pg_name"), F.col("ol_name"))))
+best_authors = (author_pairs.groupBy("ebook_id", "work_key")
+                .agg(F.max(F.struct("author_similarity", "pg_name", "ol_name", "pg_birth_year", "pg_death_year",
+                                    "ol_birth_year", "ol_death_year")).alias("best"))
+                .select("ebook_id", "work_key", "best.*"))
+
+# Left join: a candidate pair always has an author on both sides (it shares a surname), so a null author similarity
+# would be an error of the code, and is counted instead of being dropped.
+similarities = pairs.join(best_authors, ["ebook_id", "work_key"], "left").cache()
+
+counts = similarities.agg(F.count(F.lit(1)).alias("pairs"),
+                          F.count(F.when(F.col("title_similarity").isNull(), 1)).alias("no_title"),
+                          F.count(F.when(F.col("author_similarity").isNull(), 1)).alias("no_author")).first()
+logger.info("Similarities: %s candidate pairs, %s without a title similarity, %s without an author similarity",
+            counts["pairs"], counts["no_title"], counts["no_author"])
+
+log_histogram(similarities, "title_similarity", "Title similarity", logger)
+log_histogram(similarities, "author_similarity", "Author similarity", logger)
+
+# Joint view: a high author with a low title is the same author with another work, the case the weights must reject.
+high_title, high_author = F.col("title_similarity") >= 0.9, F.col("author_similarity") >= 0.9
+joint = similarities.agg(
+    F.count(F.when(high_title & high_author, 1)).alias("both_high"),
+    F.count(F.when(high_title & ~high_author, 1)).alias("title_only"),
+    F.count(F.when(~high_title & high_author, 1)).alias("author_only"),
+    F.count(F.when(~high_title & ~high_author, 1)).alias("neither")).first()
+logger.info("Similarities >= 0.9: title and author %s, title only %s, author only %s, neither %s",
+            joint["both_high"], joint["title_only"], joint["author_only"], joint["neither"])
+
+# Best title of each work: how many works have a candidate with an equal or almost equal title.
+best_titles = similarities.groupBy("work_key").agg(F.max("title_similarity").alias("title_similarity"))
+log_histogram(best_titles, "title_similarity", "Best title similarity of each work", logger)
+
+# Partial title matches, where the threshold will fall: the most similar titles below 0.9.
+partial = (similarities.filter((F.col("title_similarity") >= 0.5) & (F.col("title_similarity") < 0.9))
+           .orderBy(F.desc("title_similarity"), "work_key", "ebook_id").limit(15).collect())
+logger.info("Partial title matches (0.5 to 0.9), most similar first: %s",
+            [(row["ol_title_raw"], row["pg_title_raw"], round(row["title_similarity"], 2), row["ol_name"],
+              row["pg_name"], round(row["author_similarity"], 2)) for row in partial])
+
+# Years of the most similar authors: over every pair, and over the pairs with a title similarity of at least 0.9,
+# most of which should be true matches. The use of the years in the score is decided on these counts.
+for year in ("birth_year", "death_year"):
+    log_year_agreement(similarities, year, "All candidate pairs", logger)
+    log_year_agreement(similarities.filter(high_title), year, "Pairs with title similarity >= 0.9", logger)
 
 # METADATA ********************
 
