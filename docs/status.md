@@ -12,6 +12,7 @@ Update this file at the end of every session.
   - A repeated `ebook_id` stops `nb_silver_gutenberg` (step 5.3.1, D24).
   - A birth year of 2016 and the order of birth and death years are plausibility checks of phase 8 (step 8.3); the bridge pairs and events without a work or author are counted by step 8.2.
   - Many DataFrames of `nb_silver_openlibrary` stay cached until the end of the run (works, authors, parsed records, events): harmless on the 1% sample, to be measured and released with `unpersist` in phase 11 (review of phase 5).
+  - The Fabric CLI cannot return the cell output of a run (`fab job run` gives only the status): the user pastes the logs. Writing the logs also to a file in the lakehouse, read with `fab cp`, is to be proposed in phase 9, with the orchestration (2026-12-17).
   - The Spark advisor flags data skew when reading staging (step 5.2.5) and in the load cell (step 5.3.1): a topic for phase 11.
 - **Fabric trial expiry date:** around 2027-02-06 (52 days left on 2026-12-16, as shown in the Fabric interface).
 - **Open notes:**
