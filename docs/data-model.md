@@ -17,6 +17,7 @@ erDiagram
     ol_works {
         string work_key PK
         string title
+        string first_publish_date
         int first_publish_year
         int revision
         timestamp last_modified
@@ -24,6 +25,8 @@ erDiagram
     ol_authors {
         string author_key PK
         string name
+        string birth_date
+        string death_date
         int birth_year
         int death_year
         int revision
@@ -53,6 +56,8 @@ erDiagram
         int ebook_id PK, FK
         int author_position PK
         string name
+        string role
+        string life_dates
         int birth_year
         int death_year
     }
@@ -67,8 +72,11 @@ erDiagram
 ### Keys and relationships
 
 - **Keys are those of the sources** (`/works/OL...W`, `/authors/OL...A`, the ebook ID). Surrogate keys are only created in gold. A Delta table in the lakehouse does not enforce primary keys: uniqueness comes from the load and is verified by the checks of phase 8.
-- **Works and authors are many-to-many**, so the relationship has its own bridge table.
+- **Works and authors are many-to-many**, so the relationship has its own bridge table. `ol_work_authors` has one row per pair named by a work: entries without a key are dropped, a pair named twice gives one row, and an author key not found in `ol_authors` is kept (D35), so a join with `ol_authors` must be a left join.
 - **Gutenberg has no author ID.** Authors are stored per book, identified by their position in the `Authors` field. They are not merged into a list of unique people: two spellings of one person would need a matching of their own, and the link with Open Library only needs the names of each book.
+- **`pg_book_authors` holds every contributor of the `Authors` field**, not only the authors: `role` holds the role written in square brackets by the source (Illustrator, Translator, Editor and others) and is null for an author. Who counts as an author is decided where it is used, in the matching of phase 6 and in gold (D26).
+- **Life dates keep their source text** in `life_dates` (for example `1842-1914?`, `active 1909-1917`). `birth_year` and `death_year` hold every year the source states as a birth or a death, uncertain ones included, with years before the common era as negative numbers; a period of activity or a century gives no year (D27).
+- **Open Library dates keep their source text** in `first_publish_date`, `birth_date` and `death_date`. The year columns take the first year of 3 or 4 digits in the text, uncertain ones included, negative before the common era; a period of activity, a century or a year after the snapshot gives no year (D34). It is the rule of the Gutenberg life dates (D27).
 - **One work can be linked to several ebooks** (editions or split texts), so the link has a two-column key. Whether an ebook can be linked to several works is decided in step 6.4.
 
 ### Columns left out
@@ -85,7 +93,7 @@ The dumps have no user or event identifier, so identical rows can be different u
 | Ratings | 106,906 | 525 (0.5%) | 655 (0.6%) |
 | Reading log | 125,885 | 4,955 (3.9%) | 9,430 (7.5%) |
 
-The source does not tell real repetitions from errors. Removing identical rows would probably delete real readers, so they are kept.
+Events whose work is missing from the works dump are kept, for the "Unknown" work of gold; rows with an invalid rating, shelf or date are discarded and counted (D36). The source does not tell real repetitions from errors. Removing identical rows would probably delete real readers, so they are kept.
 
 They are stored one row per source row and fully rewritten from every dump (D3 in `docs/decisions.md`).
 
@@ -93,10 +101,20 @@ They are stored one row per source row and fully rewritten from every dump (D3 i
 
 | Tables | Load | Reason |
 | --- | --- | --- |
-| `ol_works`, `ol_authors`, `pg_books` | MERGE on the source key | They have a unique key |
-| `ol_work_authors`, `pg_book_authors` | Follow their parent record: when it changes, its rows are replaced | A MERGE on the pairs alone would keep an author removed from the source |
+| `ol_works`, `ol_authors`, `pg_books` | MERGE on the source key, deleting the rows no longer in the source (D42) | They have a unique key |
+| `ol_work_authors`, `pg_book_authors` | MERGE on the full key, deleting the rows no longer in the source (D39) | A MERGE that only inserts would keep an author removed from the source |
 | `ol_ratings`, `ol_reading_log` | Full overwrite | No key, and every dump is a complete snapshot |
 | `work_book_links` | Decided in phase 6 | Depends on the matching rule |
+
+### Staging tables
+
+The schema `staging` of `lh_silver` holds a Delta copy of the Open Library dumps, written in step 5.2.1 (D28). Gzip files cannot be split, so Spark reads each one with a single task: the copy is read in parallel by the later steps instead of decompressing the dumps again. The rows are those of the source, with the JSON still as text.
+
+The copy is written by `nb_staging_openlibrary`, once per snapshot, and every row carries the date of its snapshot in the column `snapshot` (D33). `nb_silver_openlibrary` reads it and stops if the tables do not all come from one snapshot.
+
+`staging.ol_rejected` holds the records of works and authors that `nb_silver_openlibrary` cannot read: missing JSON, invalid JSON, JSON that does not fit the schema, missing key, or a key different from the key column of the dump. Each row keeps the fields of the dump as text, the dump, the reason and the snapshot, and the table is rewritten at every run (D32).
+
+These tables are not clean data: they are not part of the model above, and they stay out of the semantic model and of gold. The clean tables are in the schema `dbo`.
 
 ## Gold
 

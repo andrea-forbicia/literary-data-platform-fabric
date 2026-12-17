@@ -48,6 +48,12 @@
             "note": "Last year of the subset (D2).",
             "type": "Integer",
             "value": 1930
+        },
+        {
+            "name": "openlibrary_sample_percent",
+            "note": "Percentage of the Open Library works read by silver, from 1 to 100, chosen by a hash of the work key (D19, D31). 100 reads every work (phase 11).",
+            "type": "Integer",
+            "value": 1
         }
     ]
 }

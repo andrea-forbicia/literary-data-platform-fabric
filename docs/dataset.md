@@ -14,7 +14,7 @@ Fiction first published between 1800 and 1930, selected on the Open Library work
 | Project Gutenberg | `Type` is `Text`. No filter on language, period or genre: a book enters the analysis when it is linked to a selected work |
 
 - **Language is not controlled**: the subset also contains works that are not in English.
-- **Works without a year or without subjects are excluded.** They are counted in phase 5. If too many are lost, the editions dump (extension E.1) is the way to recover them.
+- **Works without a year or without subjects are excluded.** They are counted in phase 5. If too many are lost, the editions dump (extension E.1) is the way to recover them. Measured in step 5.2.6 on the 1% sample: 89% of the works with a fiction-like subject have no year; D2 was reviewed and kept.
 - The exact rule for "fiction subject" is written in phase 5 on the real values. It must not catch `Nonfiction`.
 
 ## Project Gutenberg
@@ -92,6 +92,7 @@ Checked on the first rows of each file (6,473 ratings, 7,268 reading log entries
 - Works have no language field. Language is only on editions.
 - `first_publish_date` is present in 47.9% of the works read, `subjects` in 56.8%.
 - `birth_date` is present in 8.6% of the authors read.
+- **Measured again in step 5.2.2** on the 1% sample of works taken with a hash of the key (D31, 421,002 works, `docs/metrics.md`): `first_publish_date` in 10.5% of the works, `subjects` in 49.3%; `birth_date` in 20.0% of the 385,229 authors named by those works (not a sample of all authors). The first rows overstated the dates of works by more than four times.
 
 ### Consequences for the project
 

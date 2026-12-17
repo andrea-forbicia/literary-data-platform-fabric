@@ -16,7 +16,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
 
 ## D2. Subset: fiction 1800-1930, filtered on works only
 
-- **Status:** accepted (step 1.6, 2026-12-14)
+- **Status:** accepted (step 1.6, 2026-12-14); reviewed and kept in step 5.2.6 (2026-12-16), after the loss was measured
 - **Context:** the starting idea, taken from `literary-data-platform`, was English-language fiction from about 1800 to 1930. Open Library works have no language, and about half of the works read in a first check have no publication year. Language is only on editions, in a dump of 12.7 GB.
 - **Decision:** filter the works on year and fiction subject, without the editions dump. The scope becomes fiction 1800-1930, with no guarantee on the language. Project Gutenberg is not filtered by language either, so that a work in another language is not reported as unavailable when its text exists.
 - **Alternatives considered:**
@@ -25,6 +25,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - The sources to download stay at about 5 GB.
   - Works without a year or without subjects are lost. The results describe the works that Open Library documents well, probably the better known ones. The loss is measured in phase 5.
   - The README must not describe the subset as English-language.
+- **Review in step 5.2.6:** profiled on the 1% sample of the dump of 2026-11-30 (421,002 readable works, `docs/metrics.md`), only 44,123 works have a year and 5,212 have a year from 1800 to 1930; with a broad fiction pattern on the subjects, 135 remain. Of the 19,197 works with a fiction-like subject, 17,089 (89%) have no year: the year, not the subjects, is what loses most of the fiction. Scaled by 100, the full dump would give in the order of 13,500 works (an estimate, not a measure). The decision is kept: the loss is measured and declared, the subset is large enough for the questions of `docs/requirements.md` at full volume, and the editions dump stays extension E.1, now with a measured reason. Recovering the year from the editions was discarded for now: 12.7 GB more on a trial capacity, and the earliest edition in Open Library is not the first publication, so many works with only modern reprints would still fall after 1930; how many would be recovered cannot be known without the download.
 
 ## D3. Ratings and reading log: original rows, fully overwritten
 
@@ -269,3 +270,357 @@ Technical and scope decisions, one record per decision: context, decision, alter
 - **Consequences:**
   - The folder says when the data was published, as for Open Library, and a rerun with an unchanged catalogue downloads nothing.
   - If the catalogue changes between the `HEAD` and the download, the file lands in the folder of the older date; the manifest keeps its real `Last-Modified`.
+
+## D21. One silver notebook per source
+
+- **Status:** accepted (phase 5, 2026-12-15); amended by D33, which moves the staging copy of Open Library to its own notebook
+- **Context:** phase 5 writes seven silver tables from two sources: `pg_books` and `pg_book_authors` from Project Gutenberg; works, authors, their bridge, ratings and reading log from Open Library. CLAUDE.md asks for one notebook per task.
+- **Decision:** one notebook per source, `nb_silver_gutenberg` and `nb_silver_openlibrary`. Inside each notebook every table has its own function, so the code stays split by table.
+- **Alternatives considered:**
+  - *One notebook per table or group of tables* (for example works, authors, activity). Each notebook is short and can be rerun alone, and the dependencies are visible in the pipeline. With two sources it adds items to deploy and to order without teaching anything new, and the subset filter on works would have to be read back from a table already written by another notebook.
+- **Consequences:**
+  - A table and its bridge table are written in the same run, so they stay consistent with each other.
+  - The pipeline of phase 9 runs two silver activities, which can run in parallel.
+  - A failure halfway through `nb_silver_openlibrary` means rerunning the whole notebook; the result is still correct because every table is loaded with MERGE or a controlled overwrite.
+
+## D22. Silver notebooks bound to `lh_silver`, bronze read through a OneLake path
+
+- **Status:** accepted (phase 5, 2026-12-15)
+- **Context:** a silver notebook reads the files of `lh_bronze` and writes the tables of `lh_silver`. Relative paths (`Files/...`, `Tables/...`) and table names without a lakehouse only work for the default lakehouse of the notebook, and the code may hold no workspace names or IDs.
+- **Decision:** the default lakehouse of the silver notebooks is `lh_silver`, so tables are written with their schema only (`dbo.pg_books`). The bronze files are read with a OneLake path built at run time from IDs: `abfss://<workspace ID>@onelake.dfs.fabric.microsoft.com/<lh_bronze ID>/Files/...`. The workspace ID comes from `notebookutils.runtime.context` (`currentWorkspaceId`), the ID of `lh_bronze` from `notebookutils.lakehouse.get("lh_bronze", <workspace ID>)`. OneLake accepts the workspace and the item both as IDs or both as names, never mixed: the first run, with the workspace ID and `lh_bronze.Lakehouse`, failed with `400 FriendlyNameSupportDisabled`. IDs are preferred to names because a workspace name may contain spaces. A rule of `deploy/parameter.yml` replaces the ID of `lh_silver` written in the notebooks, as for `lh_bronze` (D13).
+- **Alternatives considered:**
+  - *Default lakehouse `lh_bronze`, tables written as `lh_silver.dbo.<table>`.* Relative paths to the bronze files and no new deployment rule, but a table name written without `lh_silver.` creates the table inside bronze, with no error, in the layer that must stay unchanged.
+  - *A shortcut in `lh_silver` to the files of `lh_bronze`.* The files would look local to silver, but the shortcut is created in the interface and its target holds IDs: one more manual step on every new account.
+- **Consequences:**
+  - A silver notebook cannot write into bronze by mistake: a table name without a lakehouse always lands in `lh_silver`.
+  - The path to bronze depends on the name `lh_bronze`, which the deployment keeps the same in every workspace; its ID is looked up at every run, so nothing is replaced at deployment for it.
+  - Check 4 of `docs/setup.md` must also be run on a silver notebook, against the ID of `lh_silver`.
+
+## D23. Record count of the Gutenberg catalogue checked only on the measured snapshot
+
+- **Status:** accepted (step 5.1.2, 2026-12-15)
+- **Context:** step 5.1.2 compares the records read with the 79,769 of `docs/dataset.md`, measured on the snapshot of 2026-11-08. The catalogue is updated by its source, so a new snapshot has a different count and that is normal.
+- **Decision:** on the snapshot 2026-11-08, `nb_silver_gutenberg` stops with an error if it does not read 79,769 records. On any other snapshot it logs that the comparison does not apply and goes on.
+- **Alternatives considered:**
+  - *A warning in the log, and the run goes on.* It never blocks the pipeline, but a warning nobody reads is a silent error, and a wrong read would reach silver.
+- **Consequences:**
+  - On the same file, a different count can only mean a wrong read (for example a changed CSV option): it never reaches silver.
+  - The expected count and its snapshot are constants of the notebook, tied to `docs/dataset.md`. They protect only that snapshot: general checks on every load belong to phase 8.
+
+## D24. Values of the Gutenberg catalogue that do not convert: blocking for the key, counted for the other columns
+
+- **Status:** accepted (step 5.1.3, 2026-12-16)
+- **Context:** step 5.1.1 reads every column of the catalogue as text, and step 5.1.3 converts them to their types. With ANSI mode off, a Spark cast of a value that does not convert returns null without an error, so a bad value would disappear without notice unless it is counted.
+- **Decision:** a value is counted as not converted when it is not empty before the cast and null after it. A missing or non-convertible `ebook_id` stops the run, because the key links the book to its authors and to Open Library. A non-convertible `issued` becomes null, the row is kept, and the count goes to the log.
+- **Alternatives considered:**
+  - *Stop the run on any value that does not convert.* Consistent with `FAILFAST` and D23, but one bad date, which neither the matching nor the report uses, would block the whole pipeline.
+- **Consequences:**
+  - The same split between blocking errors and warnings returns in the quality checks of phase 8, which may take these counts over.
+  - A null `issued` in `pg_books` means either an empty or a malformed value in the source: the log of the run tells them apart.
+
+## D25. `pg_books` written with an overwrite until the incremental load
+
+- **Status:** accepted (step 5.1.3, 2026-12-16); superseded in step 5.3.1, where both Gutenberg tables are loaded with a MERGE (D38, D39, D41)
+- **Context:** step 5.1.3 produces the typed Gutenberg books, but the incremental MERGE only comes with step 5.3.1. Until then the notebook must still be rerunnable without duplicates (idempotence).
+- **Decision:** `nb_silver_gutenberg` writes `dbo.pg_books` in `lh_silver` as a Delta table with `mode("overwrite")`, without `overwriteSchema`. Step 5.3.1 replaces the overwrite with a MERGE on `ebook_id`.
+- **Alternatives considered:**
+  - *Write nothing until step 5.1.4, then both tables together.* One write logic for both tables, but step 5.1.3 could only be verified through the log, and a type error would surface together with the problems of the author normalisation.
+- **Consequences:**
+  - A rerun replaces the table instead of appending: no duplicates. The previous versions stay in the Delta log, so a wrong overwrite can be undone with time travel until the old files are vacuumed.
+  - Without `overwriteSchema`, a change of columns or types makes the write fail instead of silently replacing the schema: during development a changed schema needs the table to be dropped first, with the confirmation of the owner.
+  - The overwrite rewrites the whole table at every run: fine for about 80,000 rows, and the reason why the MERGE of step 5.3.1 exists.
+  - `dbo.pg_book_authors`, added in step 5.1.4, is written the same way, after `pg_books`. If its write fails, the two tables are out of step until a rerun rewrites both.
+
+## D26. Gutenberg contributors kept with their role
+
+- **Status:** accepted (step 5.1.4, 2026-12-16)
+- **Context:** the `Authors` field of the Gutenberg catalogue lists every contributor of a book. On the snapshot 2026-11-08, 29,815 of the 109,121 entries of the `Text` records end with a role in square brackets: Illustrator 10,078, Translator 7,265, Editor 7,171, then about 25 rarer roles, among them ambiguous ones (`Contributor`, `Dubious author`, `Unknown role`) and two spellings of one role (`pseudonym`, `pseud.`).
+- **Decision:** `pg_book_authors` keeps every entry, with a `role` column: the text in the final square brackets, null when there is none (an author). `pseud.` is written as `pseudonym`; the other roles are kept as the source writes them.
+- **Alternatives considered:**
+  - *Keep only the entries without a role, counting the discarded ones per role.* The table would already be the author list the matching needs, but 27% of the entries would be lost, and the ambiguous roles would have to be decided before knowing how they behave in the matching.
+- **Consequences:**
+  - Silver stays faithful to the source; the filter on authors is applied where it is needed (phase 6, gold), and can change without reading bronze again.
+  - Every query on `pg_book_authors` that means "authors" must filter on `role is null`: the matching of phase 6 must say which roles it uses.
+
+## D27. Gutenberg life dates: every stated year, with the source text kept
+
+- **Status:** accepted (step 5.1.4, 2026-12-16)
+- **Context:** the life dates of the `Authors` field have many forms. On the snapshot 2026-11-08, 86,055 of the 109,121 entries of the `Text` records have the plain form `1743-1826`; the others include open ranges (`1585?-`, `-1204?`), uncertain years (`1842-1914?`), years before the common era (`385 BCE-323 BCE`), periods of activity (`active 1909-1917`) and centuries (`active 12th century`).
+- **Decision:** `birth_year` and `death_year` take every year the source states as a birth or a death: the `?` is dropped, `BCE` makes the year negative, a missing side of an open range is null. A period of activity, a century or a single year without a dash gives no year. The text of the dates is kept as written in `life_dates`.
+- **Alternatives considered:**
+  - *Certain years only: a year with `?` becomes null.* The numeric columns would only hold sure values, but about 2,000 entries would lose at least one year, mostly ancient authors, the hardest to match.
+- **Consequences:**
+  - In the matching of phase 6 the years separate namesakes far apart in time; they are not compared exactly.
+  - Whether a year was uncertain is read from `life_dates`, not from the numeric columns.
+  - Negative years for BCE must be checked against the convention of Open Library in step 5.2.3.
+  - A last part of an entry with digits that matches no known form of dates stays in the name, and the run counts it with a warning: a new form of dates in the source shows up in the log.
+
+## D28. Delta copy of the Open Library dumps in the schema `staging` of `lh_silver`
+
+- **Status:** accepted (step 5.2.1, 2026-12-16)
+- **Context:** gzip files cannot be split, so Spark reads each Open Library dump with a single task: about 4.1 GB compressed for the works. The later steps of phase 5 read the same data many times, so step 5.2.1 saves a Delta copy, which can be read in parallel. The copy holds raw rows, not clean data.
+- **Decision:** `nb_silver_openlibrary` writes the copy in the schema `staging` of `lh_silver`, its default lakehouse (D22). The clean tables stay in `dbo`.
+- **Alternatives considered:**
+  - *Tables in the Tables area of `lh_bronze`.* Raw data stays in the raw layer, the most common layout of medallion tutorials, and silver holds only clean tables. But the silver notebook would have to write into bronze, which D22 makes impossible by mistake, every overwrite of bronze needs the confirmation of the owner (CLAUDE.md), and bronze would hold tables next to its files, which D18 already ruled out for the manifest.
+- **Consequences:**
+  - Bronze keeps only the original files, never changed after the ingestion; each notebook writes only into its own lakehouse.
+  - The SQL analytics endpoint of `lh_silver` shows the staging tables too: they must stay out of the semantic model and of gold, and `docs/data-model.md` says so.
+  - The copy is an optimisation of reading, not a layer: it can be rebuilt at any time from bronze.
+
+## D29. Staging holds the complete dumps; the sample is read from staging
+
+- **Status:** accepted (step 5.2.1, 2026-12-16)
+- **Context:** D19 keeps complete files in bronze and takes the development sample in silver, without saying where. A random sample of a gzip file still needs the whole file decompressed, on a single task; the first rows of a dump are not a random sample (`docs/dataset.md`).
+- **Decision:** step 5.2.1 copies each dump to `staging` completely. The sample is taken by the later steps of phase 5 when they read `staging`.
+- **Alternatives considered:**
+  - *Only the sample in `staging`.* Smaller tables and faster writes during development, but the whole file is decompressed anyway, again at every change of the sample, and `staging` must be rebuilt in phase 11.
+- **Consequences:**
+  - The slow read on a single task happens once per snapshot, and its duration and capacity use are measured once.
+  - Phase 11 does not change `staging`: only the sample size of the later steps changes.
+  - The staging tables are large: their size on OneLake is measured and recorded in `docs/metrics.md`.
+
+## D30. Partitions of the staging copy proportional to the compressed size
+
+- **Status:** accepted (step 5.2.1, 2026-12-16)
+- **Context:** after reading a gzip file the data is in a single partition. The number of partitions given to `repartition` sets how many tasks write the Delta copy and how many files the table gets: each partition writes at least one file. The four dumps go from 9.5 MB (ratings) to 4.1 GB (works), and many small files slow every later read.
+- **Decision:** each dump is repartitioned into one partition per 128 MB of compressed file, at least one: about 31 for the works, 6 for the authors, 1 for the reading log and 1 for the ratings. The 128 MB are a constant of `nb_silver_openlibrary`, not a variable of `vl_literary`, because they do not change between environments (D8).
+- **Alternatives considered:**
+  - *The same number for every dump, equal to the cores of the session* (`spark.sparkContext.defaultParallelism`). Simple, and it follows the size of the Spark pool, but the small dumps would be split into many tiny files, and the works could still get a few very large ones.
+- **Consequences:**
+  - The files of a table have a similar size, and the small dumps are not split into tiny files.
+  - 128 MB was a starting value, kept after the first run (2026-12-16, `docs/metrics.md`): one file per partition, since optimize write was not active, and the Delta copy is about twice the gzip file, so works and authors got files of about 270 to 300 MB.
+
+## D31. Open Library sample taken with a hash of the work key
+
+- **Status:** accepted (step 5.2.2, 2026-12-16)
+- **Context:** D29 takes the development sample when the later steps of phase 5 read `staging`. The four dumps are linked: authors through the works, ratings and reading log through the work key. Step 5.3.3 tests the incremental MERGE with two snapshots, which needs the same works in the sample of both.
+- **Decision:** a work is in the sample when a built-in Spark hash of its key, taken modulo a fixed number of buckets, falls under a threshold set by the sample fraction. Authors, ratings and reading log are not sampled on their own: they are kept with a semi-join on the sampled works. The fraction is a variable of `vl_literary` (D19).
+- **Alternatives considered:**
+  - *`DataFrame.sample(fraction, seed)` on each table.* One line of code and the method of most tutorials, but each dump is sampled independently, so most authors of the sampled works and most ratings would be missing and the bridge table would hold orphan keys; a new snapshot gives other rows for the same seed, so the MERGE test would see mostly inserts and deletes instead of updates.
+- **Consequences:**
+  - The sample keeps referential integrity between works, authors, ratings and reading log.
+  - The same work stays in the sample across snapshots and reruns, so step 5.3.3 tests real updates and step 5.4 gets the same counts.
+  - Authors can be sampled only after the author keys are extracted from the works, so the order of the steps matters.
+  - A small fraction also limits the matches with Gutenberg in phase 6: the fraction must leave enough linked books to evaluate the entity resolution.
+
+## D32. Unreadable Open Library records in a quarantine table
+
+- **Status:** accepted (step 5.2.2, 2026-12-16)
+- **Context:** step 5.2.2 extracts the fields of the Open Library JSON with an explicit schema. In the default `PERMISSIVE` mode `from_json` does not fail on a malformed line: it returns nulls. A record is unreadable when its JSON cannot be parsed or its key is missing. The roadmap asks to set these records aside instead of losing them. `badRecordsPath`, which does this automatically, is a Databricks option and is not available in Fabric.
+- **Decision:** unreadable records go to a quarantine table in the schema `staging` of `lh_silver`, with the fields of the original line as text, the dump it comes from, the reason and the snapshot date. The clean tables hold only readable records.
+- **Alternatives considered:**
+  - *Keep every record in the clean table with a validity flag and the raw line.* One table and one write, and no record leaves the table, but every later reader (bridge, subset, gold) must remember to filter on the flag, and a reader that forgets lets empty rows into the model.
+- **Consequences:**
+  - The notebook splits each parsed DataFrame into readable and unreadable rows, so the parsed data is cached to avoid reading `staging` twice.
+  - The rejected counts for `docs/metrics.md` come from a query on the quarantine table, and the quality checks of phase 8 can read it.
+  - Like the other staging tables, the quarantine table stays out of gold and of the semantic model (D28).
+
+## D33. Staging copy of Open Library in its own notebook, `nb_staging_openlibrary`
+
+- **Status:** accepted (step 5.2.2, 2026-12-16); amends D21
+- **Context:** step 5.2.1 put the copy of the dumps to `staging` in `nb_silver_openlibrary` (D28). The copy takes about 8 minutes and changes only once a month, with the snapshot, while the cleaning steps of 5.2 are rerun many times during development. CLAUDE.md asks for one notebook per task.
+- **Decision:** `nb_staging_openlibrary` copies the dumps to `staging`, with the same rules (D28 to D30); `nb_silver_openlibrary` only reads `staging` and cleans it. Every staging row carries its snapshot date in the column `snapshot`, written with the data, and `nb_silver_openlibrary` stops if the staging tables do not all come from one snapshot.
+- **Alternatives considered:**
+  - *One notebook that skips the copy when `staging` already holds the snapshot of bronze.* One item, which works alone, but it mixes two tasks, the skip is a hidden state (a forced copy needs a parameter), and the notebook grows longer to explain.
+- **Consequences:**
+  - The copy runs once per snapshot; a rerun of the cleaning does not decompress the gzip files again.
+  - The pipeline of phase 9 runs `nb_staging_openlibrary` before `nb_silver_openlibrary`, so the order is visible.
+  - The rules of D28 and D30 now apply to `nb_staging_openlibrary`. Its tables are rewritten with their schema (`overwriteSchema`): `staging` is a copy that can be rebuilt from bronze, and its columns come from the code.
+  - The snapshot travels with the data, so the quarantine table (D32) and the MERGE of step 5.3.1 know which dump they read without looking at bronze. A table property would not have been written in the same transaction as the data.
+
+## D34. Open Library free-text dates: the first year of 3 or 4 digits, with the source text kept
+
+- **Status:** accepted (step 5.2.3, 2026-12-16); amended by D47, which removes the ordinal from the signs of a century
+- **Context:** `first_publish_date`, `birth_date` and `death_date` are free text. Profiled on the 1% sample of step 5.2.2 by replacing digits with `9` and letters with `a`: `first_publish_date` has 4 forms (`2007`, `October 1991`, `July 17, 2002`, `October 9, 1998`), all ending with a year of 4 digits; `birth_date` has 229 forms and `death_date` 193. About 90% of the author dates are a plain year; the rest are full dates in many formats (`29 Jun 1929`, `1915-07-13`, `16. Mai 1936`), uncertain years (`1577?`, `ca. 870`, `1927 or 1928`), eras (`620 BC`, `130 A.D.`), periods of activity and centuries (`fl. 1549`, `18th cent.`) and noise (`,`, `)`, `[from old catalog]`).
+- **Decision:** the year is the first standalone number of 3 or 4 digits, extracted with `regexp_extract`. `BC`, `B.C.` or `BCE` make it negative; a period of activity or a century (`fl.`, `active`, `cent`, an ordinal such as `18th`) gives no year; a year after the year of the snapshot gives no year. Uncertain years are kept. The source text is kept next to the year, and the values without a year are counted per reason in the log.
+- **Alternatives considered:**
+  - *A list of date formats tried in order* (`coalesce` of `try_to_date` with `yyyy`, `d MMM yyyy`, `MMMM d, yyyy`, `yyyy-MM-dd` and others). Every accepted value would be a valid date, but it needs dozens of formats, month names in other languages, and a regular expression anyway for `1577?`, `ca. 870` and `620 BC`, which are not dates; the model only needs the year.
+- **Consequences:**
+  - The rule is the one of the Gutenberg life dates (D27), so the years of the two sources can be compared in phase 6. Open Library writes eras as text (`620 BC`), so both sources use negative years before the common era, as D27 asked to check.
+  - A day or a month has at most 2 digits, so it is never taken for the year; a year of 1 or 2 digits (`63`, `19`) gives no year, which loses a few ancient dates instead of inventing wrong ones.
+  - With two years (`1927 or 1928`, `1880 or 81`) the first one is kept; the text shows the doubt.
+  - The date itself is not validated: `1915-13-45` would give 1915.
+  - A new form of date in the source shows up in the log as texts without a year.
+
+## D35. Open Library bridge: author keys not found among the authors are kept
+
+- **Status:** accepted (step 5.2.4, 2026-12-16)
+- **Context:** the bridge `ol_work_authors` turns the array of author keys of each work into one row per pair. In the 1% sample of step 5.2.2 the works name 385,269 distinct author keys, and 40 of them are not in the authors dump at all, not even as redirects. 482 works also have an author entry without a key, which has nothing to link.
+- **Decision:** the pairs with an author key not found among the authors stay in the bridge and are counted in the log; gold links them to the "Unknown" author of step 7.4. Entries without a key are dropped and counted, and a pair named twice by the same work gives one row.
+- **Alternatives considered:**
+  - *Drop the pairs whose author is missing.* Every key of the bridge would exist in `ol_authors` and every join would be safe, but silver would no longer say what the source says (a work with two authors would show one), and the "Unknown" row of gold would have nothing to catch for authors.
+- **Consequences:**
+  - Silver stays faithful to the source; if a later dump holds the author, the pair links by itself.
+  - An inner join between the bridge and `ol_authors` loses these pairs silently: queries use a left join, and the check of facts without a dimension in phase 8 (step 8.2) counts them.
+
+## D36. Open Library events: invalid rows discarded and counted, events of missing works kept
+
+- **Status:** accepted (step 5.2.5, 2026-12-16); amended by D37: the subset filter drops the events of missing works
+- **Context:** ratings and reading log are sampled with the hash of the work key (D31). Profiled on the 1% sample of the dump of 2026-11-30: 11,376 ratings, all between 1 and 5, and 144,207 reading log entries, all on the four shelves of the source; every date is `yyyy-MM-dd` and not after the snapshot, every work key has the form `/works/OL…W`. 116 ratings (1.0%, 63 works) and 1,303 reading log entries (0.9%, 311 works) name a work of the sample that is not in the works dump, like the 40 missing authors of D35.
+- **Decision:** events whose work is missing stay in silver and are counted; gold links them to the "Unknown" work of step 7.4. A row with a missing work key, a rating outside 1 to 5, a shelf outside the four of the source, or a date that does not convert or is after the snapshot is discarded and counted with a warning: an event without a valid value is not an event, so the value is not set to null as in D24. Identical rows are kept (D3).
+- **Alternatives considered:**
+  - *Drop the events of missing works with a semi-join on the works.* Every event would have its work in silver and every join would be safe, but the same case as D35 would get the opposite rule, the totals of the report would no longer be those of the source, and the "Unknown" row of gold would have nothing to catch for the facts.
+- **Consequences:**
+  - The same rule holds for every key that the source names but does not describe: authors (D35) and works.
+  - Queries from the facts to the works use a left join, or the "Unknown" row must exist before the facts are loaded; step 8.2 counts the facts without a dimension.
+  - Invalid rows are zero on the current dump: the checks guard against a later dump, and a new kind of bad value shows up in the log.
+
+## D37. Open Library fiction subject: whole words, with exclusions, applied to works only
+
+- **Status:** accepted (step 5.2.6, 2026-12-16)
+- **Context:** D2 selects the works with a year from 1800 to 1930 and at least one fiction subject, and leaves the exact rule to the real values. Subjects are free text: genre values (`fiction`, `juvenile fiction`) and a long tail in the form `<topic>, fiction` or `<topic> -- fiction`. A profiling of the 1% sample (`docs/metrics.md`) with the broad pattern `fiction|novel|stories|tales|romance` caught 135 works in the period, but also false matches inside words (`regimental histories`, `cucurbitales`), subjects about writers or languages (`american novelists`, `romance literature`), and `history and criticism` as a separate subject of the same work.
+- **Decision:** a subject is a fiction subject when it contains `fiction`, `novel`, `novels`, `stories` or `tales` as a whole word (`\b` boundaries, case ignored) and does not contain `nonfiction`, `non-fiction`, `non fiction` or `novelist(s)`. A work is in the subset when its year is in the period, it has at least one fiction subject, and none of its subjects contains `history and criticism` or `criticism and interpretation`. The first rule that excludes a work is its reason, counted in the log. Authors, bridge pairs and events follow the works (`docs/dataset.md`): only the authors named by the works of the subset, the pairs and the events of those works.
+- **Alternatives considered:**
+  - *An exact list of subject values.* Every value is chosen by hand and nothing unexpected gets in, but the long tail `<topic>, fiction` is lost, the list must be kept up to date by hand, and a new dump brings new values.
+  - *Keep `romance` in the pattern.* It catches `romance literature` (Romance languages) and Spanish subjects; `fiction, romance, general` is caught by `fiction` anyway.
+- **Consequences:**
+  - The exclusion on the whole work is the only way to see criticism about fiction, because Open Library splits the subdivision into a subject of its own; an annotated edition of a novel with `criticism and interpretation` is lost too, and the log counts these works.
+  - The events of works missing from the works dump (D36) are dropped by the filter: without a year and subjects nothing says that the work is in the subset. D36 still holds before the filter, and the "Unknown" work of gold stays as a guard. The pairs of subset works whose author is missing (D35) are kept.
+  - The most frequent fiction subjects of the subset are logged at every run, so a new value that the rule catches by mistake shows up in the log.
+
+## D38. Silver MERGE written with the Delta Lake Python API
+
+- **Status:** accepted (step 5.3.1, 2026-12-16)
+- **Context:** step 5.3.1 loads `ol_works`, `ol_authors` and `pg_books` with a MERGE on the source key. Delta tables in a Fabric notebook can be merged in two ways, and both appear in the DP-700 exam.
+- **Decision:** the MERGE is written with the `DeltaTable` Python API (`DeltaTable.forName(...).merge(...).whenMatchedUpdate(...).whenNotMatchedInsertAll().execute()`), applied directly to the deduplicated DataFrame.
+- **Alternatives considered:**
+  - *Spark SQL `MERGE INTO` on a temporary view.* The syntax is close to the T-SQL `MERGE` of the gold Warehouse (D6), so one form would explain two layers, but it needs a temporary view, the statement is a string built inside Python and harder to parametrise, and the rest of the notebooks use the DataFrame API.
+- **Consequences:**
+  - The notebooks stay in one style, the DataFrame API, from reading to writing.
+  - The merge and update conditions are SQL strings checked only at run time: a wrong column name fails when the cell runs, not before.
+  - The gold layer will use the T-SQL `MERGE` (phase 7): the clauses are the same (`WHEN MATCHED`, `WHEN NOT MATCHED`, `WHEN NOT MATCHED BY SOURCE`), only the syntax changes.
+
+## D39. Bridge tables loaded with a full MERGE that deletes the pairs no longer in the source
+
+- **Status:** accepted (step 5.3.1, 2026-12-16)
+- **Context:** `ol_work_authors` has only its key (`work_key`, `author_key`); `pg_book_authors` has its key (`ebook_id`, `author_position`) and its own columns. A MERGE that only inserts new pairs keeps a pair that the source no longer names (a work going from authors A and B to A alone keeps the pair with B). Every dump is a complete snapshot, and Project Gutenberg has no revision to tell which books changed.
+- **Decision:** each bridge table is loaded with one MERGE of the whole bridge of the subset on its full key, with the Delta Python API (D38): `whenMatchedUpdateAll` (needed only by the columns of `pg_book_authors`), `whenNotMatchedInsertAll` and `whenNotMatchedBySourceDelete`.
+- **Alternatives considered:**
+  - *Replace the rows of the changed parents.* The keys of new works or works with a higher revision are computed before the parent MERGE, their pairs are deleted and their new pairs inserted. It touches only the changed works and scales with the changes, but it needs two writes and an order: if the run stops after the parent MERGE, the rerun sees no changed works and the bridge stays stale. Project Gutenberg would still need a change marker.
+- **Consequences:**
+  - One transaction per bridge, independent of revisions and of the order of the writes: a rerun after a failure repairs the bridge.
+  - The whole bridge is compared at every run: negligible on the subset, to be measured on the full volume in phase 11.
+  - The delete also removes the pairs of parents that disappear from the dump, which anticipates step 5.3.2 for the bridges. If step 5.3.2 keeps the disappeared parents, the delete condition must be restricted, and it can only refer to the columns of the target.
+  - The table of `docs/data-model.md` changes: the bridges no longer follow their parent record.
+
+## D40. Null revision in the MERGE: the new dump wins
+
+- **Status:** accepted (step 5.3.1, 2026-12-16); amended by D46, which also updates a row with the same revision when a column differs
+- **Context:** `ol_works` and `ol_authors` are updated only when the source has a higher revision (step 5.3.1). `revision` is typed with `try_cast` and can be null (D24); on the 1% sample of the dump of 2026-11-30 every revision converted (`docs/metrics.md`, step 5.2.2), so the null case only guards against a later dump. In SQL `NULL > 5` is `NULL`, which the MERGE treats as false: without an explicit rule, three-valued logic decides.
+- **Decision:** the update condition is `s.revision > t.revision OR s.revision IS NULL OR t.revision IS NULL`. Before the MERGE the source keeps one row per key with `row_number()` ordered by `revision DESC NULLS LAST`, then `last_modified DESC`, so a row with a known revision wins over one without.
+- **Alternatives considered:**
+  - *Strict rule, `s.revision > t.revision` only.* The simplest condition, and a rerun always writes zero rows, but a record with a null revision is inserted once and never updated again, and no check reports it.
+- **Consequences:**
+  - A record never stays frozen: with an unknown revision, silver takes the values of the latest snapshot.
+  - Records with a null revision are rewritten at every run: the result does not change (the load stays idempotent), but the MERGE metrics show updates on a rerun. With zero null revisions today, a rerun updates zero rows.
+
+## D41. Gutenberg change marker: column-by-column comparison with null-safe equality
+
+- **Status:** accepted (step 5.3.1, 2026-12-16)
+- **Context:** the Gutenberg catalogue has no revision and no modification date per row, so the MERGE of `pg_books` must tell a changed book from its values. The same rule is needed by the `whenMatchedUpdate` clause of `pg_book_authors` (D39): without a condition, every matched row would be rewritten at every run, an overwrite in disguise (D25).
+- **Decision:** a matched row is updated when at least one non-key column differs, with Spark's null-safe equality: `NOT (s.c1 <=> t.c1 AND s.c2 <=> t.c2 AND ...)`. The condition is generated in Python from the list of non-key columns, so a new column is not forgotten. `ol_work_authors` has no non-key column and needs no update clause.
+- **Alternatives considered:**
+  - *A row hash stored in silver* (`sha2(concat_ws(...), 256)`), compared in the MERGE. The classic data warehouse pattern (SCD, Data Vault), one comparison for any number of columns, but a technical column in silver and in the model, and `concat_ws` skips nulls, so different rows can give the same hash unless nulls are replaced by a marker.
+- **Consequences:**
+  - A rerun on the same catalogue updates zero rows; with `=` instead of `<=>`, every row with a null column would count as changed and be rewritten at every run.
+  - The condition grows with the number of columns: fine for the few columns of the Gutenberg tables, a row hash would suit a wide table better.
+
+## D42. Records that disappear from the snapshot: hard delete
+
+- **Status:** accepted (step 5.3.2, 2026-12-16)
+- **Context:** after step 5.3.1, `ol_works`, `ol_authors` and `pg_books` insert and update but never delete, while the bridges already delete their missing pairs (D39) and ratings and reading log are rewritten from every dump (D3). A record can disappear for three reasons, all the same case for the MERGE (`WHEN NOT MATCHED BY SOURCE`): the source removed or merged it, it left the subset (a subject or a year changed), or it left the sample (`openlibrary_sample_percent` changed). `docs/requirements.md` asks no question about the history of deletions.
+- **Decision:** the MERGE of `ol_works`, `ol_authors` and `pg_books` deletes the rows that the source no longer holds (`whenNotMatchedBySourceDelete`), like the bridges. Silver mirrors the latest snapshot of the subset. A MERGE that deletes stops the run when its source is empty, because it would empty the table.
+- **Alternatives considered:**
+  - *Soft delete*: an `is_deleted` flag and the snapshot of the disappearance, set with `whenNotMatchedBySourceUpdate`. The history of deletions can be queried in silver even after `VACUUM`, and gold could keep its surrogate keys stable, but two more columns enter the model, every query and gold must filter the flag, a record that comes back must reset it, the delete of the bridges must be restricted (D39), and the kept works would have no events anyway (D3).
+- **Consequences:**
+  - One rule for the whole silver layer: the tables say what the source says now.
+  - The history stays in the Delta log: a deleted row can be read with time travel until `VACUUM` removes the old files (7 days of retention by default).
+  - Whether a gold dimension keeps the row of a record deleted in silver, to keep its surrogate key, is decided by the T-SQL MERGE of phase 7.
+  - A change of `openlibrary_sample_percent` or of the subset rules deletes the works that leave the sample or the subset, with their authors and pairs.
+  - The guard on an empty source protects against a wrong run (for example an empty staging table) that would otherwise delete every row; a real dump with zero records in the subset would stop too, and is investigated by hand.
+
+## D43. MERGE test on a synthetic second snapshot, declared as such
+
+- **Status:** accepted (step 5.3.3, 2026-12-16)
+- **Context:** step 5.3.3 tests the MERGE of steps 5.3.1 and 5.3.2 (D38 to D42) on real changes. Past Open Library dumps are on archive.org (about 5 GB more to download), the dump of the end of December should arrive in early January, and Project Gutenberg has no past snapshot (`docs/dataset.md`). Ingestion and staging always read the most recent date folder.
+- **Decision:** a test notebook builds a second snapshot by hand from the current one, with chosen changes that cover every rule (a new work, higher, lower and null revisions, works removed, an author removed from a work, Gutenberg rows unchanged, changed and with a column turned null), runs the MERGE and checks that the Delta metrics are exactly the expected ones. The data is declared as synthetic in the notebook and in `docs/metrics.md`.
+- **Alternatives considered:**
+  - *Two real Open Library dumps.* Real changes on real data, but the expected numbers are unknown, so the test only checks that the counts are plausible; the edge cases (lower or null revision) probably do not appear; staging would need a way to read a snapshot that is not the latest; Gutenberg would stay untested; and an earlier dump means about 5 GB more.
+- **Consequences:**
+  - The test is deterministic and can be rerun in seconds, also after a change of the MERGE code.
+  - A test notebook enters the repository, and `merge_table` must be reused without copying it.
+  - The first real new dump (expected in January, loaded by the pipeline of phase 9) is recorded in `docs/metrics.md` as the check on real changes.
+
+## D44. The MERGE test runs on copies in the schema `test` of `lh_silver`
+
+- **Status:** accepted (step 5.3.3, 2026-12-16)
+- **Context:** the test of D43 needs a first snapshot to merge the synthetic second one into. It can use the `dbo` tables themselves and undo the change, or copies.
+- **Decision:** the test notebook copies the `dbo` tables it needs into the schema `test` of `lh_silver` (first snapshot, real rows), builds the second snapshot from them, runs the MERGE on the copies and reads the metrics from their Delta history. It recreates the copies at every run and drops them at the end; it only ever drops tables of the schema `test`.
+- **Alternatives considered:**
+  - *Run the MERGE on the `dbo` tables, then `RESTORE TABLE ... TO VERSION AS OF` the version noted before the test.* It tests the real tables and shows `RESTORE` and time travel, but silver holds synthetic rows while the test runs, a test that stops before the restore leaves silver dirty until it is restored by hand, and every run adds test versions to the history of `dbo`.
+- **Consequences:**
+  - `dbo` is never touched: a failed test leaves silver clean, and the test can be rerun at any time.
+  - The test checks `merge_table` on copies; the function is the same one that loads `dbo`.
+  - The schema `test` exists only while the test runs, or after a failed run until the next one.
+
+## D45. Shared silver code in a notebook included with `%run`, `nb_silver_common`
+
+- **Status:** accepted (step 5.3.3, 2026-12-16); extended in the review of phase 5 (2026-12-17): `nb_staging_openlibrary` includes it too, and the helpers repeated in several notebooks (`bronze_path`, `latest_date_folder`, `staging_table` and their constants) moved there
+- **Context:** after step 5.3.1, `merge_table` exists in two almost equal copies, one in each silver notebook, and the test of D43 must run the same function, not a third copy.
+- **Decision:** the functions shared by the silver notebooks (`get_logger`, `merge_table`, `changed_condition`, `latest_revision` and the condition `NEWER_REVISION`) live in `nb_silver_common`, as D17 does for bronze. `nb_silver_gutenberg`, `nb_silver_openlibrary` and the test notebook include it with `%run nb_silver_common`. `merge_table` takes the update condition as a parameter: Open Library passes `NEWER_REVISION` (D40), Gutenberg passes `changed_condition` of its non-key columns (D41). It returns the counts of the MERGE, so the test can compare them.
+- **Alternatives considered:**
+  - *A Python wheel installed in a Fabric Environment.* Versioned, testable outside Fabric and reusable across workspaces, and Environments appear in job postings and in DP-700, but it adds an item to create, deploy and publish (minutes per publish), sessions with custom libraries start more slowly than the starter pool, and every change of a function means building and publishing the wheel again: much weight for four functions.
+- **Consequences:**
+  - One definition: the test runs the code that loads `dbo`.
+  - The silver notebooks depend on the name `nb_silver_common`, deployed to the same workspace; as in D17, it needs no default lakehouse.
+  - The two silver notebooks change after they were verified: rerunning them with unchanged counts is the check of the refactor, and of step 5.4.
+  - With more shared code, the natural next step is a wheel in an Environment.
+
+## D46. Open Library MERGE also updates a row with the same revision when a column differs
+
+- **Status:** accepted (review of phase 5, 2026-12-17); amends D40
+- **Context:** `ol_works` and `ol_authors` hold columns that silver computes, not the source: `first_publish_year`, `birth_year` and `death_year` (D34). With the update condition of D40, a matched row changes only when the source revision is higher or null. When a rule of silver changes (for example the year rule), the rows already in `dbo` keep the same revision, so the MERGE skips them: the log reports no new version and the table keeps the values of the old rule, with no error. Gutenberg does not have this gap, because it compares every column with `<=>` (D41). Found in the review of the phase 5 code.
+- **Decision:** the update condition of Open Library is the condition of D40, or the same revision with at least one column different under the null-safe equality `<=>`: `(s.revision > t.revision OR s.revision IS NULL OR t.revision IS NULL) OR (s.revision = t.revision AND NOT (s.c1 <=> t.c1 AND ...))`, over every column except the key and the revision. It is built by `revision_condition` in `nb_silver_common`.
+- **Alternatives considered:**
+  - *Rebuild `dbo` by hand after every change of a rule.* The condition of D40 stays as it is and the code stays simpler, but emptying the tables needs the confirmation of the owner every time, it is a manual step that is easy to forget, and nothing in the run says that it was forgotten.
+- **Consequences:**
+  - A rule change reaches `dbo` with the next run: the MERGE metrics show updates without a new dump, which is the expected sign of the change.
+  - A lower revision is still never applied, whatever its columns: an older dump cannot overwrite a newer record.
+  - A rerun with the same rules and the same snapshot still updates zero rows (only the null revisions of D40), so the load stays idempotent.
+  - The same columns are compared at every run: one more comparison per matched row, negligible for the subset and to be measured in phase 11.
+
+## D47. Ordinals are not a sign of a century in the Open Library year rule
+
+- **Status:** accepted (review of phase 5, 2026-12-17); amends D34
+- **Context:** D34 gives no year to a period of activity or a century, and recognised a century also by an ordinal number (`18th`). The review of phase 5 found that the ordinal also matches days: `9th April 1893` gave no year. Measured on the 1% sample of the dump of 2026-11-30 (`docs/metrics.md`): the ordinal alone excluded 0 values of `first_publish_date`, 15 of `birth_date` and 6 of `death_date`; 19 of them were dates with a year of 4 digits (13 births, 6 deaths), the other 2 were centuries without the word `century` (`4th`, `8th B.C.`).
+- **Decision:** the ordinal is removed from the rule. A century is still recognised by `cent` (`18th century`, `18th cent.`). A century written as an ordinal alone has 1 or 2 digits, so the rule of the year (3 or 4 digits) gives it no year anyway.
+- **Alternatives considered:**
+  - *Treat the ordinal as a century only when the text holds no number of 3 or 4 digits.* The same years in the tables, and `4th` and `8th B.C.` stay counted as centuries in the log, but the rule needs one more condition to explain, for two lines of log.
+- **Consequences:**
+  - 19 years come back on the 1% sample, about a hundred times as many on the full dump (phase 11).
+  - In the log of the year rule, a century written as an ordinal alone is counted as `no_year` instead of `activity_or_century`.
+  - With D46, rows already in `dbo` with one of these dates get the year at the next run, without a new dump.
+
+## D48. MERGE counts read from the MERGE commit, not from the last commit
+
+- **Status:** accepted (review of phase 5, 2026-12-17)
+- **Context:** `merge_table` of `nb_silver_common` (D45) reads the counts of the MERGE (inserted, updated, deleted) from the Delta history. It read the last commit of the table (`history(1)`) and took it for the MERGE. A commit that Delta writes right after the MERGE, such as an `OPTIMIZE` of auto compaction, would be read instead: it has no MERGE metrics, so the function would report 0 inserted, 0 updated and 0 deleted for a MERGE that changed rows, and the test of D43 would fail without a clear reason. Auto compaction is not enabled today; it is a setting to evaluate in phase 11. Found in the review of the phase 5 code.
+- **Decision:** after the MERGE, `merge_table` reads the history from the version read before the MERGE and takes the most recent commit with `operation = MERGE`. No such commit means that the MERGE changed no row.
+- **Alternatives considered:**
+  - *Keep `history(1)` and stop the run when its operation is not `MERGE`.* Almost no code to change and never a wrong count in silence, but with auto compaction enabled every load that writes would stop, and the fix would still be needed.
+- **Consequences:**
+  - The counts stay right if a later setting adds commits after the MERGE.
+  - With two writers merging into the same table at the same time, the counts of the other MERGE could be read: each silver table has one writer, the notebook that loads it, and the pipeline of phase 9 must keep it so.
+  - `history()` reads the whole commit history of the table: small for these tables; to be measured in phase 11.
+
+## D49. Open Library works and authors reduced to one row per key as soon as they are read
+
+- **Status:** accepted (review of phase 5, 2026-12-17)
+- **Context:** `latest_revision` keeps one row per key, the highest revision (D40). It ran only in the load cell, after the bridge and the subset filter had been built from every copy of a work. If a dump held two copies of a work with different authors or subjects, the bridge would join the authors of both copies and the subset would judge the older copy too, while `ol_works` kept only the newer one. Found in the review of the phase 5 code; on the dump of 2026-11-30 the load cell logged one row per key for the subset, so the case did not occur there.
+- **Decision:** `latest_revision` runs on works and authors right after they are parsed, in step 5.2.2. Every later step (years, bridge, events, subset, MERGE) reads one row per key.
+- **Alternatives considered:**
+  - *Deduplicate the bridge on its own, keeping the pairs of the newest copy of each work.* The rest of the notebook stays as it is, but the subset filter would still judge the older copies, and the same rule would live in two places.
+- **Consequences:**
+  - The bridge, the subset and `ol_works` always describe the same revision of a work.
+  - The counts of step 5.2.2 and later are taken after the deduplication; with one row per key in the dump they do not change.
+  - The window of `latest_revision` now runs on the whole sample, not only on the subset: a shuffle on the work key, to be measured in phase 11.
