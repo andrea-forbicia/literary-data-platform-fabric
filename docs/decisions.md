@@ -716,3 +716,17 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - Only the tails in the list are removed: a new one ("a Chronicle", "and Other Stories") stays, and shows up in the recall check of step 6.7, after which it can be added.
   - Spelling differences that remain after the cut ("defence" and "defense") lower the title similarity only a little (D53).
   - The rule applies to both sources, so a title with the same tail on both sides stays equal.
+
+## D57. Open Library sample raised from 1% to 5% for the evaluation of the matching
+
+- **Status:** accepted (phase 6, step 6.3, 2026-12-17)
+- **Context:** with `openlibrary_sample_percent` = 1 the subset holds 111 works, and 42 candidate pairs have a title similarity of at least 0.9 (`docs/metrics.md`, step 6.3). Step 6.6 checks at least 50 matches by hand, so the 1% sample cannot even feed it, and the threshold would be chosen on an empty band between 0.800 and 0.858 seen on 108 works. D31 foresaw it: the fraction must leave enough linked books to evaluate the entity resolution.
+- **Decision:** the default value of `openlibrary_sample_percent` in `vl_literary` becomes 5, for both workspaces. The staging tables do not change (D29): `nb_silver_openlibrary` and then `nb_silver_linking` are run again.
+- **Alternatives considered:**
+  - *10%.* About twice the matches and more pairs near the threshold, but every run of phase 6 is longer, it uses more of the trial capacity, and it moves towards the volume that the roadmap keeps for phase 11.
+  - *Keep 1% and evaluate in phase 11.* No rerun now, but step 6.6 would have fewer than 50 matches and the threshold would rest on a handful of pairs.
+- **Consequences:**
+  - The sample is nested: a work is in it when `xxhash64` of its key modulo 100 is below the percentage (D31), so the 5% sample holds every work of the 1% sample, and the pairs already read by hand stay.
+  - The silver MERGE inserts the new works, authors and bridge pairs and updates nothing else (D38 to D42); ratings and reading log are rewritten. The expected numbers (about 550 works, about 200 matches) are a proportion of the 1% run, not a measure.
+  - The counts of phase 5 in `docs/metrics.md` stay those of the 1% sample; the 5% runs are recorded as new rows.
+  - The main workspace gets 5% at its next deployment and run, after the merge of phase 6.
