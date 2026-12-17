@@ -27,7 +27,7 @@
 # Links the Project Gutenberg books to the Open Library works of the subset (phase 6).
 # 
 # - **Input:** tables `dbo.pg_books`, `dbo.pg_book_authors`, `dbo.ol_works`, `dbo.ol_work_authors` and `dbo.ol_authors` of the default lakehouse, `lh_silver`.
-# - **Output:** for now (steps 6.1 to 6.3) none: the normalised titles and author names, the candidate pairs of the blocking and their similarities stay in the session, and the run logs their counts. The table `dbo.work_book_links` is written from step 6.5.
+# - **Output:** for now (steps 6.1 to 6.3) none: the normalised titles and author names, the candidate pairs of the blocking, their similarities and the matches stay in the session, and the run logs their counts. The table `dbo.work_book_links` is written from step 6.5.
 # 
 # Normalisation rules (step 6.1), the same for both sources:
 # 
@@ -53,8 +53,9 @@
 # - the similarity of two normalised texts is `1 - levenshtein(a, b) / greatest(length(a), length(b))`: 1 for equal texts, 0 when no character can be kept;
 # - every candidate pair gets the similarity of the two titles and the similarity of the most similar pair of author names, over every author of the book (D50) and every author of the work, not only those of the shared block;
 # - the run logs the distribution of both similarities, the best title of each work, a few pairs with a partial title match and how often the years of the most similar authors agree; the weights of the score and the threshold are chosen on these numbers (D54);
-# - a pair is vetoed when a year of its most similar authors (birth or death) is known in both sources and differs by more than one year, and no year known in both agrees within one year; a missing year never vetoes a pair, and one agreeing year keeps it (D55);
-# - the score of a pair is `TITLE_WEIGHT * title similarity + (1 - TITLE_WEIGHT) * author similarity`, with `TITLE_WEIGHT` = 0.7 (D54); the run logs the distribution of the scores of the pairs not vetoed, the lowest scores among the pairs with title similarity >= 0.9 and the highest among the others, where the threshold will fall. The run logs how many pairs the veto discards and every pair with title similarity >= 0.9 that it discards or whose author similarity is below 0.9.
+# - a pair is vetoed when a year of its most similar authors (birth or death) is known in both sources and differs by more than one year, and no year known in both agrees within one year; a missing year never vetoes a pair, and one agreeing year keeps it (D55). The run logs how many pairs the veto discards and every pair with title similarity >= 0.9 that it discards or whose author similarity is below 0.9;
+# - the score of a pair is `TITLE_WEIGHT * title similarity + (1 - TITLE_WEIGHT) * author similarity`, with `TITLE_WEIGHT` = 0.7 (D54); the run logs the distribution of the scores of the pairs not vetoed, the lowest scores among the pairs with title similarity >= 0.9 and the highest among the others, where the threshold will fall;
+# - a pair is a match when it is not vetoed, its title similarity is at least `TITLE_MINIMUM` (0.9) and its score at least `SCORE_THRESHOLD` (0.8) (D54): the title decides whether it is the same work, the score with the author confirms the person. The run logs the matches, the works and books they link, how many works match several books and how many books match several works (the case of step 6.4), and the pairs that miss only one of the two thresholds.
 
 # CELL ********************
 
