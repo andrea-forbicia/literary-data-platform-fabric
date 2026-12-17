@@ -565,7 +565,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
 
 ## D45. Shared silver code in a notebook included with `%run`, `nb_silver_common`
 
-- **Status:** accepted (step 5.3.3, 2026-12-16)
+- **Status:** accepted (step 5.3.3, 2026-12-16); extended in the review of phase 5 (2026-12-17): `nb_staging_openlibrary` includes it too, and the helpers repeated in several notebooks (`bronze_path`, `latest_date_folder`, `staging_table` and their constants) moved there
 - **Context:** after step 5.3.1, `merge_table` exists in two almost equal copies, one in each silver notebook, and the test of D43 must run the same function, not a third copy.
 - **Decision:** the functions shared by the silver notebooks (`get_logger`, `merge_table`, `changed_condition`, `latest_revision` and the condition `NEWER_REVISION`) live in `nb_silver_common`, as D17 does for bronze. `nb_silver_gutenberg`, `nb_silver_openlibrary` and the test notebook include it with `%run nb_silver_common`. `merge_table` takes the update condition as a parameter: Open Library passes `NEWER_REVISION` (D40), Gutenberg passes `changed_condition` of its non-key columns (D41). It returns the counts of the MERGE, so the test can compare them.
 - **Alternatives considered:**
@@ -612,3 +612,15 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - The counts stay right if a later setting adds commits after the MERGE.
   - With two writers merging into the same table at the same time, the counts of the other MERGE could be read: each silver table has one writer, the notebook that loads it, and the pipeline of phase 9 must keep it so.
   - `history()` reads the whole commit history of the table: small for these tables; to be measured in phase 11.
+
+## D49. Open Library works and authors reduced to one row per key as soon as they are read
+
+- **Status:** accepted (review of phase 5, 2026-12-17)
+- **Context:** `latest_revision` keeps one row per key, the highest revision (D40). It ran only in the load cell, after the bridge and the subset filter had been built from every copy of a work. If a dump held two copies of a work with different authors or subjects, the bridge would join the authors of both copies and the subset would judge the older copy too, while `ol_works` kept only the newer one. Found in the review of the phase 5 code; on the dump of 2026-11-30 the load cell logged one row per key for the subset, so the case did not occur there.
+- **Decision:** `latest_revision` runs on works and authors right after they are parsed, in step 5.2.2. Every later step (years, bridge, events, subset, MERGE) reads one row per key.
+- **Alternatives considered:**
+  - *Deduplicate the bridge on its own, keeping the pairs of the newest copy of each work.* The rest of the notebook stays as it is, but the subset filter would still judge the older copies, and the same rule would live in two places.
+- **Consequences:**
+  - The bridge, the subset and `ol_works` always describe the same revision of a work.
+  - The counts of step 5.2.2 and later are taken after the deduplication; with one row per key in the dump they do not change.
+  - The window of `latest_revision` now runs on the whole sample, not only on the subset: a shuffle on the work key, to be measured in phase 11.

@@ -73,12 +73,12 @@
 # - authors, bridge pairs and events follow the works: only the authors named by the works of the subset, the pairs and the events of those works. The events of works missing from the works dump are dropped too, and counted (D37 amends D36);
 # - the subsets stay in memory (cached) for the incremental load of step 5.3.
 #
-# Load rules (steps 5.3.1 and 5.3.2, D3, D38 to D40, D42, D46); `merge_table`, `latest_revision` and `revision_condition` come from `nb_silver_common` (D45):
+# Load rules (steps 5.3.1 and 5.3.2, D3, D38 to D40, D42, D46, D49); `merge_table`, `latest_revision` and `revision_condition` come from `nb_silver_common` (D45):
 #
-# - works and authors keep one row per key, the highest revision, then the latest `last_modified`; the MERGE on the key inserts the new keys and updates a matched row only when the source revision is higher, when one of the two revisions is null (D40), or when the revisions are equal and a column differs with `<=>`, as after a change of a rule of silver (D46); a lower revision is never applied;
+# - works and authors keep one row per key, the highest revision, then the latest `last_modified`, as soon as they are read, so the bridge and the subset use the same revision as the MERGE (D49); the MERGE on the key inserts the new keys and updates a matched row only when the source revision is higher, when one of the two revisions is null (D40), or when the revisions are equal and a column differs with `<=>`, as after a change of a rule of silver (D46); a lower revision is never applied;
 # - every MERGE deletes the rows that the source no longer holds, whether the source removed them or they left the subset or the sample (D39, D42): silver mirrors the latest snapshot, and the history stays in the Delta log. An empty source stops the run instead of emptying the table;
 # - the bridge is merged whole on the pair (D39);
-# - ratings and reading log have no key: they are rewritten from every dump, without `overwriteSchema` (D3);
+# - ratings and reading log have no key: they are rewritten from every dump, without `overwriteSchema` (D3); an empty subset of events stops the run instead of emptying the table, as for the MERGE (D42);
 # - the columns are those of `docs/data-model.md`: the subjects and author keys of the works and the snapshot are not written.
 
 # CELL ********************
@@ -101,7 +101,6 @@ from pyspark.sql import Column, DataFrame
 from pyspark.sql import functions as F
 from pyspark.sql import types as T
 
-STAGING_SCHEMA = "staging"  # Delta copy of the dumps, written by nb_staging_openlibrary (D28, D33)
 REJECTED_TABLE = f"{STAGING_SCHEMA}.ol_rejected"  # unreadable records (D32)
 
 # Silver tables in the default lakehouse, lh_silver, with the columns of docs/data-model.md (step 5.3.1).
@@ -163,11 +162,6 @@ SHELVES = ["Want to Read", "Currently Reading", "Already Read", "Stopped Reading
 
 # Columns of staging.ol_rejected: the fields of the dump as text, the reason and the snapshot (D32).
 REJECTED_COLUMNS = ["dump", "type", "key", "revision", "last_modified", "json", "reason", "snapshot"]
-
-
-def staging_table(dump_name: str) -> str:
-    """Name of the staging table of a dump, for example staging.ol_reading_log_raw."""
-    return f"{STAGING_SCHEMA}.ol_{dump_name.replace('-', '_')}_raw"
 
 
 def in_sample(df: DataFrame, sample_percent: int, key_column: str = "work_key") -> DataFrame:
@@ -402,7 +396,8 @@ works_parsed = parse_json(keep_type(works_sample, WORK_TYPE, "works", logger), W
 log_reasons(works_parsed, "works", logger)
 
 works_readable = works_parsed.filter(F.col("reason").isNull())
-works = (
+# One row per key before every next step (D40, D49): the bridge, the subset and the MERGE all see the same revision.
+works = latest_revision(
     works_readable
     .select(
         F.col("key").alias("work_key"),
@@ -413,8 +408,8 @@ works = (
         F.col("doc.authors.author.key").alias("author_keys"),   # array of the author keys, in source order
         *typed_metadata(),
         F.col("snapshot"),
-    )
-    .cache()  # used by every next step of 5.2
+    ),
+    "work_key", "works", logger,  # the result is cached: used by every next step of 5.2
 )
 count_not_converted(works_readable, "works", logger)
 
@@ -458,7 +453,7 @@ authors_parsed = parse_json(keep_type(authors_sample, AUTHOR_TYPE, "authors", lo
 log_reasons(authors_parsed, "authors", logger)
 
 authors_readable = authors_parsed.filter(F.col("reason").isNull())
-authors = (
+authors = latest_revision(  # one row per key, as for the works (D40, D49)
     authors_readable
     .select(
         F.col("key").alias("author_key"),
@@ -469,8 +464,8 @@ authors = (
         year_from_text(F.col("doc.death_date"), max_year).alias("death_year"),
         *typed_metadata(),
         F.col("snapshot"),
-    )
-    .cache()  # used by every next step of 5.2
+    ),
+    "author_key", "authors", logger,  # the result is cached: used by every next step of 5.2
 )
 count_not_converted(authors_readable, "authors", logger)
 
@@ -657,13 +652,11 @@ for row in written.groupBy("dump", "reason").count().orderBy("dump", "reason").c
 # Every MERGE deletes the rows that the subset no longer holds (D39, D42).
 logger.info("Loading the dbo tables from snapshot %s", snapshot)
 
-# Works and authors: one row per key, then a MERGE that updates more recent revisions (D40), and rows with the same
-# revision whose columns differ, as after a change of a rule of silver (D46).
-works_latest = latest_revision(subset_works.select(*WORK_COLUMNS), "work_key", "works", logger)
-merge_table(works_latest, WORKS_TABLE, ["work_key"], logger,
+# Works and authors, already one row per key (D49): a MERGE that updates more recent revisions (D40), and rows with
+# the same revision whose columns differ, as after a change of a rule of silver (D46).
+merge_table(subset_works.select(*WORK_COLUMNS), WORKS_TABLE, ["work_key"], logger,
             update_condition=revision_condition([c for c in WORK_COLUMNS if c not in ("work_key", "revision")]))
-authors_latest = latest_revision(subset_authors.select(*AUTHOR_COLUMNS), "author_key", "authors", logger)
-merge_table(authors_latest, AUTHORS_TABLE, ["author_key"], logger,
+merge_table(subset_authors.select(*AUTHOR_COLUMNS), AUTHORS_TABLE, ["author_key"], logger,
             update_condition=revision_condition([c for c in AUTHOR_COLUMNS if c not in ("author_key", "revision")]))
 
 # Bridge: the pair is the whole row, so there is nothing to update (D39).
@@ -672,8 +665,11 @@ merge_table(subset_work_authors.select("work_key", "author_key"), WORK_AUTHORS_T
 
 # Events: no key, so a full overwrite from every dump (D3). No overwriteSchema: a change of columns or types
 # makes the write fail instead of replacing the schema.
+# An empty source stops the run instead of emptying the table, as for the MERGE (D42).
 for events, columns, table in [(subset_ratings, RATING_COLUMNS, RATINGS_TABLE),
                                (subset_reading_log, READING_LOG_COLUMNS, READING_LOG_TABLE)]:
+    if events.isEmpty():
+        raise ValueError(f"{table}: no events in the subset, the overwrite would empty the table (D42)")
     events.select(*columns).write.format("delta").mode("overwrite").saveAsTable(table)
     logger.info("%s written: %s rows", table, spark.table(table).count())
 

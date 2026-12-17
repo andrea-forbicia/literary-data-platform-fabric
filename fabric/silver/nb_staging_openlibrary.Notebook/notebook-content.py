@@ -28,6 +28,8 @@
 #
 # - **Input:** the dumps named in `openlibrary_dump_names` of `vl_literary`, as `ol_dump_<name>_<date>.txt.gz` in the most recent date folder of `Files/openlibrary/` of `lh_bronze`, read through a OneLake path built at run time from the IDs of the workspace and of `lh_bronze` (D22).
 # - **Output:** one table per dump in the schema `staging` of the default lakehouse, `lh_silver`, for example `staging.ol_works_raw` (D28).
+# 
+# The bronze path, the date folder and the staging names come from `nb_silver_common`, included with `%run` (D45).
 #
 # Staging rules:
 #
@@ -41,17 +43,23 @@
 
 # CELL ********************
 
+%run nb_silver_common
+
+# METADATA ********************
+
+# META {
+# META   "language": "python",
+# META   "language_group": "synapse_pyspark"
+# META }
+
+# CELL ********************
+
 import logging
 import math
-import re
 import time
 
 import notebookutils
 from pyspark.sql import functions as F
-
-BRONZE_LAKEHOUSE = "lh_bronze"  # same name in every workspace: the deployment creates it (D22)
-DATE_FOLDER = re.compile(r"\d{4}-\d{2}-\d{2}")  # date folders of bronze (D16)
-STAGING_SCHEMA = "staging"      # Delta copy of the dumps, in the default lakehouse, lh_silver (D28)
 
 BYTES_PER_PARTITION = 128 * 1024 * 1024  # of compressed file (D30)
 
@@ -62,37 +70,6 @@ DUMP_COLUMNS = {
     "authors": ["type", "key", "revision", "last_modified", "json"],
     "works": ["type", "key", "revision", "last_modified", "json"],
 }
-
-
-def get_logger(name: str) -> logging.Logger:
-    """Return a logger that prints every line once."""
-    logger = logging.getLogger(name)
-    logger.setLevel(logging.INFO)
-    logger.propagate = False  # Fabric already configures the root logger: avoid printing every line twice
-    if not logger.handlers:
-        handler = logging.StreamHandler()
-        handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
-        logger.addHandler(handler)
-    return logger
-
-
-def bronze_path(workspace_id: str, lakehouse_id: str, relative_path: str) -> str:
-    """OneLake path of a file of lh_bronze, from IDs only: OneLake does not accept IDs and names mixed (D22)."""
-    return f"abfss://{workspace_id}@onelake.dfs.fabric.microsoft.com/{lakehouse_id}/{relative_path}"
-
-
-def latest_date_folder(folder: str) -> str:
-    """Name of the most recent date folder: ISO dates sort as text."""
-    dates = sorted(item.name.rstrip("/") for item in notebookutils.fs.ls(folder)
-                   if item.isDir and DATE_FOLDER.fullmatch(item.name.rstrip("/")))
-    if not dates:
-        raise FileNotFoundError(f"No date folder in {folder}: run nb_bronze_openlibrary first")
-    return dates[-1]
-
-
-def staging_table(dump_name: str) -> str:
-    """Name of the staging table of a dump, for example staging.ol_reading_log_raw."""
-    return f"{STAGING_SCHEMA}.ol_{dump_name.replace('-', '_')}_raw"
 
 
 def copy_dump_to_staging(path: str, size: int, columns: list, snapshot: str, table: str,
@@ -147,7 +124,7 @@ bronze_id = notebookutils.lakehouse.get(BRONZE_LAKEHOUSE, workspace_id)["id"]  #
 logger.info("%s has ID %s", BRONZE_LAKEHOUSE, bronze_id)
 
 source_folder = bronze_path(workspace_id, bronze_id, variables.bronze_openlibrary_path)  # .../Files/openlibrary
-snapshot = latest_date_folder(source_folder)
+snapshot = latest_date_folder(source_folder, "nb_bronze_openlibrary")
 dump_names = [name.strip() for name in variables.openlibrary_dump_names.split(",") if name.strip()]
 
 # Every dump of the run must come from the same monthly snapshot: a missing file stops the run before any copy.

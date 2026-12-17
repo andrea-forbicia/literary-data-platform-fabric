@@ -12,7 +12,7 @@
 
 # # nb_silver_common
 # 
-# Functions shared by the notebooks of the silver layer (D45). It is not run on its own: `nb_silver_gutenberg`, `nb_silver_openlibrary` and `nb_test_silver_merge` include it with `%run nb_silver_common`, so the functions are defined in the session of that notebook and use its default lakehouse, `lh_silver`.
+# Functions shared by the notebooks of the silver layer (D45). It is not run on its own: `nb_staging_openlibrary`, `nb_silver_gutenberg`, `nb_silver_openlibrary` and `nb_test_silver_merge` include it with `%run nb_silver_common`, so the functions are defined in the session of that notebook and use its default lakehouse, `lh_silver`.
 # 
 # - **Input:** none.
 # - **Output:** none; it only defines functions and constants.
@@ -21,16 +21,22 @@
 # 
 # - the MERGE is written with the Delta Python API, and a table that does not exist is created empty first, so the first load is a MERGE too (D38);
 # - a matched row is updated only when the update condition holds: a higher revision, a null one, or the same revision with a column that differs, for Open Library (D40, D46); a column that differs with the null-safe equality `<=>` for Gutenberg (D41). Without a condition, matched rows are left as they are;
-# - every MERGE deletes the rows that the source no longer holds (D39, D42), and an empty source stops the run instead of emptying the table;
+# - every MERGE deletes the rows that the source no longer holds (D39, D42), and an empty source stops the run instead of emptying the table; a source row with a null key stops the run too, because it would never match and would be inserted again at every run;
 # - the counts of the MERGE are read from the Delta history of the table, from the most recent `MERGE` commit after the version read before the MERGE, so a commit written right after it (for example an `OPTIMIZE` of auto compaction) is not taken for it (D48); they are logged and returned. A MERGE that changes no row writes no new version.
 
 # CELL ********************
 
 import logging
+import re
 
+import notebookutils
 from delta.tables import DeltaTable
 from pyspark.sql import DataFrame, Window
 from pyspark.sql import functions as F
+
+BRONZE_LAKEHOUSE = "lh_bronze"  # same name in every workspace: the deployment creates it (D22)
+DATE_FOLDER = re.compile(r"\d{4}-\d{2}-\d{2}")  # date folders of bronze (D16, D20)
+STAGING_SCHEMA = "staging"      # Delta copy of the Open Library dumps in lh_silver (D28, D33)
 
 # A matched row is updated when the source has a higher revision, or when one of the two is unknown (D40).
 # Without the IS NULL tests, a comparison with null gives null, which the MERGE treats as false.
@@ -47,6 +53,29 @@ def get_logger(name: str) -> logging.Logger:
         handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
         logger.addHandler(handler)
     return logger
+
+
+def bronze_path(workspace_id: str, lakehouse_id: str, relative_path: str) -> str:
+    """OneLake path of a file of lh_bronze (D22).
+
+    OneLake accepts a workspace and an item both as IDs or both as names, never mixed
+    (error FriendlyNameSupportDisabled). IDs are used: names may contain spaces.
+    """
+    return f"abfss://{workspace_id}@onelake.dfs.fabric.microsoft.com/{lakehouse_id}/{relative_path}"
+
+
+def latest_date_folder(folder: str, producer: str) -> str:
+    """Name of the most recent date folder: ISO dates sort as text. producer is the notebook that fills folder."""
+    dates = sorted(item.name.rstrip("/") for item in notebookutils.fs.ls(folder)
+                   if item.isDir and DATE_FOLDER.fullmatch(item.name.rstrip("/")))
+    if not dates:
+        raise FileNotFoundError(f"No date folder in {folder}: run {producer} first")
+    return dates[-1]
+
+
+def staging_table(dump_name: str) -> str:
+    """Name of the staging table of an Open Library dump, for example staging.ol_reading_log_raw."""
+    return f"{STAGING_SCHEMA}.ol_{dump_name.replace('-', '_')}_raw"
 
 
 def changed_condition(columns: list) -> str:
@@ -96,7 +125,8 @@ def merge_table(source: DataFrame, table: str, keys: list, logger: logging.Logge
     update_condition limits the update of matched rows (D40, D41); without it, matched rows are left as they are.
     The rows of the table that the source no longer holds are deleted (D39, D42). A MERGE that deletes would
     empty the table with an empty source, so an empty source stops the run.
-    A null key never matches, so its row would be inserted again at every run: the source must have none.
+    A null key never matches, so its row would be inserted again at every run: a source row with a null key stops
+    the run.
     A source column missing from the table makes the MERGE fail: the schema is not changed silently.
     The counts come from the most recent MERGE commit after the version read before it, not from the last commit:
     a commit that Delta writes right after the MERGE, such as an OPTIMIZE of auto compaction, has no MERGE metrics
@@ -104,6 +134,9 @@ def merge_table(source: DataFrame, table: str, keys: list, logger: logging.Logge
     """
     if source.isEmpty():
         raise ValueError(f"{table}: empty source, the MERGE would delete every row (D42)")
+    null_keys = source.filter(" OR ".join(f"{key} IS NULL" for key in keys)).count()
+    if null_keys:
+        raise ValueError(f"{table}: {null_keys} source rows with a null key, which would be inserted at every run")
     DeltaTable.createIfNotExists(spark).tableName(table).addColumns(source.schema).execute()
     before = DeltaTable.forName(spark, table).history(1).first()["version"]
 

@@ -72,15 +72,11 @@
 
 # CELL ********************
 
-import re
-
 import notebookutils
 from pyspark.sql import functions as F
 from pyspark.sql import types as T
 
-BRONZE_LAKEHOUSE = "lh_bronze"  # same name in every workspace: the deployment creates it (D22)
 CATALOG_FILE = "pg_catalog.csv.gz"
-DATE_FOLDER = re.compile(r"\d{4}-\d{2}-\d{2}")  # date folders of bronze (D16, D20)
 
 # Records of the snapshot measured in docs/dataset.md: a different count on the same file means a wrong read (D23).
 REFERENCE_SNAPSHOT = "2026-11-08"
@@ -115,24 +111,6 @@ CATALOG_SCHEMA = T.StructType([
     T.StructField("locc", T.StringType()),
     T.StructField("bookshelves", T.StringType()),
 ])
-
-
-def bronze_path(workspace_id: str, lakehouse_id: str, relative_path: str) -> str:
-    """OneLake path of a file of lh_bronze (D22).
-
-    OneLake accepts a workspace and an item both as IDs or both as names, never mixed
-    (error FriendlyNameSupportDisabled). IDs are used: names may contain spaces.
-    """
-    return f"abfss://{workspace_id}@onelake.dfs.fabric.microsoft.com/{lakehouse_id}/{relative_path}"
-
-
-def latest_date_folder(folder: str) -> str:
-    """Name of the most recent date folder: ISO dates sort as text."""
-    dates = sorted(item.name.rstrip("/") for item in notebookutils.fs.ls(folder)
-                   if item.isDir and DATE_FOLDER.fullmatch(item.name.rstrip("/")))
-    if not dates:
-        raise FileNotFoundError(f"No date folder in {folder}: run nb_bronze_gutenberg first")
-    return dates[-1]
 
 
 def clean_text(column: str):
@@ -172,7 +150,7 @@ bronze_id = notebookutils.lakehouse.get(BRONZE_LAKEHOUSE, workspace_id)["id"]  #
 logger.info("%s has ID %s", BRONZE_LAKEHOUSE, bronze_id)
 
 source_folder = bronze_path(workspace_id, bronze_id, variables.bronze_gutenberg_path)  # .../Files/gutenberg
-snapshot = latest_date_folder(source_folder)
+snapshot = latest_date_folder(source_folder, "nb_bronze_gutenberg")
 catalog_path = f"{source_folder}/{snapshot}/{CATALOG_FILE}"
 logger.info("Reading %s", catalog_path)
 

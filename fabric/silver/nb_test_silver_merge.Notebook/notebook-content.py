@@ -35,7 +35,7 @@
 # - **Open Library bridge** (D39): the pairs of the removed works deleted; one author removed from a work with two or more authors, only that pair deleted; one pair of the new work inserted;
 # - **Gutenberg books** (D41, D42): one new book (`ebook_id` -1, which no real book has); one changed title, updated; one language turned null, updated; one language null in both snapshots, not updated (null-safe equality); two books removed, deleted;
 # - **Gutenberg authors** (D39, D41): the entries of the removed books deleted; one changed name, updated; one entry of the new book inserted;
-# - **every table**: the same second snapshot merged again changes nothing and writes no new version (idempotence), except the work with a null revision, rewritten at every run as D40 accepts; an empty source stops the MERGE and leaves the table as it is (D42).
+# - **every table**: the same second snapshot merged again changes nothing and writes no new version (idempotence), except the work with a null revision, rewritten at every run as D40 accepts; an empty source, or a source row with a null key, stops the MERGE and leaves the table as it is (D42). When the `dbo` tables are too small to provide a case, the run stops at once with a message that says which one.
 # 
 # The second snapshot is built from the `dbo` tables, never from the copies it is merged into: a source that reads its own target would be recomputed after the MERGE and change again at every run.
 # 
@@ -108,16 +108,24 @@ def changed(text):
     return None if text is None else text + SUFFIX
 
 
+def require(condition: bool, message: str) -> None:
+    """Stop with a clear message when the dbo tables cannot provide a case of the synthetic snapshot."""
+    if not condition:
+        raise ValueError(f"The dbo tables cannot provide the synthetic second snapshot: {message}")
+
+
 def check_guard(source, table: str, keys: list, update_condition: str) -> None:
-    """An empty source must stop the MERGE and leave the table as it is (D42)."""
+    """An empty source, or a source row with a null key, must stop the MERGE and leave the table as it is (D42)."""
     rows = spark.table(table).count()
-    try:
-        merge_table(source.limit(0), table, keys, logger, update_condition=update_condition)
-        check(f"{table}, empty source stops the MERGE", "no error", "ValueError")
-    except ValueError as error:
-        logger.info("Expected error: %s", error)
-        check(f"{table}, empty source stops the MERGE", "ValueError", "ValueError")
-    check(f"{table}, rows after the empty source", spark.table(table).count(), rows)
+    null_key = source.limit(1).withColumn(keys[0], F.lit(None).cast(source.schema[keys[0]].dataType))
+    for case, bad_source in [("empty source", source.limit(0)), ("null key", null_key)]:
+        try:
+            merge_table(bad_source, table, keys, logger, update_condition=update_condition)
+            check(f"{table}, {case} stops the MERGE", "no error", "ValueError")
+        except ValueError as error:
+            logger.info("Expected error: %s", error)
+            check(f"{table}, {case} stops the MERGE", "ValueError", "ValueError")
+    check(f"{table}, rows after the empty source and the null key", spark.table(table).count(), rows)
 
 
 logger.info("SYNTHETIC DATA: the second snapshot of this test is built by hand (D43)")
@@ -149,8 +157,10 @@ first = {row["work_key"]: row for row in works.collect()}  # the first snapshot,
 pair_counts = {row["work_key"]: row["count"] for row in pairs.groupBy("work_key").count().collect()}
 
 work_keys = sorted(first)
-multi_author = next(key for key in work_keys if pair_counts.get(key, 0) >= 2)  # loses one author
+multi_author = next((key for key in work_keys if pair_counts.get(key, 0) >= 2), None)  # loses one author
+require(multi_author is not None, "no work with two or more authors in dbo.ol_works")
 others = [key for key in work_keys if key != multi_author and first[key]["revision"] is not None]
+require(len(others) >= 7, f"{len(others)} works with a revision besides the one losing an author, 7 needed")
 higher, lower, null_revision, removed, same_revision = others[0:2], others[2], others[3], others[4:6], others[6]
 logger.info("Works: higher %s, lower %s, null revision %s, removed %s, same revision with a changed year %s, "
             "author removed from %s", higher, lower, null_revision, removed, same_revision, multi_author)
@@ -246,6 +256,7 @@ books = spark.table(f"{SOURCE_SCHEMA}.pg_books").cache()  # from dbo, as for the
 ebook = F.col("ebook_id")
 picked = [row["ebook_id"] for row in books.filter(F.col("title").isNotNull() & F.col("language").isNotNull())
           .orderBy("ebook_id").limit(5).collect()]
+require(len(picked) == 5, f"{len(picked)} books with a title and a language in dbo.pg_books, 5 needed")
 title_changed, language_nulled, null_both, *removed_books = picked
 logger.info("Books: title changed %s, language turned null %s, language null in both snapshots %s, removed %s",
             title_changed, language_nulled, null_both, removed_books)
@@ -283,6 +294,7 @@ entry_rows = entries.count()
 position = F.col("author_position")
 renamed = entries.filter(~ebook.isin(removed_books) & F.col("name").isNotNull()) \
                  .orderBy("ebook_id", "author_position").first()
+require(renamed is not None, "no author entry with a name outside the removed books in dbo.pg_book_authors")
 is_renamed = (ebook == renamed["ebook_id"]) & (position == renamed["author_position"])
 entries_second = (
     entries
