@@ -686,3 +686,15 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - One number per pair: it is stored in `work_book_links.score` and ranks the matches of step 6.4.
   - A high author similarity can still lift a mediocre title above the threshold. The weight of the title limits this; the precision check of step 6.6 measures what is left.
   - One threshold to move to trade precision against recall.
+
+## D55. The years of the authors are a veto, not a part of the score
+
+- **Status:** accepted (phase 6, step 6.3, 2026-12-17)
+- **Context:** the most similar pair of authors of a candidate pair (D53) can have a birth and a death year in both sources. On the 1% sample (`docs/metrics.md`, step 6.3) the birth years agree within one year in 39 of the 40 pairs with title similarity >= 0.9, and in 2,532 of the 9,384 candidate pairs with both years; the death years in 39 of 39 and 2,590 of 8,397. The years tell apart different people with a similar name, which the Soundex blocking lets through (D52).
+- **Decision:** a pair is discarded, whatever its score, when the birth years or the death years of its most similar authors are both known and differ by more than one year. A missing year never discards a pair. The tolerance of one year covers the uncertain years that both sources keep (D27, D34) and dates given in different calendars or by different references.
+- **Alternatives considered:**
+  - *A third component of the weighted score* (1 when the years agree, 0 when they do not, a neutral value when one is missing). No hard cut, so a wrong year only lowers the score, but it adds a second weight to tune on few true matches, needs an arbitrary value for a missing year, and an agreeing year lifts the pairs of the same author with another title, the case that D54 wants to keep below the threshold.
+- **Consequences:**
+  - The weighted score of D54 stays with two components and one weight.
+  - A wrong year in one source loses a true match for good: the run logs every pair with title similarity >= 0.9 that the veto discards, and the precision and recall checks of steps 6.6 and 6.7 count them.
+  - The years compared are those of the most similar pair of authors, not of every author of the book and of the work.
