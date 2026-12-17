@@ -51,7 +51,8 @@
 #
 # - the similarity of two normalised texts is `1 - levenshtein(a, b) / greatest(length(a), length(b))`: 1 for equal texts, 0 when no character can be kept;
 # - every candidate pair gets the similarity of the two titles and the similarity of the most similar pair of author names, over every author of the book (D50) and every author of the work, not only those of the shared block;
-# - the run logs the distribution of both similarities, the best title of each work, a few pairs with a partial title match and how often the years of the most similar authors agree; the weights of the score and the threshold are chosen on these numbers (D54).
+# - the run logs the distribution of both similarities, the best title of each work, a few pairs with a partial title match and how often the years of the most similar authors agree; the weights of the score and the threshold are chosen on these numbers (D54);
+# - a pair is vetoed when the birth years or the death years of its most similar authors are both known and differ by more than one year; a missing year never vetoes a pair (D55). The run logs how many pairs the veto discards and every pair with title similarity >= 0.9 that it discards or whose author similarity is below 0.9.
 
 # CELL ********************
 
@@ -95,6 +96,7 @@ SUBTITLE = r"(?s)[:;\r\n].*$"           # from the first colon, semicolon or lin
 LEADING_ARTICLE = r"^(?:the|a|an) "     # English articles, at the start of a normalised title
 NAME_SUFFIX = r"(?i)^(?:jr|sr|ii|iii|iv)\.?$"
 NON_ASCII = r"[^\x00-\x7F]"
+YEAR_TOLERANCE = 1                      # years of the same author may differ by this much (D55)
 
 
 def normalize(text: Column) -> Column:
@@ -182,9 +184,18 @@ def log_year_agreement(df: DataFrame, year: str, label: str, logger: logging.Log
     both = pg.isNotNull() & ol.isNotNull()
     row = df.agg(F.count(F.lit(1)).alias("pairs"),
                  F.count(F.when(both, 1)).alias("both"),
-                 F.count(F.when(both & (F.abs(pg - ol) <= 1), 1)).alias("agree")).first()
-    logger.info("%s, %s: %s pairs, %s with the year in both sources, %s of them within one year, %s further apart",
-                label, year, row["pairs"], row["both"], row["agree"], row["both"] - row["agree"])
+                 F.count(F.when(both & (F.abs(pg - ol) <= YEAR_TOLERANCE), 1)).alias("agree")).first()
+    logger.info("%s, %s: %s pairs, %s with the year in both sources, %s of them within %s year, %s further apart",
+                label, year, row["pairs"], row["both"], row["agree"], YEAR_TOLERANCE, row["both"] - row["agree"])
+
+
+def year_conflict() -> Column:
+    """True when the birth years or the death years of the most similar authors are both known and differ by more
+    than YEAR_TOLERANCE (D55). A missing year gives False, never null: the pair is kept."""
+    conflicts = [F.col(f"pg_{year}").isNotNull() & F.col(f"ol_{year}").isNotNull()
+                 & (F.abs(F.col(f"pg_{year}") - F.col(f"ol_{year}")) > YEAR_TOLERANCE)
+                 for year in ("birth_year", "death_year")]
+    return conflicts[0] | conflicts[1]
 
 # METADATA ********************
 
@@ -394,6 +405,35 @@ logger.info("Partial title matches (0.5 to 0.9), most similar first: %s",
 for year in ("birth_year", "death_year"):
     log_year_agreement(similarities, year, "All candidate pairs", logger)
     log_year_agreement(similarities.filter(high_title), year, "Pairs with title similarity >= 0.9", logger)
+
+# METADATA ********************
+
+# META {
+# META   "language": "python",
+# META   "language_group": "synapse_pyspark"
+# META }
+
+# CELL ********************
+
+# Step 6.3: veto on the years of the most similar authors (D55). The veto is a column, not a filter, so the vetoed
+# pairs stay visible for the checks of steps 6.6 and 6.7.
+vetoed = similarities.withColumn("year_conflict", year_conflict()).cache()
+
+veto = vetoed.agg(
+    F.count(F.when(F.col("year_conflict"), 1)).alias("all"),
+    F.count(F.when(F.col("year_conflict") & high_title, 1)).alias("title_high"),
+    F.count(F.when(F.col("year_conflict") & ~high_title & high_author, 1)).alias("author_only")).first()
+logger.info("Year veto: %s of %s pairs vetoed; %s with title similarity >= 0.9, %s with only the author >= 0.9",
+            veto["all"], vetoed.count(), veto["title_high"], veto["author_only"])
+
+# The pairs with an equal or almost equal title that a weak author or the veto may lose: each one is checked by
+# hand before the weight and the threshold are chosen.
+to_check = (vetoed.filter(high_title & (F.col("year_conflict") | ~high_author))
+            .orderBy("work_key", "ebook_id").collect())
+logger.info("Pairs with title similarity >= 0.9 and a year conflict or an author similarity below 0.9: %s",
+            [(row["work_key"], row["ebook_id"], row["ol_title_raw"], row["pg_title_raw"], row["ol_name"],
+              row["pg_name"], round(row["author_similarity"], 2), (row["ol_birth_year"], row["ol_death_year"]),
+              (row["pg_birth_year"], row["pg_death_year"]), row["year_conflict"]) for row in to_check])
 
 # METADATA ********************
 
