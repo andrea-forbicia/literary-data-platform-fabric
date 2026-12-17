@@ -65,7 +65,7 @@
 # Load (step 6.5, D59):
 #
 # - `dbo.work_book_links` holds `work_key`, `ebook_id`, `score` and `match_rule`, the rule that produced the pair, built from the constants of this notebook;
-# - the table is overwritten in full at every run, because it is derived in full from silver and the rules; the schema is not overwritten, so a different schema makes the write fail;
+# - the table is overwritten in full at every run, because it is derived in full from silver and the rules: it is created empty when missing, then its rows are replaced with `writeTo(...).overwrite`, which keeps the schema of the table, so a different schema makes the write fail (`saveAsTable` with `mode("overwrite")` would replace the table with its schema);
 # - an empty result, a null key or a repeated (`work_key`, `ebook_id`) pair stops the run before the write;
 # - after the write, the new version is compared with the previous one through Delta time travel: the run logs the pairs added, removed and with a changed score.
 
@@ -632,18 +632,22 @@ if checks["pairs"] != checks["rows"]:
     raise ValueError(f"{LINKS_TABLE}: {checks['rows']} rows for {checks['pairs']} pairs, a pair is repeated")
 
 # Version read before the write, for the comparison by time travel; None when the table does not exist yet.
-before = (DeltaTable.forName(spark, LINKS_TABLE).history(1).first()["version"]
-          if spark.catalog.tableExists(LINKS_TABLE) else None)
+existed = spark.catalog.tableExists(LINKS_TABLE)
+before = DeltaTable.forName(spark, LINKS_TABLE).history(1).first()["version"] if existed else None
 
-# Without overwriteSchema, a schema different from the table's makes the write fail instead of replacing it.
-output.write.format("delta").mode("overwrite").saveAsTable(LINKS_TABLE)
+# The table is created empty with the schema of output when it does not exist, then its rows are replaced with
+# writeTo(...).overwrite: an overwrite of the rows that keeps the table and enforces its schema, so a different
+# schema makes the write fail. saveAsTable with mode("overwrite") would run CREATE OR REPLACE TABLE AS SELECT,
+# which replaces the schema too.
+DeltaTable.createIfNotExists(spark).tableName(LINKS_TABLE).addColumns(output.schema).execute()
+output.writeTo(LINKS_TABLE).overwrite(F.lit(True))
 
 after = DeltaTable.forName(spark, LINKS_TABLE).history(1).first()
 new = spark.table(LINKS_TABLE)
 logger.info("%s: %s version %s, %s rows, rule %s", LINKS_TABLE, after["operation"], after["version"], new.count(),
             MATCH_RULE)
 
-if before is None:
+if not existed:
     logger.info("%s: created, no previous version to compare", LINKS_TABLE)
 else:
     old = spark.sql(f"SELECT * FROM {LINKS_TABLE} VERSION AS OF {before}")
