@@ -27,7 +27,7 @@
 # Links the Project Gutenberg books to the Open Library works of the subset (phase 6).
 # 
 # - **Input:** tables `dbo.pg_books`, `dbo.pg_book_authors`, `dbo.ol_works`, `dbo.ol_work_authors` and `dbo.ol_authors` of the default lakehouse, `lh_silver`.
-# - **Output:** for now (step 6.1) none: the normalised titles and author names stay in the session, and the run logs their counts. The table `dbo.work_book_links` is written from step 6.5.
+# - **Output:** for now (steps 6.1 and 6.2) none: the normalised titles and author names and the candidate pairs of the blocking stay in the session, and the run logs their counts. The table `dbo.work_book_links` is written from step 6.5.
 # 
 # Normalisation rules (step 6.1), the same for both sources:
 # 
@@ -39,6 +39,13 @@
 # - a name with a comma is read as `Surname, Given names[, anything else]` and becomes `given names surname`; what follows a second comma (a title such as `Baron`) is dropped; a name whose only text after the comma is a suffix (`Jr.`, `Sr.`, `II`, `III`, `IV`) is read as a name without a comma; a name without a comma is kept in its order;
 # - the surname used by the blocking (D52) is the last word of the normalised surname part: `Doyle, Arthur Conan` and `Arthur Conan Doyle` both give `doyle`;
 # - the values that still hold non-ASCII characters after the normalisation are counted, with the most frequent characters (D51).
+#
+# Blocking rules (step 6.2, D52):
+#
+# - the blocking key of an author is the Soundex code of the normalised surname, computed with the native `soundex` function; a surname that does not start with a letter from a to z (for example in Cyrillic) is kept unchanged as its own key;
+# - a (book, work) pair is a candidate when at least one author of the book and one author of the work have the same key; a pair that shares several keys is kept once;
+# - an author without a surname gives no key, so a book or a work without one has no candidate;
+# - the run logs the candidate pairs against the full cross product, the largest blocks and the works left without a candidate.
 
 # CELL ********************
 
@@ -227,6 +234,60 @@ log_examples(ol_titles, "title", "title_norm", "Open Library titles", logger)
 log_examples(ol_names.filter(F.col("name").isNotNull()), "name", "name_norm", "Open Library names", logger)
 log_non_ascii(ol_titles, "title", "title_norm", "Open Library titles", logger)
 log_non_ascii(ol_names.filter(F.col("name").isNotNull()), "name", "name_norm", "Open Library names", logger)
+
+# METADATA ********************
+
+# META {
+# META   "language": "python",
+# META   "language_group": "synapse_pyspark"
+# META }
+
+# CELL ********************
+
+# Step 6.2: blocking on the Soundex code of the author surname (D52). One row per (book or work, key): a book with
+# two authors whose surnames share a code counts once in that block.
+pg_keys = (pg_names.filter(F.col("surname_norm").isNotNull())
+           .select("ebook_id", "surname_norm", F.soundex("surname_norm").alias("block_key")))
+ol_keys = (ol_names.filter(F.col("surname_norm").isNotNull())
+           .select("work_key", "surname_norm", F.soundex("surname_norm").alias("block_key")))
+
+# A pair that shares several keys (two co-authors, or two surnames with the same code) is kept once.
+candidates = (pg_keys.select("ebook_id", "block_key").distinct()
+              .join(ol_keys.select("work_key", "block_key").distinct(), "block_key")
+              .select("ebook_id", "work_key").distinct()
+              .cache())
+
+pg_with_key = pg_keys.select(F.countDistinct("ebook_id")).first()[0]
+ol_with_key = ol_keys.select(F.countDistinct("work_key")).first()[0]
+cross_product = pg_with_key * ol_with_key
+counts = candidates.agg(F.count(F.lit(1)).alias("pairs"),
+                        F.countDistinct("ebook_id").alias("books"),
+                        F.countDistinct("work_key").alias("works")).first()
+logger.info("Blocking: %s candidate pairs out of %s in the cross product (%s books with a surname x %s works with "
+            "a surname), reduction ratio %.6f; %s books and %s works with at least one candidate",
+            counts["pairs"], cross_product, pg_with_key, ol_with_key,
+            1 - counts["pairs"] / cross_product if cross_product else 0.0, counts["books"], counts["works"])
+
+# Size of a block: books with the key times works with the key. The examples show which surnames share a code.
+blocks = (pg_keys.groupBy("block_key")
+          .agg(F.countDistinct("ebook_id").alias("books"),
+               F.slice(F.sort_array(F.collect_set("surname_norm")), 1, 5).alias("pg_surnames"))
+          .join(ol_keys.groupBy("block_key")
+                .agg(F.countDistinct("work_key").alias("works"),
+                     F.sort_array(F.collect_set("surname_norm")).alias("ol_surnames")), "block_key")
+          .withColumn("pairs", F.col("books") * F.col("works")))
+largest = blocks.orderBy(F.desc("pairs"), "block_key").limit(5).collect()
+logger.info("Blocking: %s blocks shared by both sources, largest %s",
+            blocks.count(), [(row["block_key"], row["books"], row["works"], row["pairs"], row["ol_surnames"],
+                              row["pg_surnames"]) for row in largest])
+
+# Works without a candidate can never be matched: no threshold of step 6.3 brings them back.
+work_authors = (ol_names.groupBy("work_key")
+                .agg(F.concat_ws("; ", F.sort_array(F.collect_list("name"))).alias("authors")))
+missed = ol_titles.join(candidates, "work_key", "left_anti").join(work_authors, "work_key", "left")
+missed_count = missed.count()
+logger.info("Blocking: %s works without a candidate, for example %s", missed_count,
+            [(row["work_key"], row["title"], row["authors"]) for row in missed.orderBy("work_key").limit(10).collect()])
 
 # METADATA ********************
 
