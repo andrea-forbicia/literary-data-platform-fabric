@@ -186,4 +186,3 @@ The repository is the only source. Changes made in the Fabric portal come back t
 
 - A deployment of the **whole current repository to an empty workspace**. The main workspace was filled in two deployments: the lakehouses and the notebook first, when it was empty, then the variable library and the Warehouse table (2026-12-15, about 76 s). Both deployments worked and all four checks passed in both workspaces (value set `main` in the main one), but no single deployment has created everything at once.
 - A deployment to a workspace of **another account**. The configuration has no account-specific value except the workspace names, but this path has only been tried with two workspaces of the same account.
-- The cleaning of step 8 in the **main workspace**: tried only in the development workspace, where every run of `docs/metrics.md` was made.
