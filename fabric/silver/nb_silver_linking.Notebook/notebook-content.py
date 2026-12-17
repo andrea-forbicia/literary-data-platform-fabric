@@ -33,7 +33,7 @@
 # 
 # - only the Gutenberg entries without a role count as authors (D50); a book without one has no author to compare;
 # - a title keeps only the text before the first colon, semicolon or line break, which holds the subtitle; when nothing is left, the whole title is kept;
-# - text is lower case; combining marks are removed, then accented Latin letters become their base letter with `translate`, and æ, œ, ß, þ and ĳ become two letters (D51); `&` becomes `and`; apostrophes are removed (`o'brien` becomes `obrien`); every other character that is not a letter or a digit becomes a space; spaces are reduced to one; an empty result is null;
+# - text is lower case; combining marks are removed, then accented Latin letters become their base letter with `translate`, and æ, œ, ß, þ and ĳ become two letters (D51); `&` becomes `and`; apostrophes and the modifier letters of transliterations (`ʹ`, `ʻ`, `ʾ`) are removed (`o'brien` becomes `obrien`); every other character that is not a letter or a digit becomes a space; spaces are reduced to one; an empty result is null;
 # - a leading English article (`the`, `a`, `an`) is removed from titles;
 # - in a name, text in parentheses is removed: Gutenberg writes there the full form of initials, for example `Lewis, C. S. (Clive Staples)`, while Open Library usually keeps the initials;
 # - a name with a comma is read as `Surname, Given names[, anything else]` and becomes `given names surname`; what follows a second comma (a title such as `Baron`) is dropped; a name whose only text after the comma is a suffix (`Jr.`, `Sr.`, `II`, `III`, `IV`) is read as a name without a comma; a name without a comma is kept in its order;
@@ -66,11 +66,13 @@ OL_WORK_AUTHORS_TABLE = "dbo.ol_work_authors"
 OL_AUTHORS_TABLE = "dbo.ol_authors"
 
 # Accented Latin letters, lower case, grouped by their base letter (D51). translate replaces one character with
-# one character, so the letters that become two are replaced first, in TWO_LETTERS.
+# one character, so the letters that become two are replaced first, in TWO_LETTERS. The letters with a dot below
+# (ḥ, ṣ, ṭ...) are those of the transliterations of Arabic and Sanskrit names, found by the first run of step 6.1;
+# º and ª are the ordinal indicators of "Nº".
 ACCENTED = {
-    "a": "àáâãäåāăą", "c": "çćĉċč", "d": "ďđð", "e": "èéêëēĕėęě", "g": "ĝğġģ", "h": "ĥħ",
-    "i": "ìíîïĩīĭįı", "j": "ĵ", "k": "ķ", "l": "ĺļľŀł", "n": "ñńņňŉ", "o": "òóôõöøōŏő",
-    "r": "ŕŗř", "s": "śŝşšș", "t": "ţťŧț", "u": "ùúûüũūŭůűų", "w": "ŵ", "y": "ýÿŷ", "z": "źżž",
+    "a": "àáâãäåāăąª", "c": "çćĉċč", "d": "ďđðḍ", "e": "èéêëēĕėęě", "g": "ĝğġģ", "h": "ĥħḥ",
+    "i": "ìíîïĩīĭįı", "j": "ĵ", "k": "ķ", "l": "ĺļľŀłḷ", "m": "ṃ", "n": "ñńņňŉṅṇ", "o": "òóôõöøōŏőº",
+    "r": "ŕŗřṛ", "s": "śŝşšșṣ", "t": "ţťŧțṭ", "u": "ùúûüũūŭůűų", "w": "ŵ", "y": "ýÿŷ", "z": "źżžẓ",
 }
 ACCENTED_FROM = "".join(letters for letters in ACCENTED.values())
 ACCENTED_TO = "".join(base * len(letters) for base, letters in ACCENTED.items())
@@ -92,7 +94,9 @@ def normalize(text: Column) -> Column:
         text = F.regexp_replace(text, letter, letters)
     text = F.translate(text, ACCENTED_FROM, ACCENTED_TO)
     text = F.regexp_replace(text, "&", " and ")
-    text = F.regexp_replace(text, r"['’ʼ`]", "")              # o'brien and o’brien both become obrien
+    # Apostrophes, and the modifier letters of transliterations (ʹ in Olʹga, ʻ for the Arabic ayn, ʾ for hamza),
+    # which are letters for Unicode and would otherwise stay: o'brien and o’brien both become obrien.
+    text = F.regexp_replace(text, r"['`’\u02B9-\u02BF]", "")
     # Any letter of any alphabet is kept, so a letter missing from ACCENTED stays and is counted (D51).
     text = F.trim(F.regexp_replace(text, r"[^\p{L}\p{N}]+", " "))
     return F.when(text != "", text)
