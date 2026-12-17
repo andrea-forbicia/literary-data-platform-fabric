@@ -648,3 +648,16 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - The whole normalisation stays in the JVM and in the optimised plan.
   - The table covers only the characters written in it; non-Latin alphabets (for example Cyrillic) stay as they are, and both cases show up in the count of non-ASCII values.
   - If the count shows many missing characters, a UDF can replace the accent step alone without changing the rest of the normalisation.
+
+## D52. Blocking on the Soundex code of the author surname
+
+- **Status:** accepted (phase 6, before step 6.2, 2026-12-17)
+- **Context:** comparing every Gutenberg book with an author (75,649, D50) with every work of the subset is a cartesian product: about 8.4 million pairs with the 111 works of the 1% sample, but hundreds of millions with the full subset of phase 11 (an estimate from the sample, not a measure). Blocking compares only the pairs that share a key. A pair in two different blocks is never compared and no threshold can recover it, so a too narrow key lowers the recall without any error, while a too wide key only costs more comparisons, which the score then filters. In both sources the key starts from the normalised surname (D51), taken as the last word of the surname part, so that "Doyle, Arthur Conan" and "Arthur Conan Doyle" both give "doyle"; the exact extraction rules are written in step 6.2.
+- **Decision:** a (book, work) pair is a candidate when at least one author of the book and one author of the work have the same Soundex code of the surname, computed with the native Spark function `soundex`. The notebook logs the number of candidate pairs and the size of the largest block.
+- **Alternatives considered:**
+  - *The normalised surname, equal in both sources.* The simplest rule to explain and verify, with the smallest blocks, but every spelling variant of a surname is a match lost for good, and transliterations (Dostoevsky and Dostoyevsky, Tolstoy and Tolstoi) are frequent among the authors of 1800-1930.
+  - *A second blocking key on the title, with the union of the pairs.* It would recover books whose surname is spelt differently, but the first words of titles are generic ("adventures", "history", "life"), the blocks would be very large, and it would mostly serve the books without an author, which D50 already leaves without a match.
+- **Consequences:**
+  - Transliterations that keep the first letter and the consonant sounds fall in the same block; the score of step 6.3 must tell them from different surnames with the same code (Smith, Smyth, Schmidt).
+  - Soundex is designed for English and keeps the first letter: variants with a different first letter (Tchaikovsky and Chaikovsky) are still lost, and show up in the recall check of step 6.7.
+  - Larger blocks than the exact surname: the number of pairs and the largest block go to `docs/metrics.md`; skew is a topic of phase 11.
