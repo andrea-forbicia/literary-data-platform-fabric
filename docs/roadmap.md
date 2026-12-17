@@ -102,7 +102,7 @@ The order is that of a real data project: first understand what is needed and wh
 
 ## Phase 6 - Source integration
 
-- [ ] 6.1 Normalise titles and authors of both sources (case, accents, punctuation, first name-surname order).
+- [x] 6.1 Normalise titles and authors of both sources (case, accents, punctuation, first name-surname order).
 - [ ] 6.2 Reduce the comparisons with blocking.
 - [ ] 6.3 Compute a similarity score and choose the threshold.
 - [ ] 6.4 Define a rule for books that match several works.
