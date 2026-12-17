@@ -734,3 +734,15 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - The silver MERGE inserts the new works, authors and bridge pairs and updates nothing else (D38 to D42); ratings and reading log are rewritten. The expected numbers (about 550 works, about 200 matches) are a proportion of the 1% run, not a measure.
   - The counts of phase 5 in `docs/metrics.md` stay those of the 1% sample; the 5% runs are recorded as new rows.
   - The main workspace gets 5% at its next deployment and run, after the merge of phase 6.
+
+## D58. Several matches: only the best title of each work and of each book is kept
+
+- **Status:** accepted (phase 6, step 6.4, 2026-12-17)
+- **Context:** the thresholds of D54 give, on the 5% sample, 10 works matched by several books and no book matched by several works (`docs/metrics.md`, step 6.3). Nine are right: volumes of one work ("The missionary" I to III), duplicate Gutenberg books ("The Return of the Native", ebooks 122 and 17500) and a translation ("Jess"); after the normalisation their titles are all equal to the work's. One is wrong: "The boys of Columbia High on the ice" matches the right book (title 1.0) and another book of the series, "… on the river" (title 0.91, three edits in 34 characters). Titles of a series share a long beginning and differ by a short word, which a similarity normalised by the length hardly sees.
+- **Decision:** among the matches of D54, a pair is kept only when its title similarity is the highest among the matches of its work and also the highest among the matches of its book. Ties are kept, so a work keeps every book with the same best title. Both maxima are computed with window functions over the matches, partitioned by `work_key` and by `ebook_id`.
+- **Alternatives considered:**
+  - *Keep every match above the thresholds* (many-to-many, with the rule in `match_rule`). No true match is lost and the two-column key of `work_book_links` already allows it, but the other book of the series stays linked to the work in the report, and series are more frequent in the full subset.
+- **Consequences:**
+  - A work keeps several books only when their titles are equally similar: volumes, duplicates and editions with the same title.
+  - A true match is lost when a better title of the same work belongs to another book, for example a duplicate with a slightly different spelling: rare on the sample, counted by the precision and recall checks of steps 6.6 and 6.7.
+  - The rule is applied in both directions at the same time, on the matches only: a pair below the thresholds never removes a match.
