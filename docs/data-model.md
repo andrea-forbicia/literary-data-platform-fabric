@@ -104,7 +104,7 @@ They are stored one row per source row and fully rewritten from every dump (D3 i
 | `ol_works`, `ol_authors`, `pg_books` | MERGE on the source key, deleting the rows no longer in the source (D42) | They have a unique key |
 | `ol_work_authors`, `pg_book_authors` | MERGE on the full key, deleting the rows no longer in the source (D39) | A MERGE that only inserts would keep an author removed from the source |
 | `ol_ratings`, `ol_reading_log` | Full overwrite | No key, and every dump is a complete snapshot |
-| `work_book_links` | Decided in phase 6 | Depends on the matching rule |
+| `work_book_links` | Full overwrite, stopped by an empty result, a null key or a repeated pair (D59) | Derived in full at every run from silver and the matching rules |
 
 ### Staging tables
 

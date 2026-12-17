@@ -746,3 +746,18 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - A work keeps several books only when their titles are equally similar: volumes, duplicates and editions with the same title.
   - A true match is lost when a better title of the same work belongs to another book, for example a duplicate with a slightly different spelling: rare on the sample, counted by the precision and recall checks of steps 6.6 and 6.7.
   - The rule is applied in both directions at the same time, on the matches only: a pair below the thresholds never removes a match.
+
+## D59. `work_book_links` is fully overwritten at every run
+
+- **Status:** accepted (phase 6, step 6.5, 2026-12-17)
+- **Context:** `work_book_links` does not mirror a source record: `nb_silver_linking` computes it again in full at every run from the silver tables and the rules D50 to D58. The rules may still change in steps 6.6 and 6.7 (thresholds, text in brackets, translations). The table is small: 188 rows on the 5% sample.
+- **Decision:** the table is written with a Delta overwrite of the whole table (`mode("overwrite")`, without `overwriteSchema`), with the columns of `docs/data-model.md`. Before the write, the run stops when the result is empty, has a null key or a repeated (`work_key`, `ebook_id`) pair. After the write, the run compares the new version with the previous one through Delta time travel and logs the pairs added, removed and with a changed score. `match_rule` holds the rule that produced the pair, built from the constants of the notebook (title minimum, score threshold, title weight, year veto, best title), so a row says under which thresholds it was matched.
+- **Alternatives considered:**
+  - *MERGE on (`work_key`, `ebook_id`), deleting the pairs no longer produced* (as the bridges, D39). Consistent with the other keyed silver tables, and a rerun on the same data writes no new version; but the source is already the complete new state, so the MERGE only compares the table with its own recomputation, and every change of a rule updates or deletes many rows through a longer code path.
+- **Consequences:**
+  - Rerunning gives the same rows (idempotent), but writes a new Delta version every time, even when nothing changed; at a few thousand rows the cost is negligible.
+  - Readers see the old or the new version, never a half-written table: the overwrite is one Delta commit.
+  - A change of the rules never leaves an old pair behind.
+  - Manual verdicts of the checks of steps 6.6 and 6.7 must not be stored in this table, because the next run would remove them: they go in `docs/metrics.md`.
+  - A different schema makes the write fail instead of changing the table silently.
+  - Rule: MERGE for tables that mirror a keyed source, overwrite for tables without a key (D3) or derived in full at every run.
