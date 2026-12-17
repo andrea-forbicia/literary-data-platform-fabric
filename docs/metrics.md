@@ -87,3 +87,26 @@ Summary of the rows above, for the development workspace: Gutenberg catalogue of
 | `ol_reading_log` | 13,503,908 rows of `staging.ol_reading_log_raw` | 13,359,701 (144,207 in the sample) | 0 invalid | 143,480, of which 1,303 of works missing from the works dump | 727 |
 
 Durations of the whole silver chain, rerun of step 5.4 (2026-12-17): `nb_staging_openlibrary` about 8.5 min, `nb_silver_gutenberg` MERGE cells 22 s and 13 s, `nb_silver_openlibrary` load cell 47 s. The staging copy is the only slow part, and it runs once per snapshot (D33).
+
+## Source integration (phase 6)
+
+### Roles of the Gutenberg contributors (before step 6.1)
+
+Measured on 2026-12-17 in the SQL analytics endpoint of `lh_silver`, development workspace, Gutenberg catalogue of 2026-11-08, for D50.
+
+| Role | Entries | Books |
+|---|---|---|
+| none (author) | 79,306 | 75,649 |
+| Illustrator | 10,078 | 9,218 |
+| Translator | 7,265 | 6,791 |
+| Editor | 7,171 | 6,188 |
+| Contributor | 2,377 | 1,044 |
+| Author of introduction, etc. | 1,224 | 1,188 |
+| Compiler | 482 | 448 |
+| Commentator | 436 | 388 |
+| Annotator | 136 | 133 |
+| Dubious author | 123 | 95 |
+| Other | 111 | 104 |
+| 16 more roles | 88 or fewer each | |
+
+Of the 16 more roles, `Unknown role` has 8 entries in 8 books and `pseudonym` 2 in 2. Books with no entry without a role: 2,869 of 78,518 (3.7%); 75,649 + 2,869 = 78,518.

@@ -624,3 +624,15 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - The bridge, the subset and `ol_works` always describe the same revision of a work.
   - The counts of step 5.2.2 and later are taken after the deduplication; with one row per key in the dump they do not change.
   - The window of `latest_revision` now runs on the whole sample, not only on the subset: a shuffle on the work key, to be measured in phase 11.
+
+## D50. Only the Gutenberg entries without a role count as authors in the matching
+
+- **Status:** accepted (phase 6, before step 6.1, 2026-12-17)
+- **Context:** `pg_book_authors` keeps every contributor with its role (D26), and the matching with Open Library must say which roles it uses. A profiling of `dbo.pg_book_authors` on the snapshot 2026-11-08 (`docs/metrics.md`) found 79,306 entries without a role in 75,649 books, and 2,869 of the 78,518 books with no entry without a role. The roles that could still name the author are rare: `Dubious author` in 95 books, `pseudonym` in 2.
+- **Decision:** the matching compares only the entries with `role is null`. A book with no such entry has no author to compare: it stays without a match and is counted.
+- **Alternatives considered:**
+  - *The entries without a role plus a closed list of author-like roles (`Dubious author`, `pseudonym`).* It would recover at most 97 books, fewer in practice because some of them also have an entry without a role; it adds a list to keep, an arbitrary choice for the ambiguous roles (`Contributor`, `Unknown role`) and a case more to test.
+  - *Every contributor.* Illustrators, translators and editors would multiply the pairs of the blocking and the false matches, for example a prolific translator compared with the works of the authors they translated.
+- **Consequences:**
+  - The 2,869 books without an author (anthologies and collections with editors or compilers only, and 131 books with no author entry at all) cannot be linked through the author: they enter the estimate of the recall in step 6.7.
+  - The rule can be widened later without reading bronze again, because silver keeps every role (D26).
