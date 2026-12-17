@@ -704,3 +704,15 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - Two different people with the same year of death (or birth) by chance are no longer vetoed: the title and the name must still be similar for the pair to pass, and step 6.6 measures what is left.
   - A wrong year in one source loses a true match for good when it is the only year known in both: the run logs every pair with title similarity >= 0.9 that the veto discards, and the precision and recall checks of steps 6.6 and 6.7 count them.
   - The years compared are those of the most similar pair of authors, not of every author of the book and of the work.
+
+## D56. Known title tails after a comma are removed, not everything after a comma
+
+- **Status:** accepted (phase 6, step 6.3, 2026-12-17)
+- **Context:** the subtitle rule of step 6.1 cuts a title at the first colon, semicolon or line break. On the 1% sample two true matches scored about 0.67, below every reasonable threshold, because the text after a comma was kept: "Prince Otto" and "Prince Otto, a Romance", "No defence" and "No Defense, Complete" (`docs/metrics.md`, step 6.3). Nineteenth-century titles often give the genre or an alternative title after a comma, and Gutenberg adds ", Complete" to texts gathered in one volume. A lower threshold cannot recover these pairs without taking the other works of the same author, which score up to 0.80.
+- **Decision:** after the subtitle rule, a title loses the text from a comma followed by one of a list of known tails, up to the end: `complete`, `or` (an alternative title) and `a` or `an` followed by `novel`, `romance`, `tale` or `story`, as whole words and in any case. When nothing is left, the title is kept as it was. The run logs, for each source, how many titles each tail changes, with examples.
+- **Alternatives considered:**
+  - *The comma as a subtitle separator, like the colon.* One rule with no list, covering every tail, but it also cuts titles where the comma is part of the name, leaving generic words: "Poems, Chiefly Lyrical" becomes "poems", and two collections of poems by different authors in one Soundex block would have an equal title and pass with an author similarity of about 0.43 (D54).
+- **Consequences:**
+  - Only the tails in the list are removed: a new one ("a Chronicle", "and Other Stories") stays, and shows up in the recall check of step 6.7, after which it can be added.
+  - Spelling differences that remain after the cut ("defence" and "defense") lower the title similarity only a little (D53).
+  - The rule applies to both sources, so a title with the same tail on both sides stays equal.
