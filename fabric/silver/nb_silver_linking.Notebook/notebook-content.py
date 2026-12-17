@@ -27,7 +27,7 @@
 # Links the Project Gutenberg books to the Open Library works of the subset (phase 6).
 # 
 # - **Input:** tables `dbo.pg_books`, `dbo.pg_book_authors`, `dbo.ol_works`, `dbo.ol_work_authors` and `dbo.ol_authors` of the default lakehouse, `lh_silver`.
-# - **Output:** for now (steps 6.1 to 6.3) none: the normalised titles and author names, the candidate pairs of the blocking, their similarities and the matches stay in the session, and the run logs their counts. The table `dbo.work_book_links` is written from step 6.5.
+# - **Output:** table `dbo.work_book_links` of `lh_silver`, one row per kept match (step 6.5, D59). The normalised titles and names, the candidate pairs, their similarities and the pairs that are not kept stay in the session, and the run logs their counts.
 # 
 # Normalisation rules (step 6.1), the same for both sources:
 # 
@@ -61,6 +61,13 @@
 #
 # - among the matches, a pair is kept only when its title similarity is the highest among the matches of its work and also among the matches of its book; ties are kept, so a work keeps every book with the same best title (volumes, duplicates);
 # - the run logs the matches kept and dropped, with every dropped pair, and the works and books still matched several times.
+#
+# Load (step 6.5, D59):
+#
+# - `dbo.work_book_links` holds `work_key`, `ebook_id`, `score` and `match_rule`, the rule that produced the pair, built from the constants of this notebook;
+# - the table is overwritten in full at every run, because it is derived in full from silver and the rules; the schema is not overwritten, so a different schema makes the write fail;
+# - an empty result, a null key or a repeated (`work_key`, `ebook_id`) pair stops the run before the write;
+# - after the write, the new version is compared with the previous one through Delta time travel: the run logs the pairs added, removed and with a changed score.
 
 # CELL ********************
 
@@ -86,6 +93,7 @@ PG_AUTHORS_TABLE = "dbo.pg_book_authors"
 OL_WORKS_TABLE = "dbo.ol_works"
 OL_WORK_AUTHORS_TABLE = "dbo.ol_work_authors"
 OL_AUTHORS_TABLE = "dbo.ol_authors"
+LINKS_TABLE = "dbo.work_book_links"     # output, overwritten at every run (D59)
 
 # Accented Latin letters, lower case, grouped by their base letter (D51). translate replaces one character with
 # one character, so the letters that become two are replaced first, in TWO_LETTERS. The letters with a dot below
@@ -111,6 +119,10 @@ YEAR_TOLERANCE = 1                      # years of the same author may differ by
 TITLE_WEIGHT = 0.7                      # weight of the title similarity in the score; the author has the rest (D54)
 TITLE_MINIMUM = 0.9                     # a match needs at least this title similarity... (D54)
 SCORE_THRESHOLD = 0.8                   # ...and at least this score (D54)
+# Rule that produced a pair, stored in work_book_links.match_rule (D59): the thresholds of D54, the veto of D55
+# and the best title of D58. Built from the constants, so a change of a threshold changes the text too.
+MATCH_RULE = (f"title>={TITLE_MINIMUM:.2f};score>={SCORE_THRESHOLD:.2f};title_weight={TITLE_WEIGHT:.2f};"
+              f"year_veto={YEAR_TOLERANCE};best_title")
 
 
 def normalize(text: Column) -> Column:
@@ -590,6 +602,62 @@ logger.info("Best title (D58): %s of %s matches kept, linking %s works and %s bo
               round(row["title_similarity"], 2), round(row["work_best_title"], 2), round(row["book_best_title"], 2))
              for row in dropped])
 log_several_matches(links, "After D58: ", logger)
+
+# METADATA ********************
+
+# META {
+# META   "language": "python",
+# META   "language_group": "synapse_pyspark"
+# META }
+
+# CELL ********************
+
+# Step 6.5: overwrite of work_book_links (D59). The columns are selected and cast one by one, so the schema of the
+# table is the one of docs/data-model.md and not whatever the session left in links.
+output = links.select(F.col("work_key").cast("string").alias("work_key"),
+                      F.col("ebook_id").cast("int").alias("ebook_id"),
+                      F.col("score").cast("double").alias("score"),
+                      F.lit(MATCH_RULE).alias("match_rule"))
+
+# Guards before the write: an overwrite with an empty result would empty the table, and the pair is the key of the
+# table, which a Delta table does not enforce.
+checks = output.agg(F.count(F.lit(1)).alias("rows"),
+                    F.count(F.when(F.col("work_key").isNull() | F.col("ebook_id").isNull(), 1)).alias("null_keys"),
+                    F.countDistinct("work_key", "ebook_id").alias("pairs")).first()
+if checks["rows"] == 0:
+    raise ValueError(f"{LINKS_TABLE}: no match, the overwrite would empty the table (D59)")
+if checks["null_keys"]:
+    raise ValueError(f"{LINKS_TABLE}: {checks['null_keys']} rows with a null work_key or ebook_id")
+if checks["pairs"] != checks["rows"]:
+    raise ValueError(f"{LINKS_TABLE}: {checks['rows']} rows for {checks['pairs']} pairs, a pair is repeated")
+
+# Version read before the write, for the comparison by time travel; None when the table does not exist yet.
+before = (DeltaTable.forName(spark, LINKS_TABLE).history(1).first()["version"]
+          if spark.catalog.tableExists(LINKS_TABLE) else None)
+
+# Without overwriteSchema, a schema different from the table's makes the write fail instead of replacing it.
+output.write.format("delta").mode("overwrite").saveAsTable(LINKS_TABLE)
+
+after = DeltaTable.forName(spark, LINKS_TABLE).history(1).first()
+new = spark.table(LINKS_TABLE)
+logger.info("%s: %s version %s, %s rows, rule %s", LINKS_TABLE, after["operation"], after["version"], new.count(),
+            MATCH_RULE)
+
+if before is None:
+    logger.info("%s: created, no previous version to compare", LINKS_TABLE)
+else:
+    old = spark.sql(f"SELECT * FROM {LINKS_TABLE} VERSION AS OF {before}")
+    keys = ["work_key", "ebook_id"]
+    added = new.join(old, keys, "left_anti")
+    removed = old.join(new, keys, "left_anti")
+    changed = (new.alias("n").join(old.alias("o"), keys)
+               .filter(~(F.col("n.score").eqNullSafe(F.col("o.score"))
+                         & F.col("n.match_rule").eqNullSafe(F.col("o.match_rule")))))
+    logger.info("%s: compared with version %s (%s rows): %s pairs added, %s removed, %s with a changed score or rule; "
+                "added %s, removed %s",
+                LINKS_TABLE, before, old.count(), added.count(), removed.count(), changed.count(),
+                [(row["work_key"], row["ebook_id"]) for row in added.orderBy(*keys).limit(10).collect()],
+                [(row["work_key"], row["ebook_id"]) for row in removed.orderBy(*keys).limit(10).collect()])
 
 # METADATA ********************
 
