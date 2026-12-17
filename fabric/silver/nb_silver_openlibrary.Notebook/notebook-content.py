@@ -73,9 +73,9 @@
 # - authors, bridge pairs and events follow the works: only the authors named by the works of the subset, the pairs and the events of those works. The events of works missing from the works dump are dropped too, and counted (D37 amends D36);
 # - the subsets stay in memory (cached) for the incremental load of step 5.3.
 #
-# Load rules (steps 5.3.1 and 5.3.2, D3, D38 to D40, D42); `merge_table`, `latest_revision` and `NEWER_REVISION` come from `nb_silver_common` (D45):
+# Load rules (steps 5.3.1 and 5.3.2, D3, D38 to D40, D42, D46); `merge_table`, `latest_revision` and `revision_condition` come from `nb_silver_common` (D45):
 #
-# - works and authors keep one row per key, the highest revision, then the latest `last_modified`; the MERGE on the key inserts the new keys and updates a matched row only when the source revision is higher, or when one of the two revisions is null (D40);
+# - works and authors keep one row per key, the highest revision, then the latest `last_modified`; the MERGE on the key inserts the new keys and updates a matched row only when the source revision is higher, when one of the two revisions is null (D40), or when the revisions are equal and a column differs with `<=>`, as after a change of a rule of silver (D46); a lower revision is never applied;
 # - every MERGE deletes the rows that the source no longer holds, whether the source removed them or they left the subset or the sample (D39, D42): silver mirrors the latest snapshot, and the history stays in the Delta log. An empty source stops the run instead of emptying the table;
 # - the bridge is merged whole on the pair (D39);
 # - ratings and reading log have no key: they are rewritten from every dump, without `overwriteSchema` (D3);
@@ -651,15 +651,18 @@ for row in written.groupBy("dump", "reason").count().orderBy("dump", "reason").c
 
 # CELL ********************
 
-# Steps 5.3.1 and 5.3.2: incremental load of the dbo tables (D3, D38 to D40, D42). The snapshot is logged, not written.
+# Steps 5.3.1 and 5.3.2: incremental load of the dbo tables (D3, D38 to D40, D42, D46). The snapshot is logged, not written.
 # Every MERGE deletes the rows that the subset no longer holds (D39, D42).
 logger.info("Loading the dbo tables from snapshot %s", snapshot)
 
-# Works and authors: one row per key, then a MERGE that updates only more recent revisions (D40).
+# Works and authors: one row per key, then a MERGE that updates more recent revisions (D40), and rows with the same
+# revision whose columns differ, as after a change of a rule of silver (D46).
 works_latest = latest_revision(subset_works.select(*WORK_COLUMNS), "work_key", "works", logger)
-merge_table(works_latest, WORKS_TABLE, ["work_key"], logger, update_condition=NEWER_REVISION)
+merge_table(works_latest, WORKS_TABLE, ["work_key"], logger,
+            update_condition=revision_condition([c for c in WORK_COLUMNS if c not in ("work_key", "revision")]))
 authors_latest = latest_revision(subset_authors.select(*AUTHOR_COLUMNS), "author_key", "authors", logger)
-merge_table(authors_latest, AUTHORS_TABLE, ["author_key"], logger, update_condition=NEWER_REVISION)
+merge_table(authors_latest, AUTHORS_TABLE, ["author_key"], logger,
+            update_condition=revision_condition([c for c in AUTHOR_COLUMNS if c not in ("author_key", "revision")]))
 
 # Bridge: the pair is the whole row, so there is nothing to update (D39).
 merge_table(subset_work_authors.select("work_key", "author_key"), WORK_AUTHORS_TABLE, ["work_key", "author_key"],

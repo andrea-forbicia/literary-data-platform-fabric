@@ -17,10 +17,10 @@
 # - **Input:** none.
 # - **Output:** none; it only defines functions and constants.
 # 
-# Load rules (steps 5.3.1 and 5.3.2, D38 to D42):
+# Load rules (steps 5.3.1 and 5.3.2, D38 to D42, D46):
 # 
 # - the MERGE is written with the Delta Python API, and a table that does not exist is created empty first, so the first load is a MERGE too (D38);
-# - a matched row is updated only when the update condition holds: a higher revision, or a null one, for Open Library (D40); a column that differs with the null-safe equality `<=>` for Gutenberg (D41). Without a condition, matched rows are left as they are;
+# - a matched row is updated only when the update condition holds: a higher revision, a null one, or the same revision with a column that differs, for Open Library (D40, D46); a column that differs with the null-safe equality `<=>` for Gutenberg (D41). Without a condition, matched rows are left as they are;
 # - every MERGE deletes the rows that the source no longer holds (D39, D42), and an empty source stops the run instead of emptying the table;
 # - the counts of the MERGE are read from the Delta history of the table, logged and returned; a MERGE that changes no row writes no new version.
 
@@ -56,6 +56,16 @@ def changed_condition(columns: list) -> str:
     column would count as changed at every run, and a value turned null would not count as a change.
     """
     return "NOT (" + " AND ".join(f"s.{column} <=> t.{column}" for column in columns) + ")"
+
+
+def revision_condition(columns: list) -> str:
+    """MERGE condition of Open Library: a newer or unknown revision, or the same revision with a column changed (D46).
+
+    The same revision with different columns happens when a rule of silver changes (for example the year rule of
+    D34): without this part, the rows already loaded would keep the values of the old rule. A lower revision is
+    never applied. columns are the compared columns: every column except the key and the revision.
+    """
+    return f"({NEWER_REVISION}) OR (s.revision = t.revision AND {changed_condition(columns)})"
 
 
 def latest_revision(df: DataFrame, key_column: str, name: str, logger: logging.Logger) -> DataFrame:

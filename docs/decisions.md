@@ -505,7 +505,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
 
 ## D40. Null revision in the MERGE: the new dump wins
 
-- **Status:** accepted (step 5.3.1, 2026-12-16)
+- **Status:** accepted (step 5.3.1, 2026-12-16); amended by D46, which also updates a row with the same revision when a column differs
 - **Context:** `ol_works` and `ol_authors` are updated only when the source has a higher revision (step 5.3.1). `revision` is typed with `try_cast` and can be null (D24); on the 1% sample of the dump of 2026-11-30 every revision converted (`docs/metrics.md`, step 5.2.2), so the null case only guards against a later dump. In SQL `NULL > 5` is `NULL`, which the MERGE treats as false: without an explicit rule, three-valued logic decides.
 - **Decision:** the update condition is `s.revision > t.revision OR s.revision IS NULL OR t.revision IS NULL`. Before the MERGE the source keeps one row per key with `row_number()` ordered by `revision DESC NULLS LAST`, then `last_modified DESC`, so a row with a known revision wins over one without.
 - **Alternatives considered:**
@@ -575,3 +575,16 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - The silver notebooks depend on the name `nb_silver_common`, deployed to the same workspace; as in D17, it needs no default lakehouse.
   - The two silver notebooks change after they were verified: rerunning them with unchanged counts is the check of the refactor, and of step 5.4.
   - With more shared code, the natural next step is a wheel in an Environment.
+
+## D46. Open Library MERGE also updates a row with the same revision when a column differs
+
+- **Status:** accepted (review of phase 5, 2026-12-17); amends D40
+- **Context:** `ol_works` and `ol_authors` hold columns that silver computes, not the source: `first_publish_year`, `birth_year` and `death_year` (D34). With the update condition of D40, a matched row changes only when the source revision is higher or null. When a rule of silver changes (for example the year rule), the rows already in `dbo` keep the same revision, so the MERGE skips them: the log reports no new version and the table keeps the values of the old rule, with no error. Gutenberg does not have this gap, because it compares every column with `<=>` (D41). Found in the review of the phase 5 code.
+- **Decision:** the update condition of Open Library is the condition of D40, or the same revision with at least one column different under the null-safe equality `<=>`: `(s.revision > t.revision OR s.revision IS NULL OR t.revision IS NULL) OR (s.revision = t.revision AND NOT (s.c1 <=> t.c1 AND ...))`, over every column except the key and the revision. It is built by `revision_condition` in `nb_silver_common`.
+- **Alternatives considered:**
+  - *Rebuild `dbo` by hand after every change of a rule.* The condition of D40 stays as it is and the code stays simpler, but emptying the tables needs the confirmation of the owner every time, it is a manual step that is easy to forget, and nothing in the run says that it was forgotten.
+- **Consequences:**
+  - A rule change reaches `dbo` with the next run: the MERGE metrics show updates without a new dump, which is the expected sign of the change.
+  - A lower revision is still never applied, whatever its columns: an older dump cannot overwrite a newer record.
+  - A rerun with the same rules and the same snapshot still updates zero rows (only the null revisions of D40), so the load stays idempotent.
+  - The same columns are compared at every run: one more comparison per matched row, negligible for the subset and to be measured in phase 11.

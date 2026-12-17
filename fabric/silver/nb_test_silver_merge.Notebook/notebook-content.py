@@ -31,7 +31,7 @@
 # 
 # Cases of the synthetic second snapshot, chosen by key in a fixed order so that every run picks the same rows:
 # 
-# - **Open Library works** (D40, D42): one new work (`/works/OLTESTW`, a key with no digits, which no real work has); two works with a higher revision and a changed title, updated; one with a lower revision and a changed title, not updated; one with a null revision and a changed title, updated; two works removed, deleted; one older copy of an updated work, dropped by `latest_revision` before the MERGE;
+# - **Open Library works** (D40, D42, D46): one new work (`/works/OLTESTW`, a key with no digits, which no real work has); two works with a higher revision and a changed title, updated; one with a lower revision and a changed title, not updated; one with a null revision and a changed title, updated; one with the same revision and a changed `first_publish_year`, as after a change of a rule of silver, updated; two works removed, deleted; one older copy of an updated work, dropped by `latest_revision` before the MERGE;
 # - **Open Library bridge** (D39): the pairs of the removed works deleted; one author removed from a work with two or more authors, only that pair deleted; one pair of the new work inserted;
 # - **Gutenberg books** (D41, D42): one new book (`ebook_id` -1, which no real book has); one changed title, updated; one language turned null, updated; one language null in both snapshots, not updated (null-safe equality); two books removed, deleted;
 # - **Gutenberg authors** (D39, D41): the entries of the removed books deleted; one changed name, updated; one entry of the new book inserted;
@@ -151,14 +151,19 @@ pair_counts = {row["work_key"]: row["count"] for row in pairs.groupBy("work_key"
 work_keys = sorted(first)
 multi_author = next(key for key in work_keys if pair_counts.get(key, 0) >= 2)  # loses one author
 others = [key for key in work_keys if key != multi_author and first[key]["revision"] is not None]
-higher, lower, null_revision, removed = others[0:2], others[2], others[3], others[4:6]
-logger.info("Works: higher %s, lower %s, null revision %s, removed %s, author removed from %s",
-            higher, lower, null_revision, removed, multi_author)
+higher, lower, null_revision, removed, same_revision = others[0:2], others[2], others[3], others[4:6], others[6]
+logger.info("Works: higher %s, lower %s, null revision %s, removed %s, same revision with a changed year %s, "
+            "author removed from %s", higher, lower, null_revision, removed, same_revision, multi_author)
+# The update condition of dbo.ol_works (D40, D46): every column except the key and the revision is compared.
+work_condition = revision_condition([c for c in works.columns if c not in ("work_key", "revision")])
 
 key, title, revision = F.col("work_key"), F.col("title"), F.col("revision")
+year = F.col("first_publish_year")
 works_second = (
     works
     .filter(~key.isin(removed))
+    # Same revision, a derived column changed: what a change of the year rule of D34 does to a loaded row (D46).
+    .withColumn("first_publish_year", F.when(key == same_revision, year + 1).otherwise(year))
     .withColumn("title", F.when(key.isin(*higher, lower, null_revision), F.concat(title, F.lit(SUFFIX)))
                 .otherwise(title))
     .withColumn("revision", F.when(key.isin(higher), revision + 1)
@@ -174,8 +179,8 @@ works_second = (
 works_source = latest_revision(works_second, "work_key", "works, second snapshot", logger)
 check("works, source rows after latest_revision", works_source.count(), len(work_keys) - len(removed) + 1)
 
-works_counts = merge_table(works_source, test_table("ol_works"), ["work_key"], logger, update_condition=NEWER_REVISION)
-check_counts("ol_works", works_counts, {"inserted": 1, "updated": len(higher) + 1, "deleted": len(removed),
+works_counts = merge_table(works_source, test_table("ol_works"), ["work_key"], logger, update_condition=work_condition)
+check_counts("ol_works", works_counts, {"inserted": 1, "updated": len(higher) + 2, "deleted": len(removed),
                                         "rows": len(work_keys) - len(removed) + 1})
 
 target = test_table("ol_works")
@@ -190,6 +195,10 @@ check(f"ol_works, lower revision {lower}: title kept", value_of(target, key == l
 check(f"ol_works, null revision {null_revision}: revision", value_of(target, key == null_revision, "revision"), None)
 check(f"ol_works, null revision {null_revision}: title", value_of(target, key == null_revision, "title"),
       changed(first[null_revision]["title"]))
+check(f"ol_works, same revision {same_revision}: first_publish_year",
+      value_of(target, key == same_revision, "first_publish_year"), first[same_revision]["first_publish_year"] + 1)
+check(f"ol_works, same revision {same_revision}: revision kept", value_of(target, key == same_revision, "revision"),
+      first[same_revision]["revision"])
 for work in removed:
     check(f"ol_works, removed {work}", value_of(target, key == work, "work_key"), "missing")
 check("ol_works, new work", value_of(target, key == NEW_WORK_KEY, "work_key"), NEW_WORK_KEY)
@@ -217,11 +226,11 @@ check(f"ol_work_authors, pair kept ({multi_author}, {kept_author})",
 # The same second snapshot again. Works: only the work with a null revision is rewritten, as D40 accepts; the bridge
 # does not change and writes no new version. Then the guard on an empty source.
 check_counts("ol_works, second MERGE",
-             merge_table(works_source, test_table("ol_works"), ["work_key"], logger, update_condition=NEWER_REVISION),
+             merge_table(works_source, test_table("ol_works"), ["work_key"], logger, update_condition=work_condition),
              {"inserted": 0, "updated": 1, "deleted": 0})
 check_counts("ol_work_authors, second MERGE",
              merge_table(pairs_second, test_table("ol_work_authors"), ["work_key", "author_key"], logger), NO_CHANGE)
-check_guard(works_source, test_table("ol_works"), ["work_key"], NEWER_REVISION)
+check_guard(works_source, test_table("ol_works"), ["work_key"], work_condition)
 
 # METADATA ********************
 
