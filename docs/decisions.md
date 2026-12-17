@@ -661,3 +661,16 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - Transliterations that keep the first letter and the consonant sounds fall in the same block; the score of step 6.3 must tell them from different surnames with the same code (Smith, Smyth, Schmidt).
   - Soundex is designed for English and keeps the first letter: variants with a different first letter (Tchaikovsky and Chaikovsky) are still lost, and show up in the recall check of step 6.7.
   - Larger blocks than the exact surname: the number of pairs and the largest block go to `docs/metrics.md`; skew is a topic of phase 11.
+
+## D53. Normalised Levenshtein similarity for titles and author names
+
+- **Status:** accepted (phase 6, before step 6.3, 2026-12-17)
+- **Context:** every candidate pair of the blocking (D52) gets two similarities between 0 and 1: the normalised titles (D51) and the normalised full author names, taking the most similar pair of authors when a book or a work has several. The final score combines them; weights, use of the years and threshold are decided later on the real distribution of the scores. Both metrics considered are native Spark functions, as D51 requires.
+- **Decision:** both similarities are `1 - levenshtein(a, b) / greatest(length(a), length(b))`, with the native `levenshtein` function.
+- **Alternatives considered:**
+  - *Jaccard similarity on words* (`array_intersect` and `array_union` of the `split` words). Word order does not matter and it is cheap, but one different letter makes a whole word different. On hand-computed examples it scores lower on the cases typical of these sources: one letter more ("twenty thousand leagues under the sea" and "…seas": 0.71 against 0.97 for Levenshtein), initials ("j sheridan le fanu" and "joseph sheridan le fanu": 0.60 against 0.78) and a subtitle ("pride and prejudice" and "… a novel": 0.60 against 0.70). It wins only when the same words are in a different order, which the normalisation of names already removes and which is rare in titles.
+  - *Jaro-Winkler*, the usual metric for names. Spark has no native function for it, so it would need the UDF that D51 avoids.
+- **Consequences:**
+  - Small spelling differences, the ones that the Soundex blocking lets through, lower the score only a little.
+  - Extra words lower the score a lot: step 6.1 removes the subtitle of titles (the text after a colon or a semicolon), which helps any metric.
+  - The cost of Levenshtein grows with the product of the two lengths: negligible on short titles and the current number of pairs, to be measured in phase 11.
