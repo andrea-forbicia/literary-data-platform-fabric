@@ -52,7 +52,7 @@
 # - the similarity of two normalised texts is `1 - levenshtein(a, b) / greatest(length(a), length(b))`: 1 for equal texts, 0 when no character can be kept;
 # - every candidate pair gets the similarity of the two titles and the similarity of the most similar pair of author names, over every author of the book (D50) and every author of the work, not only those of the shared block;
 # - the run logs the distribution of both similarities, the best title of each work, a few pairs with a partial title match and how often the years of the most similar authors agree; the weights of the score and the threshold are chosen on these numbers (D54);
-# - a pair is vetoed when the birth years or the death years of its most similar authors are both known and differ by more than one year; a missing year never vetoes a pair (D55). The run logs how many pairs the veto discards and every pair with title similarity >= 0.9 that it discards or whose author similarity is below 0.9.
+# - a pair is vetoed when a year of its most similar authors (birth or death) is known in both sources and differs by more than one year, and no year known in both agrees within one year; a missing year never vetoes a pair, and one agreeing year keeps it (D55). The run logs how many pairs the veto discards and every pair with title similarity >= 0.9 that it discards or whose author similarity is below 0.9.
 
 # CELL ********************
 
@@ -190,12 +190,16 @@ def log_year_agreement(df: DataFrame, year: str, label: str, logger: logging.Log
 
 
 def year_conflict() -> Column:
-    """True when the birth years or the death years of the most similar authors are both known and differ by more
-    than YEAR_TOLERANCE (D55). A missing year gives False, never null: the pair is kept."""
-    conflicts = [F.col(f"pg_{year}").isNotNull() & F.col(f"ol_{year}").isNotNull()
-                 & (F.abs(F.col(f"pg_{year}") - F.col(f"ol_{year}")) > YEAR_TOLERANCE)
-                 for year in ("birth_year", "death_year")]
-    return conflicts[0] | conflicts[1]
+    """True when a year of the most similar authors (birth or death) is known in both sources and differs by more
+    than YEAR_TOLERANCE, and no year is known in both and agrees (D55). One agreeing year keeps the pair. A missing
+    year gives False, never null: every comparison starts from isNotNull."""
+    conflicts, agreements = [], []
+    for year in ("birth_year", "death_year"):
+        pg, ol = F.col(f"pg_{year}"), F.col(f"ol_{year}")
+        both = pg.isNotNull() & ol.isNotNull()
+        conflicts.append(both & (F.abs(pg - ol) > YEAR_TOLERANCE))
+        agreements.append(both & (F.abs(pg - ol) <= YEAR_TOLERANCE))
+    return (conflicts[0] | conflicts[1]) & ~(agreements[0] | agreements[1])
 
 # METADATA ********************
 
