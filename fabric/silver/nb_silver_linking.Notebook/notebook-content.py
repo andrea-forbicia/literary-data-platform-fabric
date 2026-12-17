@@ -524,16 +524,18 @@ logger.info("Matches: %s pairs, %s of %s works and %s books linked; title >= %s 
 
 # Several matches on one side: a work with several books (editions, volumes) or a book with several works.
 # How to keep them is the rule of step 6.4; here they are only counted, with examples.
-for key, other, label in (("work_key", "ebook_id", "Works with several books"),
-                          ("ebook_id", "work_key", "Books with several works")):
+# The title of the key is the same on every row of a group; each match on the other side keeps its own title.
+for key, key_title, other, other_title, label in (
+        ("work_key", "ol_title_raw", "ebook_id", "pg_title_raw", "Works with several books"),
+        ("ebook_id", "pg_title_raw", "work_key", "ol_title_raw", "Books with several works")):
     several = (matches.groupBy(key)
                .agg(F.count(F.lit(1)).alias("matches"),
-                    F.sort_array(F.collect_list(other)).alias("others"),
-                    F.first("ol_title_raw").alias("ol_title"), F.first("pg_title_raw").alias("pg_title"))
+                    F.first(key_title).alias("title"),
+                    F.sort_array(F.collect_list(F.struct(other, other_title))).alias("others"))
                .filter(F.col("matches") > 1))
     rows = several.orderBy(F.desc("matches"), key).limit(10).collect()
     logger.info("%s: %s, for example %s", label, several.count(),
-                [(row[key], row["matches"], row["others"], row["ol_title"], row["pg_title"]) for row in rows])
+                [(row[key], row["title"], [(match[0], match[1]) for match in row["others"]]) for row in rows])
 
 # Near misses: not vetoed, and only one of the two thresholds reached.
 for label, condition in (("Title reached, score below", title_ok & ~score_ok),
