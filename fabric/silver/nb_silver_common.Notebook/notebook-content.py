@@ -233,12 +233,17 @@ def without_known_tail(title: Column) -> Column:
 
 
 def normalize_title(title: Column) -> Column:
-    """Normalised title without subtitle, known tails (D56, D63) and leading English article."""
+    """Normalised title without subtitle, known tails (D56, D63) and leading English article.
+
+    AFTER_TEXT takes a quote or an ellipsis for text, so the cuts of D63 can leave only punctuation, for example
+    with a title that is "Volume 1" in quotes: the title is then normalised without them. The fallback is one
+    coalesce at the end, not a test at every tail, so the plan of Spark does not grow with the tails.
+    """
     main = without_known_tail(title)
+    cut = main
     for _, pattern in MORE_TAILS:
-        main = F.regexp_replace(main, pattern, "")
-    text = F.regexp_replace(normalize(main), LEADING_ARTICLE, "")
-    return F.when(text != "", text)
+        cut = F.regexp_replace(cut, pattern, "")
+    return F.regexp_replace(F.coalesce(normalize(cut), normalize(main)), LEADING_ARTICLE, "")
 
 
 def normalize_name(name: Column) -> tuple:

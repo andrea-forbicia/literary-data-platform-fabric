@@ -34,7 +34,7 @@
 # - only the Gutenberg entries without a role count as authors (D50); a book without one has no author to compare;
 # - a title keeps only the text before the first colon, semicolon or line break, which holds the subtitle; when nothing is left, the whole title is kept;
 # - a title then loses a known tail after a comma, to the end: `, complete`, `, or ...` (an alternative title), `, a novel`, `, a romance`, `, a tale`, `, a story` (also with `an`), as whole words in any case; when nothing is left, the title is kept (D56);
-# - three more tails are cut after it, each one only after some text of the title (D63): a volume with its number (`, vol. 1 of 2`, `(Vol. 2 of 2)`, `, Tome 1`, `[1/3]`) and what follows it; `(Novel)` at the end; `and other stories` or `& other tales`, with or without a comma, and what follows it;
+# - three more tails are cut after it, each one only after some text of the title (D63): a volume with its number (`, vol. 1 of 2`, `(Vol. 2 of 2)`, `, Tome 1`, `[1/3]`) and what follows it; `(Novel)` at the end; `and other stories` or `& other tales`, with or without a comma, and what follows it; when only punctuation is left, these three cuts are not applied;
 # - text is lower case; combining marks are removed, then accented Latin letters become their base letter with `translate`, and æ, œ, ß, þ and ĳ become two letters (D51); `&` becomes `and`; apostrophes and the modifier letters of transliterations (`ʹ`, `ʻ`, `ʾ`) are removed (`o'brien` becomes `obrien`); every other character that is not a letter or a digit becomes a space; spaces are reduced to one; an empty result is null;
 # - a leading English article (`the`, `a`, `an`) is removed from titles;
 # - in a name, text in parentheses is removed: Gutenberg writes there the full form of initials, for example `Lewis, C. S. (Clive Staples)`, while Open Library usually keeps the initials;
@@ -101,6 +101,7 @@ YEAR_TOLERANCE = 1                      # years of the same author may differ by
 TITLE_WEIGHT = 0.7                      # weight of the title similarity in the score; the author has the rest (D54)
 TITLE_MINIMUM = 0.9                     # a match needs at least this title similarity... (D54)
 SCORE_THRESHOLD = 0.8                   # ...and at least this score (D54)
+DECIMALS = 9                            # a sum of doubles is rounded before a comparison: 0.7 + 0.1 gives 0.7999999999999999
 # Rule that produced a pair, stored in work_book_links.match_rule (D59): the thresholds of D54, the veto of D55
 # and the best title of D58. Built from the constants, so a change of a threshold changes the text too.
 MATCH_RULE = (f"title>={TITLE_MINIMUM:.2f};score>={SCORE_THRESHOLD:.2f};title_weight={TITLE_WEIGHT:.2f};"
@@ -152,8 +153,9 @@ def log_title_tails(df: DataFrame, label: str, logger: logging.Logger) -> None:
 
 def log_histogram(df: DataFrame, column: str, label: str, logger: logging.Logger, buckets: int = 10) -> None:
     """Count the values between 0 and 1 in buckets of 1 / buckets; exactly 1 has its own bucket, null is logged as
-    None. The value is multiplied by an integer, not divided by the width, so 0.85 falls in the bucket 0.85."""
-    bucket = F.when(F.col(column) == 1, F.lit(1.0)).otherwise(F.floor(F.col(column) * buckets) / buckets)
+    None. The value is multiplied by an integer and rounded before floor, so 0.85 falls in the bucket 0.85 and
+    1 - 8/10, which is 0.19999999999999996 as a double, in the bucket 0.2."""
+    bucket = F.when(F.col(column) == 1, F.lit(1.0)).otherwise(F.floor(F.round(F.col(column) * buckets, DECIMALS)) / buckets)
     rows = df.groupBy(bucket.alias("bucket")).count().orderBy("bucket").collect()
     logger.info("%s, pairs per bucket: %s", label,
                 [(None if row["bucket"] is None else round(row["bucket"], 2), row["count"]) for row in rows])
@@ -385,31 +387,31 @@ log_histogram(similarities, "title_similarity", "Title similarity", logger)
 log_histogram(similarities, "author_similarity", "Author similarity", logger)
 
 # Joint view: a high author with a low title is the same author with another work, the case the weights must reject.
-high_title, high_author = F.col("title_similarity") >= 0.9, F.col("author_similarity") >= 0.9
+high_title, high_author = F.col("title_similarity") >= TITLE_MINIMUM, F.col("author_similarity") >= 0.9
 joint = similarities.agg(
     F.count(F.when(high_title & high_author, 1)).alias("both_high"),
     F.count(F.when(high_title & ~high_author, 1)).alias("title_only"),
     F.count(F.when(~high_title & high_author, 1)).alias("author_only"),
     F.count(F.when(~high_title & ~high_author, 1)).alias("neither")).first()
-logger.info("Similarities >= 0.9: title and author %s, title only %s, author only %s, neither %s",
-            joint["both_high"], joint["title_only"], joint["author_only"], joint["neither"])
+logger.info("Title similarity >= %s, author similarity >= 0.9: both %s, title only %s, author only %s, neither %s",
+            TITLE_MINIMUM, joint["both_high"], joint["title_only"], joint["author_only"], joint["neither"])
 
 # Best title of each work: how many works have a candidate with an equal or almost equal title.
 best_titles = similarities.groupBy("work_key").agg(F.max("title_similarity").alias("title_similarity"))
 log_histogram(best_titles, "title_similarity", "Best title similarity of each work", logger)
 
-# Partial title matches, where the threshold will fall: the most similar titles below 0.9.
-partial = (similarities.filter((F.col("title_similarity") >= 0.5) & (F.col("title_similarity") < 0.9))
+# Partial title matches, where the threshold will fall: the most similar titles below TITLE_MINIMUM.
+partial = (similarities.filter((F.col("title_similarity") >= 0.5) & ~high_title)
            .orderBy(F.desc("title_similarity"), "work_key", "ebook_id").limit(15).collect())
-logger.info("Partial title matches (0.5 to 0.9), most similar first: %s",
+logger.info("Partial title matches (0.5 to %s), most similar first: %s", TITLE_MINIMUM,
             [(row["ol_title_raw"], row["pg_title_raw"], round(row["title_similarity"], 2), row["ol_name"],
               row["pg_name"], round(row["author_similarity"], 2)) for row in partial])
 
-# Years of the most similar authors: over every pair, and over the pairs with a title similarity of at least 0.9,
-# most of which should be true matches. The use of the years in the score is decided on these counts.
+# Years of the most similar authors: over every pair, and over the pairs with a title similarity of at least
+# TITLE_MINIMUM, most of which should be true matches. The use of the years in the score is decided on these counts.
 for year in ("birth_year", "death_year"):
     log_year_agreement(similarities, year, "All candidate pairs", logger)
-    log_year_agreement(similarities.filter(high_title), year, "Pairs with title similarity >= 0.9", logger)
+    log_year_agreement(similarities.filter(high_title), year, f"Pairs with title similarity >= {TITLE_MINIMUM}", logger)
 
 # METADATA ********************
 
@@ -428,14 +430,14 @@ veto = vetoed.agg(
     F.count(F.when(F.col("year_conflict"), 1)).alias("all"),
     F.count(F.when(F.col("year_conflict") & high_title, 1)).alias("title_high"),
     F.count(F.when(F.col("year_conflict") & ~high_title & high_author, 1)).alias("author_only")).first()
-logger.info("Year veto: %s of %s pairs vetoed; %s with title similarity >= 0.9, %s with only the author >= 0.9",
-            veto["all"], vetoed.count(), veto["title_high"], veto["author_only"])
+logger.info("Year veto: %s of %s pairs vetoed; %s with title similarity >= %s, %s with only the author >= 0.9",
+            veto["all"], vetoed.count(), veto["title_high"], TITLE_MINIMUM, veto["author_only"])
 
 # The pairs with an equal or almost equal title that a weak author or the veto may lose: each one is checked by
 # hand before the weight and the threshold are chosen.
 to_check = (vetoed.filter(high_title & (F.col("year_conflict") | ~high_author))
             .orderBy("work_key", "ebook_id").collect())
-logger.info("Pairs with title similarity >= 0.9 and a year conflict or an author similarity below 0.9: %s",
+logger.info("Pairs with title similarity >= %s and a year conflict or an author similarity below 0.9: %s", TITLE_MINIMUM,
             [(row["work_key"], row["ebook_id"], row["ol_title_raw"], row["pg_title_raw"], row["ol_name"],
               row["pg_name"], round(row["author_similarity"], 2), (row["ol_birth_year"], row["ol_death_year"]),
               (row["pg_birth_year"], row["pg_death_year"]), row["year_conflict"]) for row in to_check])
@@ -459,8 +461,8 @@ log_histogram(kept, "score", "Score of the pairs not vetoed", logger, buckets=20
 # Around the threshold: the weakest pairs with an equal or almost equal title, and the strongest of the others.
 weakest = kept.filter(high_title).orderBy("score", "work_key", "ebook_id").limit(10).collect()
 strongest = kept.filter(~high_title).orderBy(F.desc("score"), "work_key", "ebook_id").limit(10).collect()
-for label, rows in (("Lowest scores with title similarity >= 0.9", weakest),
-                    ("Highest scores with title similarity < 0.9", strongest)):
+for label, rows in ((f"Lowest scores with title similarity >= {TITLE_MINIMUM}", weakest),
+                    (f"Highest scores with title similarity < {TITLE_MINIMUM}", strongest)):
     logger.info("%s: %s", label,
                 [(row["ol_title_raw"], row["pg_title_raw"], row["ol_name"], row["pg_name"],
                   round(row["title_similarity"], 2), round(row["author_similarity"], 2), round(row["score"], 3))
@@ -478,7 +480,7 @@ for label, rows in (("Lowest scores with title similarity >= 0.9", weakest),
 # Step 6.3: matches (D54, D55). Not vetoed, title similarity at least TITLE_MINIMUM and score at least
 # SCORE_THRESHOLD. The decision is a column, so the pairs that miss it stay visible for the checks of 6.6 and 6.7.
 title_ok = F.col("title_similarity") >= TITLE_MINIMUM
-score_ok = F.col("score") >= SCORE_THRESHOLD
+score_ok = F.round(F.col("score"), DECIMALS) >= SCORE_THRESHOLD  # rounded: "at least 0.80" includes 0.80
 decided = scored.withColumn("is_match", ~F.col("year_conflict") & title_ok & score_ok).cache()
 matches = decided.filter("is_match")
 
@@ -563,18 +565,21 @@ if checks["null_keys"]:
 if checks["pairs"] != checks["rows"]:
     raise ValueError(f"{LINKS_TABLE}: {checks['rows']} rows for {checks['pairs']} pairs, a pair is repeated")
 
-# Version read before the write, for the comparison by time travel; None when the table does not exist yet.
 existed = spark.catalog.tableExists(LINKS_TABLE)
-before = DeltaTable.forName(spark, LINKS_TABLE).history(1).first()["version"] if existed else None
 
 # The table is created empty with the schema of output when it does not exist, then its rows are replaced with
 # writeTo(...).overwrite: an overwrite of the rows that keeps the table and enforces its schema, so a different
 # schema makes the write fail. saveAsTable with mode("overwrite") would run CREATE OR REPLACE TABLE AS SELECT,
 # which replaces the schema too.
 DeltaTable.createIfNotExists(spark).tableName(LINKS_TABLE).addColumns(output.schema).execute()
+# Version before the write, for the comparison by time travel; on the first run, the empty table just created.
+before = DeltaTable.forName(spark, LINKS_TABLE).history(1).first()["version"]
 output.writeTo(LINKS_TABLE).overwrite(F.lit(True))
 
-after = DeltaTable.forName(spark, LINKS_TABLE).history(1).first()
+# The commit of the overwrite is the first one after that version: an OPTIMIZE of auto compaction can only follow it,
+# and history(1) would return the OPTIMIZE (the case of D48).
+after = (DeltaTable.forName(spark, LINKS_TABLE).history()
+         .filter(F.col("version") > before).orderBy("version").first())
 new = spark.table(LINKS_TABLE)
 logger.info("%s: %s version %s, %s rows, rule %s", LINKS_TABLE, after["operation"], after["version"], new.count(),
             MATCH_RULE)
