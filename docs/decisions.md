@@ -855,3 +855,15 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - No validity columns, and the source key is unique in each dimension.
   - Gold cannot show an earlier value: no question of `docs/requirements.md` needs it.
   - After a correction, the numbers of past periods change too, because all the facts use the corrected value.
+
+## D67. Gold deletes the dimension rows that are no longer in silver
+
+- **Status:** accepted (phase 7, before step 7.1, 2026-12-18).
+- **Context:** silver deletes the works and authors that disappear from the source (D42), and left open what gold does with their rows.
+- **Decision:** the `MERGE` of the dimensions deletes the rows that are not in silver (`WHEN NOT MATCHED BY SOURCE ... THEN DELETE`), except the "Unknown" row. The facts and the bridge are reloaded from silver in the same transaction as the dimensions, so none of them points to a deleted key.
+- **Alternatives considered:**
+  - *Keep the row with an `is_deleted` flag.* A work that comes back finds its old key, and what disappeared stays visible, but every query and measure must filter the flag: in Q3 and Q4, which count works from `dim_work`, a forgotten filter counts a deleted work as never read.
+- **Consequences:**
+  - Each dimension has the rows of its silver table plus the "Unknown" row: a simple check for phase 8.
+  - A work that comes back gets a new key, which is harmless because the facts and the bridge are reloaded with it.
+  - An empty silver table would delete the whole dimension: the procedure must stop before writing when its source is empty, as the MERGE of silver does.
