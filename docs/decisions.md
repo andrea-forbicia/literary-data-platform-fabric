@@ -761,3 +761,16 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - Manual verdicts of the checks of steps 6.6 and 6.7 must not be stored in this table, because the next run would remove them: they go in `docs/metrics.md`.
   - A different schema makes the write fail instead of changing the table silently.
   - Rule: MERGE for tables that mirror a keyed source, overwrite for tables without a key (D3) or derived in full at every run.
+
+## D60. Precision measured on a stratified sample: every imperfect match and 50 of the perfect ones
+
+- **Status:** accepted (phase 6, step 6.6, 2026-12-18)
+- **Context:** step 6.6 checks at least 50 of the 188 saved matches by hand. The matches do not carry the same risk: most have the same normalised title and author (score 1), the others differ in the title or, more often, in the author name.
+- **Decision:** the matches are split in two strata on the score stored in `work_book_links`. Every match with a score below 1 is read (about 22 expected from the counts of steps 6.3 and 6.4); of the matches with score 1, 50 are drawn at random. The precision is the mean of the two strata weighted by their size: `(N_imperfect * p_imperfect + N_perfect * p_perfect) / N`. The draw orders the pairs by a hash of a fixed seed and of the key (`xxhash64`), in `nb_test_linking`; the verdicts go in `docs/metrics.md` (D59).
+- **Alternatives considered:**
+  - *50 matches drawn at random from all of them.* The simplest to explain, with the precision as a plain share, but only about 6 of the 50 would be imperfect matches, where an error is more likely.
+- **Consequences:**
+  - The plain share of right pairs in the sample is not the precision: the imperfect matches are over-represented, so the weights are needed.
+  - Only the stratum with score 1 has a sampling error: the other one is read in full. With no error in 50 pairs, the error rate of that stratum can still be up to about 3 / 50 = 6% (rule of three, 95% confidence).
+  - The same seed and the same matches give the same sample in every session. `rand(seed)` would not guarantee it, because its values depend on how the rows are split into partitions.
+  - The sample is drawn from the 5% sample of Open Library (D57): the precision on the full subset is an extrapolation.
