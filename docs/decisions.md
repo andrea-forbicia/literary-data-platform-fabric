@@ -978,3 +978,15 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - With the last run as reference, a blocked load would pass at the second attempt, compared with itself.
   - The first run has nothing to compare with.
   - The table also gives the history of the rows over time.
+
+## D77. Change in the number of rows: a warning over 10%, blocking over 50%
+
+- **Status:** accepted (step 8.4, 2026-12-18); the two limits are first values, to be reviewed with the next Open Library dump
+- **Context:** the rows of every silver table are compared with the last good run (D76). No second real snapshot has been loaded yet, so the normal change from one month to the next is not known.
+- **Decision:** a change over 10% of the rows of the last good run is a warning, over 50% is blocking, both up and down. An empty table is always blocking. The notebook parameter `accept_row_changes`, `False` by default, turns the blocking change into a warning for one run.
+- **Alternatives considered:**
+  - *Only a warning over 10%, and blocking only for an empty table.* Simpler, with no parameter, but a silver that lost 80% of its works would reach the report.
+- **Consequences:**
+  - An increase is checked too: the ratings and the reading log have no key (D3), so rows loaded twice are found only by their number.
+  - A change made on purpose, such as a larger sample (phase 11), is blocked until the notebook runs once with `accept_row_changes = True`. That run is a good one, so its counts become the reference. The parameter is a notebook parameter and not a variable of `vl_literary`, because it is for a single run.
+  - The limits are the same for every table: on the small ones (154 ratings in the 5% sample) a few rows are already a large share.

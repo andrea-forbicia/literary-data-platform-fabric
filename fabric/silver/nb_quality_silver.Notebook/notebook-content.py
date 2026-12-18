@@ -27,7 +27,8 @@
 # Checks the quality of the silver tables before gold is loaded (phase 8, D71), and stops with an error when a blocking check fails.
 # 
 # - **Input:** `dbo.ol_works`, `dbo.ol_authors`, `dbo.ol_work_authors`, `dbo.ol_ratings`, `dbo.ol_reading_log`, `dbo.pg_books`, `dbo.pg_book_authors` and `dbo.work_book_links` of the default lakehouse, `lh_silver`. They are only read. The period of the subset comes from `vl_literary`.
-# - **Output:** table `quality.check_results` of the same lakehouse, one row per check and run (D74).
+# - **Output:** tables `quality.check_results` (one row per check and run, D74) and `quality.row_counts` (one row per table and run, D76) of the same lakehouse.
+# - **Parameter:** `accept_row_changes`, normally `False`. With `True` a large change in the number of rows is only a warning, and the new counts become the reference of the next runs: for a change made on purpose, such as a larger sample (D77).
 # 
 # How it works:
 # 
@@ -49,11 +50,25 @@
 # - pairs whose author is born in the year of publication of the work or later: warning. The rule of D70 looks only at the oldest author, and only when every birth year is known;
 # - languages of Gutenberg written as codes of 2 or 3 lower case letters separated by `; `: warning. Only the format is checked, not that the code exists.
 # 
-# An empty table passes these checks, because it has no wrong rows.
+# Checks of step 8.4 (D76, D77). The checks above look at one row at a time, and an empty table passes them all:
+# 
+# - no table is empty: blocking, also with `accept_row_changes`;
+# - rows of every table compared with the last good run, the most recent one without a blocking failure: a change, up or down, over `WARNING_CHANGE` is a warning, over `BLOCKING_CHANGE` is blocking. The comparison is not with the last run, or a blocked load would pass at the second attempt, compared with itself. In `check_results`, `wrong_rows` is then the difference in rows. The first run has nothing to compare with, and passes.
 
 # CELL ********************
 
 %run nb_silver_common
+
+# METADATA ********************
+
+# META {
+# META   "language": "python",
+# META   "language_group": "synapse_pyspark"
+# META }
+
+# PARAMETERS CELL ********************
+
+accept_row_changes = False  # True only for a run after a change made on purpose (D77)
 
 # METADATA ********************
 
@@ -72,6 +87,7 @@ from pyspark.sql import types as T
 
 QUALITY_SCHEMA = "quality"
 RESULTS_TABLE = f"{QUALITY_SCHEMA}.check_results"  # history of every run, append only (D74)
+COUNTS_TABLE = f"{QUALITY_SCHEMA}.row_counts"      # rows of every table at every run, append only (D76)
 BLOCKING = "blocking"   # a failure stops the notebook, so gold is not loaded (D73)
 WARNING = "warning"     # a failure is logged, and the run goes on
 
@@ -82,6 +98,11 @@ SHELVES = ["Want to Read", "Currently Reading", "Already Read", "Stopped Reading
 MAX_LIFESPAN = 120      # years; the longest life in silver is 120 (Ramanuja), and 85 entries are over 100
 LANGUAGE_FORMAT = "^[a-z]{2,3}(; [a-z]{2,3})*$"  # for example "en" or "en; la"
 
+# Change in the rows of a table from the last good run, as a share of those rows (step 8.4, D77). First values, chosen
+# before a second real snapshot: to be reviewed with the next Open Library dump.
+WARNING_CHANGE = 0.10
+BLOCKING_CHANGE = 0.50
+
 RESULTS_SCHEMA = T.StructType([
     T.StructField("run_id", T.StringType(), False),         # the same for every check of a run
     T.StructField("checked_at", T.TimestampType(), False),  # start of the run, UTC
@@ -91,6 +112,13 @@ RESULTS_SCHEMA = T.StructType([
     T.StructField("status", T.StringType(), False),         # passed, failed or error
     T.StructField("wrong_rows", T.LongType(), True),        # null when the query of the check failed
     T.StructField("error", T.StringType(), True),           # message of the failed query
+])
+
+COUNTS_SCHEMA = T.StructType([
+    T.StructField("run_id", T.StringType(), False),
+    T.StructField("checked_at", T.TimestampType(), False),
+    T.StructField("table_name", T.StringType(), False),
+    T.StructField("row_count", T.LongType(), False),
 ])
 
 logger = get_logger("nb_quality_silver")  # defined in nb_silver_common
@@ -140,6 +168,12 @@ def value_check(table: str, name: str, wrong: str, severity: str) -> Check:
     return Check(f"{table.split('.')[-1]}_{name}", table, severity, f"SELECT COUNT(*) FROM {table} WHERE {wrong}")
 
 
+def not_empty_check(table: str) -> Check:
+    """One wrong "row" when the table has no rows: the other checks would all pass on it."""
+    return Check(f"{table.split('.')[-1]}_not_empty", table, BLOCKING,
+                 f"SELECT CASE WHEN COUNT(*) = 0 THEN 1 ELSE 0 END FROM {table}")
+
+
 def run_check(check: Check) -> dict:
     """Run a check and return its result, without stopping when it fails."""
     result = {"check_name": check.name, "table_name": check.table, "severity": check.severity,
@@ -157,6 +191,63 @@ def stops_run(result: dict) -> bool:
     """True for a failed blocking check, and for a check that could not run."""
     return result["status"] == "error" or (result["status"] == "failed" and result["severity"] == BLOCKING)
 
+
+def last_good_counts() -> dict:
+    """Rows of every table in the last run without a blocking failure; empty when there is none.
+
+    The condition in HAVING is the one of stops_run, in SQL. A run that saved its counts but not its results, because
+    it stopped in between, is left out by the join.
+    """
+    if not (spark.catalog.tableExists(RESULTS_TABLE) and spark.catalog.tableExists(COUNTS_TABLE)):
+        return {}
+    last = spark.sql(f"""
+        SELECT c.run_id, MAX(c.checked_at) AS checked_at
+        FROM {COUNTS_TABLE} c
+        JOIN (SELECT run_id FROM {RESULTS_TABLE} GROUP BY run_id
+              HAVING MAX(CASE WHEN status = 'error' OR (status = 'failed' AND severity = '{BLOCKING}')
+                              THEN 1 ELSE 0 END) = 0) good ON c.run_id = good.run_id
+        GROUP BY c.run_id ORDER BY checked_at DESC LIMIT 1""").first()
+    if last is None:
+        return {}
+    logger.info("Last good run: %s, %s", last["run_id"], last["checked_at"])
+    rows = spark.table(COUNTS_TABLE).filter(F.col("run_id") == last["run_id"]).collect()
+    return {row["table_name"]: row["row_count"] for row in rows}
+
+
+def row_change(table: str, rows: int, previous: int, accept: bool) -> dict:
+    """Result of the comparison of the rows of a table with those of the last good run (D77).
+
+    previous is None when there is no good run with this table. It is never 0: a run with an empty table is not good.
+    """
+    result = {"check_name": f"{table.split('.')[-1]}_row_change", "table_name": table, "severity": WARNING,
+              "status": "passed", "wrong_rows": 0, "error": None}
+    if not previous:
+        logger.info("%s: %s rows, nothing to compare with", table, rows)
+        return result
+    change = (rows - previous) / previous
+    logger.info("%s: %s rows, %s in the last good run (%+.1f%%)", table, rows, previous, 100 * change)
+    if abs(change) > WARNING_CHANGE:
+        result["status"] = "failed"
+        result["wrong_rows"] = abs(rows - previous)
+        if abs(change) > BLOCKING_CHANGE and not accept:
+            result["severity"] = BLOCKING
+    return result
+
+
+def log_result(result: dict) -> None:
+    """One line per result, at the level of its consequence."""
+    if result["status"] == "passed":
+        logger.info("%s: passed", result["check_name"])
+        return
+    level = logging.ERROR if stops_run(result) else logging.WARNING
+    logger.log(level, "%s: %s (%s), %s", result["check_name"], result["status"], result["severity"],
+               result["error"] or f"{result['wrong_rows']} wrong rows")
+
+
+def append_rows(rows: list, schema: T.StructType, table: str) -> None:
+    """Append a few rows to a Delta table, created at the first run; coalesce writes one small file per run."""
+    spark.createDataFrame(rows, schema).coalesce(1).write.format("delta").mode("append").saveAsTable(table)
+
 # METADATA ********************
 
 # META {
@@ -171,8 +262,15 @@ year_from, year_to = int(variables.subset_year_from), int(variables.subset_year_
 shelves = ", ".join(f"'{shelf}'" for shelf in SHELVES)
 impossible_life = f"death_year < birth_year OR death_year - birth_year > {MAX_LIFESPAN}"  # unknown years pass
 
-# The list of the checks (D72): a new check is a new entry.
+# Every table read by gold or by the linking: their rows are counted and compared (step 8.4).
+TABLES = ["dbo.ol_works", "dbo.ol_authors", "dbo.ol_work_authors", "dbo.ol_ratings", "dbo.ol_reading_log",
+          "dbo.pg_books", "dbo.pg_book_authors", "dbo.work_book_links"]
+
+# The list of the checks (D72): a new check is a new entry. The comparison of the rows is not here, because its
+# severity depends on the size of the change: it is made by row_change, for every table of TABLES.
 CHECKS = [
+    # No empty table (step 8.4, D77).
+    *[not_empty_check(table) for table in TABLES],
     # Keys (step 8.2).
     *key_checks("dbo.ol_works", ["work_key"]),
     *key_checks("dbo.ol_authors", ["author_key"]),
@@ -208,25 +306,33 @@ CHECKS = [
 
 # CELL ********************
 
+# A pipeline could pass the text "False", which Python takes for true.
+if not isinstance(accept_row_changes, bool):
+    raise TypeError(f"accept_row_changes must be a boolean, not {accept_row_changes!r}")
+
 run_id = uuid.uuid4().hex
 checked_at = datetime.now(timezone.utc)
-logger.info("Run %s: %s checks", run_id, len(CHECKS))
+run = {"run_id": run_id, "checked_at": checked_at}
+logger.info("Run %s, accept_row_changes = %s", run_id, accept_row_changes)
 
 results = []
 for check in CHECKS:
-    result = run_check(check)
-    results.append({"run_id": run_id, "checked_at": checked_at, **result})
-    if result["status"] == "passed":
-        logger.info("%s: passed", check.name)
-    else:
-        level = logging.ERROR if stops_run(result) else logging.WARNING
-        logger.log(level, "%s: %s (%s), %s", check.name, result["status"], check.severity,
-                   result["error"] or f"{result['wrong_rows']} wrong rows")
+    results.append(run_check(check))
+    log_result(results[-1])
 
-# The results are saved before the notebook stops, or the reason of the stop would be lost (D71).
 spark.sql(f"CREATE SCHEMA IF NOT EXISTS {QUALITY_SCHEMA}")
-(spark.createDataFrame(results, RESULTS_SCHEMA).coalesce(1)  # a few rows: one small file per run
- .write.format("delta").mode("append").saveAsTable(RESULTS_TABLE))
+
+# Change in the rows (step 8.4). A missing table is already in error in the checks above, and has no rows to count.
+previous_counts = last_good_counts()
+counts = {table: spark.table(table).count() for table in TABLES if spark.catalog.tableExists(table)}
+for table, rows in counts.items():
+    results.append(row_change(table, rows, previous_counts.get(table), accept_row_changes))
+    log_result(results[-1])
+
+# Everything is saved before the notebook stops, or the reason of the stop would be lost (D71).
+append_rows([{**run, "table_name": table, "row_count": rows} for table, rows in counts.items()],
+            COUNTS_SCHEMA, COUNTS_TABLE)
+append_rows([{**run, **result} for result in results], RESULTS_SCHEMA, RESULTS_TABLE)
 
 count = {status: sum(result["status"] == status for result in results) for status in ("passed", "failed", "error")}
 logger.info("%s: %s rows added; %s passed, %s failed, %s in error", RESULTS_TABLE, len(results),
