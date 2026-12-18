@@ -33,7 +33,7 @@
 # 
 # - the matches are split on their score: below 1 (the normalised title or author differs) and 1 (both are equal);
 # - every match with a score below 1 is read, and `SAMPLE_SIZE` of the others are drawn;
-# - the draw takes the first pairs ordered by a hash of `SEED` and of the key: the same matches give the same sample in every session;
+# - the draw takes the first pairs ordered by a hash of a seed and of the key: the same matches give the same sample in every session;
 # - the precision is the mean of the two strata weighted by their size, not the plain share of right pairs in the sample.
 # 
 # Rules of the recall sample:
@@ -58,7 +58,8 @@
 from pyspark.sql import Column, Window
 from pyspark.sql import functions as F
 
-SEED = 42
+SEED = 42               # precision sample of step 6.6 (D60)
+RECALL_SEED = 43        # 42 for the first measure; a new draw after the new title rules (D63)
 SAMPLE_SIZE = 50        # matches drawn among those with score 1 (D60)
 PERFECT_SCORE = 1 - 1e-9  # the score is a sum of doubles: 1 is compared with a tolerance
 SIMILAR_TITLE = 0.5     # works without a match with a candidate title at least this similar are all read (D62)
@@ -169,7 +170,7 @@ best_titles = (candidates.groupBy("work_key")
 grouped = (unmatched.join(best_titles, "work_key", "left")
            .withColumn("stratum", F.when(F.col("best_title").isNull(), "2 no candidate")
                        .when(F.col("best_title") >= SIMILAR_TITLE, "1 similar title").otherwise("3 other title"))
-           .withColumn("draw", F.xxhash64(F.lit(SEED), F.col("work_key")))
+           .withColumn("draw", F.xxhash64(F.lit(RECALL_SEED), F.col("work_key")))
            .cache())
 sizes = {row["stratum"]: row["count"] for row in grouped.groupBy("stratum").count().collect()}
 works = (grouped.filter(~F.col("stratum").startswith("3"))
@@ -177,7 +178,7 @@ works = (grouped.filter(~F.col("stratum").startswith("3"))
          .cache())
 logger.info("Works: %s, %s linked, %s without a match, per group %s; %s to read (groups 1 and 2 whole, %s drawn from "
             "group 3, seed %s)", spark.table("dbo.ol_works").count(), links.select("work_key").distinct().count(),
-            unmatched.count(), sorted(sizes.items()), works.count(), SAMPLE_SIZE, SEED)
+            unmatched.count(), sorted(sizes.items()), works.count(), SAMPLE_SIZE, RECALL_SEED)
 
 # METADATA ********************
 
