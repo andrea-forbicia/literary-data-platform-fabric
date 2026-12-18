@@ -224,3 +224,17 @@ Workspace `literary-data-platform-prod`, 2026-12-18, deployed from `main` after 
 |---|---|---|
 | `nb_silver_openlibrary` | `ol_works` 514 rows (403 inserted), `ol_authors` 475 (360 inserted), `ol_work_authors` 565 (444 inserted), 0 updated and 0 deleted in all three; `ol_ratings` 194 and `ol_reading_log` 2,474 rows written | load cell from 10:33:45 to 10:34:23 |
 | `nb_silver_linking` | `work_book_links` created, 206 rows (`WRITE` version 1) | from 10:38:39 (first log line) to 10:41:50, about 3 min 11 s |
+
+## Analytical model (phase 7)
+
+### Profile of silver before gold (step 7.1)
+
+Development workspace, 2026-12-18, Open Library snapshot 2026-11-30, 5% sample. T-SQL query in `wh_gold` on `lh_silver` with three-part names.
+
+| Table | Rows | Findings |
+|---|---|---|
+| `ol_works` | 514 | 514 distinct keys; key up to 18 bytes, title up to 216 bytes; no null title or year; years from 1800 to 1930; every work has an author; 186 on Gutenberg |
+| `ol_authors` | 475 | 475 distinct keys; key up to 20 bytes, name up to 48 bytes; no null name; 103 without a birth year |
+| `ol_work_authors` | 565 | No pair without its author |
+| `ol_ratings` | 194 | No rating without its work; dates from 2018-08-09 to 2026-11-26 |
+| `ol_reading_log` | 2,474 | No entry without its work; dates from 2017-12-30 to 2026-11-30; `Want to Read` 2,056, `Already Read` 308, `Currently Reading` 110, no `Stopped Reading` |

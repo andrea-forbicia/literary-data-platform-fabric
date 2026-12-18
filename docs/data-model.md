@@ -133,7 +133,7 @@ erDiagram
         string title
         int first_publish_year
         int first_publish_decade
-        boolean is_on_gutenberg
+        bit is_on_gutenberg
     }
     dim_author {
         bigint author_sk PK
@@ -181,6 +181,20 @@ The grain is the single event, not a daily count (D4 in `docs/decisions.md`). Th
 | Q2 | `fact_rating`, `dim_work` | The decade is that of publication, not of the rating |
 | Q3 | `dim_work`, `fact_reading_log` | Start from `dim_work`: works never read count as zero, otherwise median and average are too high |
 | Q4 | `dim_work`, bridge, `dim_author` | No fact table needed: works are counted |
+
+### Column types
+
+Confirmed in step 7.1 on the 5% sample (`docs/metrics.md`): tables, keys and relationships of the draft hold, with no change. The lengths are in bytes, not characters, and leave a margin over the longest value of the sample, because the full load will bring longer ones. They are measured again in phase 11; a longer value stops the load with an error, it is not cut.
+
+| Columns | Type | Longest value in the sample |
+| --- | --- | --- |
+| `work_key`, `author_key` | `VARCHAR(50) NOT NULL` | 18 and 20 |
+| `title` | `VARCHAR(2000)`, can be null | 216 |
+| `name` | `VARCHAR(500)`, can be null | 48 |
+| `shelf` | `VARCHAR(50) NOT NULL` | 17 (`Currently Reading`) |
+| Years | `INT`, can be null: 103 of 475 authors have no birth year, and the "Unknown" work has no year | - |
+
+The sample has no event without a work and no pair without an author, so nothing points to the "Unknown" rows yet: they stay as a guard (D35, D36). The "Unknown" work is not a work: the queries that count works from `dim_work` (Q3, Q4) must leave it out.
 
 ### Choices
 
