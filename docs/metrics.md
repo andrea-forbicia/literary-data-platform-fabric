@@ -437,3 +437,16 @@ Development workspace, 2026-12-18, silver with the Open Library 5% sample.
 | `pg_book_authors` | 109,121 | -1811 to 1981 | -1751 to 2025 | 0 | 1 (Alan L. Strang, 1908-1919) | 85 (the longest is Ramanuja, 1017-1137) | 0 |
 
 `pg_books.language` is never null: every value is made of codes of 2 or 3 lower case letters, separated by `; ` when there are several. English alone is 61,977 books, then French 4,207, Finnish 3,696, German 2,416.
+
+### Plausible values (step 8.3)
+
+`nb_quality_silver`, development workspace, 2026-12-18, same data: 22 checks, 21 passed, 1 failed as a warning, 0 in error, so gold can be loaded. The checks and the write of the log took about 46 seconds.
+
+The warning is `ol_work_authors_born_before_work`, 2 pairs, with opposite causes:
+
+| Work | Year | Author | Born | What looks wrong |
+|---|---|---|---|---|
+| Israel Rank (`/works/OL204476W`) | 1907 | Simon Heffer | 1960 | The author: probably the writer of an introduction to a later edition |
+| Sketches by Boz (`/works/OL8721464W`) | 1800 | Charles Dickens | 1812 | The year, earlier than the birth of its author |
+
+The check finds that two values contradict each other, not which one is wrong: a rule that left out these works would also lose Israel Rank.
