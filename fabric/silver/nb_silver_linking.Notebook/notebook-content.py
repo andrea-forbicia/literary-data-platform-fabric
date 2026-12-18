@@ -29,7 +29,7 @@
 # - **Input:** tables `dbo.pg_books`, `dbo.pg_book_authors`, `dbo.ol_works`, `dbo.ol_work_authors` and `dbo.ol_authors` of the default lakehouse, `lh_silver`.
 # - **Output:** table `dbo.work_book_links` of `lh_silver`, one row per kept match (step 6.5, D59). The normalised titles and names, the candidate pairs, their similarities and the pairs that are not kept stay in the session, and the run logs their counts.
 # 
-# Normalisation rules (step 6.1), the same for both sources:
+# Normalisation rules (step 6.1), the same for both sources; the functions are in `nb_silver_common`, because `nb_test_linking` uses them too (D62):
 # 
 # - only the Gutenberg entries without a role count as authors (D50); a book without one has no author to compare;
 # - a title keeps only the text before the first colon, semicolon or line break, which holds the subtitle; when nothing is left, the whole title is kept;
@@ -95,25 +95,6 @@ OL_WORK_AUTHORS_TABLE = "dbo.ol_work_authors"
 OL_AUTHORS_TABLE = "dbo.ol_authors"
 LINKS_TABLE = "dbo.work_book_links"     # output, overwritten at every run (D59)
 
-# Accented Latin letters, lower case, grouped by their base letter (D51). translate replaces one character with
-# one character, so the letters that become two are replaced first, in TWO_LETTERS. The letters with a dot below
-# (ḥ, ṣ, ṭ...) are those of the transliterations of Arabic and Sanskrit names, found by the first run of step 6.1;
-# º and ª are the ordinal indicators of "Nº".
-ACCENTED = {
-    "a": "àáâãäåāăąª", "c": "çćĉċč", "d": "ďđðḍ", "e": "èéêëēĕėęě", "g": "ĝğġģ", "h": "ĥħḥ",
-    "i": "ìíîïĩīĭįı", "j": "ĵ", "k": "ķ", "l": "ĺļľŀłḷ", "m": "ṃ", "n": "ñńņňŉṅṇ", "o": "òóôõöøōŏőº",
-    "r": "ŕŗřṛ", "s": "śŝşšșṣ", "t": "ţťŧțṭ", "u": "ùúûüũūŭůűų", "w": "ŵ", "y": "ýÿŷ", "z": "źżžẓ",
-}
-ACCENTED_FROM = "".join(letters for letters in ACCENTED.values())
-ACCENTED_TO = "".join(base * len(letters) for base, letters in ACCENTED.items())
-TWO_LETTERS = {"æ": "ae", "œ": "oe", "ß": "ss", "þ": "th", "ĳ": "ij"}
-
-SUBTITLE = r"(?s)[:;\r\n].*$"           # from the first colon, semicolon or line break to the end
-# Known tails after a comma, to the end (D56): ", Complete", ", or <alternative title>", ", a Novel" and similar.
-# Whole words in any case, so ", Orlando" or ", a Novella" are not tails. Group 1 is the tail, for the log.
-TITLE_TAIL = r"(?is)\s*,\s*(complete|or|an?\s+(?:novel|romance|tale|story))\b.*$"
-LEADING_ARTICLE = r"^(?:the|a|an) "     # English articles, at the start of a normalised title
-NAME_SUFFIX = r"(?i)^(?:jr|sr|ii|iii|iv)\.?$"
 NON_ASCII = r"[^\x00-\x7F]"
 YEAR_TOLERANCE = 1                      # years of the same author may differ by this much (D55)
 TITLE_WEIGHT = 0.7                      # weight of the title similarity in the score; the author has the rest (D54)
@@ -125,58 +106,9 @@ MATCH_RULE = (f"title>={TITLE_MINIMUM:.2f};score>={SCORE_THRESHOLD:.2f};title_we
               f"year_veto={YEAR_TOLERANCE};best_title")
 
 
-def normalize(text: Column) -> Column:
-    """Lower case, no accents, no punctuation, single spaces; null when nothing is left (step 6.1, D51)."""
-    text = F.lower(text)
-    # Combining marks: an accent written as a separate character after its letter (decomposed form), or the dot
-    # that lower case adds to a Turkish capital İ. Removed first, so the letter is left alone.
-    text = F.regexp_replace(text, r"\p{M}", "")
-    for letter, letters in TWO_LETTERS.items():
-        text = F.regexp_replace(text, letter, letters)
-    text = F.translate(text, ACCENTED_FROM, ACCENTED_TO)
-    text = F.regexp_replace(text, "&", " and ")
-    # Apostrophes, and the modifier letters of transliterations (ʹ in Olʹga, ʻ for the Arabic ayn, ʾ for hamza),
-    # which are letters for Unicode and would otherwise stay: o'brien and o’brien both become obrien.
-    text = F.regexp_replace(text, r"['`’\u02B9-\u02BF]", "")
-    # Any letter of any alphabet is kept, so a letter missing from ACCENTED stays and is counted (D51).
-    text = F.trim(F.regexp_replace(text, r"[^\p{L}\p{N}]+", " "))
-    return F.when(text != "", text)
-
-
-def without_subtitle(title: Column) -> Column:
-    """Title before the first colon, semicolon or line break; a title that starts with a separator is kept whole."""
-    main = F.trim(F.regexp_replace(title, SUBTITLE, ""))
-    return F.when(main != "", main).otherwise(title)
-
-
 def title_tail(title: Column) -> Column:
     """The known tail after a comma that normalize_title removes (D56), lower case with single spaces; "" if none."""
     return F.regexp_replace(F.lower(F.regexp_extract(without_subtitle(title), TITLE_TAIL, 1)), r"\s+", " ")
-
-
-def normalize_title(title: Column) -> Column:
-    """Normalised title without subtitle, known tail after a comma (D56) and leading English article."""
-    main = without_subtitle(title)
-    cut = F.trim(F.regexp_replace(main, TITLE_TAIL, ""))
-    main = F.when(cut != "", cut).otherwise(main)      # a title that is only a tail is kept
-    text = F.regexp_replace(normalize(main), LEADING_ARTICLE, "")
-    return F.when(text != "", text)
-
-
-def normalize_name(name: Column) -> tuple:
-    """Normalised full name ("given names surname") and normalised surname, the last word of the surname part.
-
-    Regular expressions are used instead of indexing the result of split: with ANSI mode on, an index out of the
-    array raises an error.
-    """
-    plain = F.trim(F.regexp_replace(name, r"\s*\([^)]*\)", ""))           # no text in parentheses
-    before_comma = F.trim(F.regexp_extract(plain, r"^([^,]*)", 1))
-    after_comma = F.trim(F.regexp_extract(plain, r"^[^,]*,([^,]*)", 1))   # up to a second comma
-    inverted = plain.contains(",") & (after_comma != "") & ~after_comma.rlike(NAME_SUFFIX)
-    full = F.when(inverted, F.concat_ws(" ", after_comma, before_comma)).otherwise(before_comma)
-    # The surname is the text before the comma in both cases; without a comma it is the whole name.
-    last_word = F.regexp_extract(normalize(before_comma), r"(\S+)$", 1)
-    return normalize(full), F.when(last_word != "", last_word)
 
 
 def log_non_ascii(df: DataFrame, raw: str, normalized: str, label: str, logger: logging.Logger) -> None:
@@ -210,12 +142,6 @@ def log_title_tails(df: DataFrame, label: str, logger: logging.Logger) -> None:
     logger.info("%s: %s titles lose a tail after a comma, per tail %s, for example %s", label,
                 sum(row["count"] for row in counts), [(row["tail"], row["count"]) for row in counts],
                 [(row["title"], row["title_norm"]) for row in examples])
-
-
-def similarity(a: Column, b: Column) -> Column:
-    """Normalised Levenshtein similarity (D53): 1 for equal texts, 0 when no character can be kept; null when a
-    text is null. The normalisation never leaves an empty text, so the length of the longer text is never 0."""
-    return 1 - F.levenshtein(a, b) / F.greatest(F.length(a), F.length(b))
 
 
 def log_histogram(df: DataFrame, column: str, label: str, logger: logging.Logger, buckets: int = 10) -> None:

@@ -23,6 +23,8 @@
 # - a matched row is updated only when the update condition holds: a higher revision, a null one, or the same revision with a column that differs, for Open Library (D40, D46); a column that differs with the null-safe equality `<=>` for Gutenberg (D41). Without a condition, matched rows are left as they are;
 # - every MERGE deletes the rows that the source no longer holds (D39, D42), and an empty source stops the run instead of emptying the table; a source row with a null key stops the run too, because it would never match and would be inserted again at every run;
 # - the counts of the MERGE are read from the Delta history of the table, from the most recent `MERGE` commit after the version read before the MERGE, so a commit written right after it (for example an `OPTIMIZE` of auto compaction) is not taken for it (D48); they are logged and returned. A MERGE that changes no row writes no new version.
+# 
+# Text rules (step 6.1, D51, D53, D56): `normalize_title`, `normalize_name` and `similarity` are used by `nb_silver_linking`, which describes their rules, and by `nb_test_linking` (D62).
 
 # CELL ********************
 
@@ -31,7 +33,7 @@ import re
 
 import notebookutils
 from delta.tables import DeltaTable
-from pyspark.sql import DataFrame, Window
+from pyspark.sql import Column, DataFrame, Window
 from pyspark.sql import functions as F
 
 BRONZE_LAKEHOUSE = "lh_bronze"  # same name in every workspace: the deployment creates it (D22)
@@ -41,6 +43,26 @@ STAGING_SCHEMA = "staging"      # Delta copy of the Open Library dumps in lh_sil
 # A matched row is updated when the source has a higher revision, or when one of the two is unknown (D40).
 # Without the IS NULL tests, a comparison with null gives null, which the MERGE treats as false.
 NEWER_REVISION = "s.revision > t.revision OR s.revision IS NULL OR t.revision IS NULL"
+
+# Accented Latin letters, lower case, grouped by their base letter (D51). translate replaces one character with
+# one character, so the letters that become two are replaced first, in TWO_LETTERS. The letters with a dot below
+# (ḥ, ṣ, ṭ...) are those of the transliterations of Arabic and Sanskrit names, found by the first run of step 6.1;
+# º and ª are the ordinal indicators of "Nº".
+ACCENTED = {
+    "a": "àáâãäåāăąª", "c": "çćĉċč", "d": "ďđðḍ", "e": "èéêëēĕėęě", "g": "ĝğġģ", "h": "ĥħḥ",
+    "i": "ìíîïĩīĭįı", "j": "ĵ", "k": "ķ", "l": "ĺļľŀłḷ", "m": "ṃ", "n": "ñńņňŉṅṇ", "o": "òóôõöøōŏőº",
+    "r": "ŕŗřṛ", "s": "śŝşšșṣ", "t": "ţťŧțṭ", "u": "ùúûüũūŭůűų", "w": "ŵ", "y": "ýÿŷ", "z": "źżžẓ",
+}
+ACCENTED_FROM = "".join(letters for letters in ACCENTED.values())
+ACCENTED_TO = "".join(base * len(letters) for base, letters in ACCENTED.items())
+TWO_LETTERS = {"æ": "ae", "œ": "oe", "ß": "ss", "þ": "th", "ĳ": "ij"}
+
+SUBTITLE = r"(?s)[:;\r\n].*$"           # from the first colon, semicolon or line break to the end
+# Known tails after a comma, to the end (D56): ", Complete", ", or <alternative title>", ", a Novel" and similar.
+# Whole words in any case, so ", Orlando" or ", a Novella" are not tails. Group 1 is the tail, for the log.
+TITLE_TAIL = r"(?is)\s*,\s*(complete|or|an?\s+(?:novel|romance|tale|story))\b.*$"
+LEADING_ARTICLE = r"^(?:the|a|an) "     # English articles, at the start of a normalised title
+NAME_SUFFIX = r"(?i)^(?:jr|sr|ii|iii|iv)\.?$"
 
 
 def get_logger(name: str) -> logging.Logger:
@@ -163,6 +185,61 @@ def merge_table(source: DataFrame, table: str, keys: list, logger: logging.Logge
                 table, last["operation"], last["version"], metrics.get("numSourceRows"),
                 counts["inserted"], counts["updated"], counts["deleted"], rows)
     return counts
+
+
+def normalize(text: Column) -> Column:
+    """Lower case, no accents, no punctuation, single spaces; null when nothing is left (step 6.1, D51)."""
+    text = F.lower(text)
+    # Combining marks: an accent written as a separate character after its letter (decomposed form), or the dot
+    # that lower case adds to a Turkish capital İ. Removed first, so the letter is left alone.
+    text = F.regexp_replace(text, r"\p{M}", "")
+    for letter, letters in TWO_LETTERS.items():
+        text = F.regexp_replace(text, letter, letters)
+    text = F.translate(text, ACCENTED_FROM, ACCENTED_TO)
+    text = F.regexp_replace(text, "&", " and ")
+    # Apostrophes, and the modifier letters of transliterations (ʹ in Olʹga, ʻ for the Arabic ayn, ʾ for hamza),
+    # which are letters for Unicode and would otherwise stay: o'brien and o’brien both become obrien.
+    text = F.regexp_replace(text, r"['`’\u02B9-\u02BF]", "")
+    # Any letter of any alphabet is kept, so a letter missing from ACCENTED stays and is counted (D51).
+    text = F.trim(F.regexp_replace(text, r"[^\p{L}\p{N}]+", " "))
+    return F.when(text != "", text)
+
+
+def without_subtitle(title: Column) -> Column:
+    """Title before the first colon, semicolon or line break; a title that starts with a separator is kept whole."""
+    main = F.trim(F.regexp_replace(title, SUBTITLE, ""))
+    return F.when(main != "", main).otherwise(title)
+
+
+def normalize_title(title: Column) -> Column:
+    """Normalised title without subtitle, known tail after a comma (D56) and leading English article."""
+    main = without_subtitle(title)
+    cut = F.trim(F.regexp_replace(main, TITLE_TAIL, ""))
+    main = F.when(cut != "", cut).otherwise(main)      # a title that is only a tail is kept
+    text = F.regexp_replace(normalize(main), LEADING_ARTICLE, "")
+    return F.when(text != "", text)
+
+
+def normalize_name(name: Column) -> tuple:
+    """Normalised full name ("given names surname") and normalised surname, the last word of the surname part.
+
+    Regular expressions are used instead of indexing the result of split: with ANSI mode on, an index out of the
+    array raises an error.
+    """
+    plain = F.trim(F.regexp_replace(name, r"\s*\([^)]*\)", ""))           # no text in parentheses
+    before_comma = F.trim(F.regexp_extract(plain, r"^([^,]*)", 1))
+    after_comma = F.trim(F.regexp_extract(plain, r"^[^,]*,([^,]*)", 1))   # up to a second comma
+    inverted = plain.contains(",") & (after_comma != "") & ~after_comma.rlike(NAME_SUFFIX)
+    full = F.when(inverted, F.concat_ws(" ", after_comma, before_comma)).otherwise(before_comma)
+    # The surname is the text before the comma in both cases; without a comma it is the whole name.
+    last_word = F.regexp_extract(normalize(before_comma), r"(\S+)$", 1)
+    return normalize(full), F.when(last_word != "", last_word)
+
+
+def similarity(a: Column, b: Column) -> Column:
+    """Normalised Levenshtein similarity (D53): 1 for equal texts, 0 when no character can be kept; null when a
+    text is null. The normalisation never leaves an empty text, so the length of the longer text is never 0."""
+    return 1 - F.levenshtein(a, b) / F.greatest(F.length(a), F.length(b))
 
 # METADATA ********************
 
