@@ -880,3 +880,15 @@ Technical and scope decisions, one record per decision: context, decision, alter
 - **Consequences:**
   - A dump with events of a new year extends the table without a change to the code.
   - Days are never deleted: if the first event of a later dump falls in a later year, the older years stay.
+
+## D69. The answers to Q1-Q4 are views of the Warehouse
+
+- **Status:** accepted (step 7.7, 2026-12-18). To be confirmed by deploying and querying the views.
+- **Context:** the questions of `docs/requirements.md` are answered in SQL on gold, and phase 10 must check that the report gives the same numbers.
+- **Decision:** one view per question and grouping in the SQL database project of `wh_gold` (`vw_q1_...` to `vw_q4_...`), published with the tables.
+- **Alternatives considered:**
+  - *SQL scripts in the repository, run by hand.* They can hold the sort order and several steps, but nobody notices when a change to the tables breaks them.
+- **Consequences:**
+  - The counting rules (`docs/data-model.md`) are written once, and anyone can query the answers.
+  - A view has no sort order: the query that reads it adds the `ORDER BY`.
+  - The report does not read the views: it has its own measures on the tables, so the comparison is between two independent calculations.
