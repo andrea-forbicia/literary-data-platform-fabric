@@ -288,6 +288,8 @@ Development workspace, 2026-12-18, same snapshot and sample. `Already Read` entr
 
 ### Answers to Q1-Q4 in SQL (step 7.7)
 
+**Replaced by the answers after D70**, in the next section: these are kept because they show the effect of the wrong years.
+
 Development workspace, 2026-12-18, snapshot 2026-11-30, 5% sample, views of D69. The totals of the views match the fact tables: 308 "Already Read" entries (332 when the rows by author are added up, as in step 7.6), 194 ratings, 514 works, 186 on Gutenberg. These are numbers of a small sample, not results of the project: they are measured again on the full subset in phase 11.
 
 **Q1, most read.** Works: The Last Unicorn 46, The Scarlet Pimpernel 43, The Enchanted April 18, Lilith 14, The Return of the Native 14. Authors: Peter S. Beagle 46, Emma Orczy 43, Elizabeth von Arnim 18, George MacDonald 17, Thomas Hardy 14.
@@ -361,4 +363,29 @@ The 8 works are those of the table in step 7.7. Q3 with the new data:
 | No | 323 | 24 (7.4%) | 47 | 0.15 | 0 |
 | Yes | 183 | 57 (31.1%) | 197 | 1.08 | 0 |
 
-The answers to Q1, Q2 and Q4 in step 7.7 and the precision and recall of phase 6 were measured before this change and not measured again.
+**Rerun after the code review** (2026-12-18, same workspace and data): a work with an author entry without a key is no longer left out. The 8 works had none, so the counts are the same: 506 works, 202 pairs, with 0 added, removed or changed. The answers below are from this run, and their totals match the tables above.
+
+**Q1, most read.** Works: The Scarlet Pimpernel 43, The Enchanted April 18, Lilith 14, The Return of the Native 14, Headlong Hall 9. Authors: Emma Orczy 43, Elizabeth von Arnim 18, George MacDonald 17, Thomas Hardy 14, Thomas Love Peacock 10.
+
+**Q2 and Q4, by decade of first publication.**
+
+| Decade | Ratings | Rated works | Average rating | Works | On Gutenberg | Share |
+|---|---|---|---|---|---|---|
+| 1800 | 2 | 1 | 3.50 | 5 | 1 | 20.0% |
+| 1810 | 12 | 1 | 3.00 | 4 | 3 | 75.0% |
+| 1820 | 1 | 1 | 5.00 | 6 | 2 | 33.3% |
+| 1830 | 8 | 1 | 4.13 | 16 | 5 | 31.3% |
+| 1840 | 1 | 1 | 1.00 | 11 | 4 | 36.4% |
+| 1850 | 1 | 1 | 2.00 | 18 | 4 | 22.2% |
+| 1860 | 5 | 3 | 4.40 | 18 | 6 | 33.3% |
+| 1870 | 4 | 2 | 3.75 | 29 | 14 | 48.3% |
+| 1880 | 7 | 5 | 4.29 | 39 | 15 | 38.5% |
+| 1890 | 28 | 12 | 3.36 | 89 | 35 | 39.3% |
+| 1900 | 43 | 8 | 4.16 | 97 | 43 | 44.3% |
+| 1910 | 13 | 10 | 4.08 | 75 | 30 | 40.0% |
+| 1920 | 29 | 10 | 3.59 | 86 | 21 | 24.4% |
+| 1930 (one year) | 0 | 0 | - | 13 | 0 | 0.0% |
+
+**Q4, authors with the most works:** Robert W. Chambers 5 of 5 on Gutenberg, G. A. Henty 4 of 5, George MacDonald 5 of 5, Oliver Optic 3 of 4, Charles Dickens 1 of 4.
+
+The precision and recall of phase 6 were measured before D70 and not measured again.
