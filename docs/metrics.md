@@ -215,3 +215,12 @@ Development workspace, Open Library 5% sample, 2026-12-18. These are the final n
 - Share of the works available on Gutenberg (Q4): 36.2% as linked, about 44% with the estimated missed works.
 
 **Rerun after the code review** (2026-12-18, development workspace, same data): `dbo.work_book_links` version 4, operation `WRITE`, 206 rows; compared with version 3, 0 pairs added, 0 removed, 0 with a changed score or rule. The fixes of the review change no match on the 5% sample, so the precision and recall above still hold.
+
+### First run in the main workspace
+
+Workspace `literary-data-platform-prod`, 2026-12-18, deployed from `main` after the merge of phase 6, Open Library snapshot 2026-11-30, 5% sample. Every count is the same as in the development workspace.
+
+| Notebook | Result | Time (UTC) |
+|---|---|---|
+| `nb_silver_openlibrary` | `ol_works` 514 rows (403 inserted), `ol_authors` 475 (360 inserted), `ol_work_authors` 565 (444 inserted), 0 updated and 0 deleted in all three; `ol_ratings` 194 and `ol_reading_log` 2,474 rows written | load cell from 10:33:45 to 10:34:23 |
+| `nb_silver_linking` | `work_book_links` created, 206 rows (`WRITE` version 1) | from 10:38:39 (first log line) to 10:41:50, about 3 min 11 s |
