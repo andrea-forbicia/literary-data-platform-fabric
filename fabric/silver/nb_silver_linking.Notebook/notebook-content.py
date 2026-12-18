@@ -41,30 +41,30 @@
 # - a name with a comma is read as `Surname, Given names[, anything else]` and becomes `given names surname`; what follows a second comma (a title such as `Baron`) is dropped; a name whose only text after the comma is a suffix (`Jr.`, `Sr.`, `II`, `III`, `IV`) is read as a name without a comma; a name without a comma is kept in its order;
 # - the surname used by the blocking (D52) is the last word of the normalised surname part: `Doyle, Arthur Conan` and `Arthur Conan Doyle` both give `doyle`;
 # - the values that still hold non-ASCII characters after the normalisation are counted, with the most frequent characters (D51).
-#
+# 
 # Blocking rules (step 6.2, D52):
-#
+# 
 # - the blocking key of an author is the Soundex code of the normalised surname, computed with the native `soundex` function; a surname that does not start with a letter from a to z (for example in Cyrillic) is kept unchanged as its own key;
 # - a (book, work) pair is a candidate when at least one author of the book and one author of the work have the same key; a pair that shares several keys is kept once;
 # - an author without a surname gives no key, so a book or a work without one has no candidate;
 # - the run logs the candidate pairs against the full cross product, the largest blocks and the works left without a candidate.
-#
+# 
 # Similarity rules (step 6.3, D53, D54):
-#
+# 
 # - the similarity of two normalised texts is `1 - levenshtein(a, b) / greatest(length(a), length(b))`: 1 for equal texts, 0 when no character can be kept;
 # - every candidate pair gets the similarity of the two titles and the similarity of the most similar pair of author names, over every author of the book (D50) and every author of the work, not only those of the shared block;
 # - the run logs the distribution of both similarities, the best title of each work, a few pairs with a partial title match and how often the years of the most similar authors agree; the weights of the score and the threshold are chosen on these numbers (D54);
 # - a pair is vetoed when a year of its most similar authors (birth or death) is known in both sources and differs by more than one year, and no year known in both agrees within one year; a missing year never vetoes a pair, and one agreeing year keeps it (D55). The run logs how many pairs the veto discards and every pair with title similarity >= 0.9 that it discards or whose author similarity is below 0.9;
 # - the score of a pair is `TITLE_WEIGHT * title similarity + (1 - TITLE_WEIGHT) * author similarity`, with `TITLE_WEIGHT` = 0.7 (D54); the run logs the distribution of the scores of the pairs not vetoed, the lowest scores among the pairs with title similarity >= 0.9 and the highest among the others, where the threshold will fall;
 # - a pair is a match when it is not vetoed, its title similarity is at least `TITLE_MINIMUM` (0.9) and its score at least `SCORE_THRESHOLD` (0.8) (D54): the title decides whether it is the same work, the score with the author confirms the person. The run logs the matches, the works and books they link, how many works match several books and how many books match several works (the case of step 6.4), and the pairs that miss only one of the two thresholds.
-#
+# 
 # Several matches (step 6.4, D58):
-#
+# 
 # - among the matches, a pair is kept only when its title similarity is the highest among the matches of its work and also among the matches of its book; ties are kept, so a work keeps every book with the same best title (volumes, duplicates);
 # - the run logs the matches kept and dropped, with every dropped pair, and the works and books still matched several times.
-#
+# 
 # Load (step 6.5, D59):
-#
+# 
 # - `dbo.work_book_links` holds `work_key`, `ebook_id`, `score` and `match_rule`, the rule that produced the pair, built from the constants of this notebook;
 # - the table is overwritten in full at every run, because it is derived in full from silver and the rules: it is created empty when missing, then its rows are replaced with `writeTo(...).overwrite`, which keeps the schema of the table, so a different schema makes the write fail (`saveAsTable` with `mode("overwrite")` would replace the table with its schema);
 # - an empty result, a null key or a repeated (`work_key`, `ebook_id`) pair stops the run before the write;
