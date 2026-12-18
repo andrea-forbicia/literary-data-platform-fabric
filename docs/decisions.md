@@ -966,3 +966,15 @@ Technical and scope decisions, one record per decision: context, decision, alter
 - **Consequences:**
   - A null counts as wrong for the rating, the shelf, the year of the work and the language, and as unknown for the years of the authors.
   - A well-formed code that does not exist passes.
+
+## D76. The row counts of every run are kept in a table, and compared with the last good run
+
+- **Status:** accepted (step 8.4, 2026-12-18)
+- **Context:** the checks on single rows all pass when a table loses most of its rows, or all of them. The number of rows must be compared with the one of the previous load.
+- **Decision:** `nb_quality_silver` saves the rows of every silver table in `quality.row_counts`, with the `run_id` of D74. The comparison is with the last run without a blocking failure, not with the last run.
+- **Alternatives considered:**
+  - *The Delta history, with time travel (`VERSION AS OF`).* No table to add, but a version does not say whether that load had passed the checks, versions and loads do not match (a MERGE that changes nothing writes no version, D48, while the overwrite of the events always writes one), and `VACUUM` removes the files of the old versions.
+- **Consequences:**
+  - With the last run as reference, a blocked load would pass at the second attempt, compared with itself.
+  - The first run has nothing to compare with.
+  - The table also gives the history of the rows over time.
