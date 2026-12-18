@@ -843,3 +843,15 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - The comparison of the columns must handle nulls: `<>` with a null is never true, so a year that becomes known would not be updated.
   - The values of the keys are large and not in order of arrival (in the trial the row added last had a smaller key than the first ones): they are never used to sort or to find the newest row.
   - A `WHEN NOT MATCHED BY SOURCE` clause must leave out the row with key -1, which is not in the source.
+
+## D66. Gold dimensions keep no history (SCD type 1)
+
+- **Status:** accepted (step 7.3, 2026-12-18).
+- **Context:** works and authors change between two dumps of Open Library. A dimension can overwrite the old values (type 1) or close the old row and add a new version with its validity dates (type 2).
+- **Decision:** `dim_work` and `dim_author` are type 1: one row per work and per author, with the values of the last snapshot.
+- **Alternatives considered:**
+  - *SCD type 2.* It shows the data as it was on a given date, but here a change is mostly a correction of the record, not a change in the real world: a book was not first published in 1899 and later in 1901. The old ratings would stay linked to the wrong version, so in Q2 one work would fall in two decades. Every count of works and the bridge would also have to filter the current version.
+- **Consequences:**
+  - No validity columns, and the source key is unique in each dimension.
+  - Gold cannot show an earlier value: no question of `docs/requirements.md` needs it.
+  - After a correction, the numbers of past periods change too, because all the facts use the corrected value.
