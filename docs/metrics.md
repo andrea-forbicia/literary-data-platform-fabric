@@ -389,3 +389,18 @@ The 8 works are those of the table in step 7.7. Q3 with the new data:
 **Q4, authors with the most works:** Robert W. Chambers 5 of 5 on Gutenberg, G. A. Henty 4 of 5, George MacDonald 5 of 5, Oliver Optic 3 of 4, Charles Dickens 1 of 4.
 
 The precision and recall of phase 6 were measured before D70 and not measured again.
+
+### First load of gold in the main workspace
+
+Workspace `literary-data-platform-prod`, 2026-12-18, deployed from `main` after the merge of phase 7, Open Library snapshot 2026-11-30, 5% sample. Every count is the same as in the development workspace.
+
+| Table | Rows | Distinct surrogate keys |
+|---|---|---|
+| `dim_work` | 507 | 507 |
+| `dim_author` | 470 | 470 |
+| `dim_date` | 3,652 | 3,652 |
+| `bridge_work_author` | 558 | - |
+| `fact_rating` | 154 | - |
+| `fact_reading_log` | 2,059 | - |
+
+It was the first load into empty dimensions, with the "Unknown" row (-1) inserted before every other: the generated keys are all distinct. Before it, `nb_silver_linking` wrote 202 pairs: 4 removed with the works of D70, 0 added or changed.
