@@ -213,3 +213,5 @@ Development workspace, Open Library 5% sample, 2026-12-18. These are the final n
 - **The true recall can be lower.** "The Mayflower" was not among the books shown by the notebook: it was remembered and then found on the web, so other misses can be hidden in the same way.
 - Doubtful, counted as not missed: "Can such things be?", by William Gleeson in Open Library and by Ambrose Bierce in Gutenberg; taken as two works.
 - Share of the works available on Gutenberg (Q4): 36.2% as linked, about 44% with the estimated missed works.
+
+**Rerun after the code review** (2026-12-18, development workspace, same data): `dbo.work_book_links` version 4, operation `WRITE`, 206 rows; compared with version 3, 0 pairs added, 0 removed, 0 with a changed score or rule. The fixes of the review change no match on the 5% sample, so the precision and recall above still hold.
