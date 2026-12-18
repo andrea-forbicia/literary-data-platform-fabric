@@ -249,4 +249,16 @@ Development workspace, 2026-12-18, same snapshot and sample. The three procedure
 | `dim_author` | 475 | Same sum of the surrogate keys |
 | `dim_date` | 3,652, from 2017-01-01 to 2026-12-31 | Same number of rows |
 
-The "Unknown" rows are not loaded yet (step 7.4).
+The "Unknown" rows were added later, in step 7.4.
+
+### "Unknown" rows and repair by the MERGE (step 7.4)
+
+Development workspace, 2026-12-18. `usp_insert_unknown_rows` was run twice; then one title was set to null and a work not in silver was added by hand, and the loads of `dim_work` and `dim_author` were run again.
+
+| Check | Result |
+|---|---|
+| Rows | `dim_work` 515, `dim_author` 476: silver plus one "Unknown" row each |
+| "Unknown" rows after two runs and the MERGE | 1 in each dimension |
+| Added work not in silver | Deleted by the MERGE (D67) |
+| Title set to null | Restored, with the same surrogate key |
+| Distinct surrogate keys of `dim_work` | 515, none repeated |
