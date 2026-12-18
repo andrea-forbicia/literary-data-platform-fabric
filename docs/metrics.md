@@ -404,3 +404,25 @@ Workspace `literary-data-platform-prod`, 2026-12-18, deployed from `main` after 
 | `fact_reading_log` | 2,059 | - |
 
 It was the first load into empty dimensions, with the "Unknown" row (-1) inserted before every other: the generated keys are all distinct. Before it, `nb_silver_linking` wrote 202 pairs: 4 removed with the works of D70, 0 added or changed.
+
+## Data quality (phase 8)
+
+### Keys and rows without a dimension (step 8.2)
+
+`nb_quality_silver`, development workspace, 2026-12-18, silver with the Open Library 5% sample.
+
+| Run | Checks | Passed | Failed | In error | Outcome |
+|---|---|---|---|---|---|
+| The checks of the notebook | 15 | 15 | 0 | 0 | Gold can be loaded |
+| The same, with 4 trial entries in a temporary cell | 19 | 15 | 3 | 1 | Stopped with an error, after the 19 results were saved |
+
+The trial entries read a temporary view with the keys `a`, `a`, `b` and null, not the tables of silver. Each one gave the expected result:
+
+| Trial check | Severity | Status | Wrong rows | Stops the run |
+|---|---|---|---|---|
+| Key not null | blocking | failed | 1 | Yes |
+| Key unique | blocking | failed | 1 | Yes |
+| Key in `dbo.ol_works` | warning | failed | 4 | No |
+| Query on a missing table | warning | error | - | Yes |
+
+The rows of the trial run stay in `quality.check_results` of the development workspace (`run_id` starting with `eaef01f7`).
