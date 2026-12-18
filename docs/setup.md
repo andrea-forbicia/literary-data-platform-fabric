@@ -18,7 +18,7 @@ In the Fabric portal, create two workspaces and assign both to the capacity:
 
 | Workspace | Use |
 |---|---|
-| `literary-data-platform` | Main workspace: receives deployments from `main` only |
+| `literary-data-platform-prod` | Main workspace: receives deployments from `main` only |
 | `literary-data-platform-dev` | Development workspace: receives deployments from the feature branches |
 
 Any other names work: write them in `deploy/config.yml` (step 3). Leave both workspaces empty: **do not create lakehouses or other items by hand** (see "Rules that matter").

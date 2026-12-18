@@ -18,6 +18,7 @@ Update this file at the end of every session.
   - The Spark advisor flags data skew when reading staging (step 5.2.5) and in the load cell (step 5.3.1): a topic for phase 11.
 - **Fabric trial expiry date:** around 2027-02-06 (52 days left on 2026-12-16, as shown in the Fabric interface).
 - **Open notes:**
+  - The main workspace is called `literary-data-platform-prod` in `deploy/config.yml` since 2026-12-18 (before: `literary-data-platform`); the rename in the Fabric interface is still to be confirmed by the user. The deployment environment and the value set keep the name `main`. Until the phase 6 pull request is merged, the `main` branch holds the old name: no deployment from it.
   - The tenant blocks the connection to GitHub: the code is deployed with the Fabric CLI (D11). Sign-in and `fab deploy` work on this tenant (steps 3.3 to 3.5).
   - The deployment log does not report how many `find_replace` rules matched: a wrong `find_value` deploys without errors. The check is the default lakehouse of a notebook exported from the target workspace (`docs/setup.md`, check 4), and the first log line of every ingestion run (workspace, default lakehouse, value set).
   - The user pastes the log text of the cells Claude needs into the chat (cheaper and more exact than screenshots); Claude uses the app's built-in browser only for what the log text does not hold, such as cell durations. Running and deploying stay with the user.

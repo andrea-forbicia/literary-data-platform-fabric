@@ -3,7 +3,7 @@
 core:
   workspace:
     dev: "literary-data-platform-dev"   # deployed from the feature branch
-    main: "literary-data-platform"      # deployed from the main branch only
+    main: "literary-data-platform-prod" # deployed from the main branch only
   repository_directory: "../fabric"     # relative to this file
   parameter: "parameter.yml"            # ID replacements, relative to this file
 
