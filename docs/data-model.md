@@ -201,6 +201,7 @@ The sample has no event without a work and no pair without an author, so nothing
 - **Two fact tables, not one.** Ratings and reading log are different events with different measures. They share `dim_work` and `dim_date` (conformed dimensions), so they can be compared without joining the facts to each other, which would multiply the rows.
 - **Surrogate keys** keep gold independent from the source keys, allow an "unknown" row and make SCD type 2 possible (steps 7.2-7.4).
 - **The author is not in the fact tables.** An event concerns a work: one row per author would count it several times. The bridge keeps the relationship (step 7.6).
+- **Every work has at least one row in the bridge.** A work without an author, or whose author is missing, is linked to the "Unknown" author, and the "Unknown" work too: a query by author never loses works or events.
 - **`is_on_gutenberg` is an attribute of the work**, computed from the links in silver. The single ebooks are not in gold because no question needs them.
 - **`shelf` stays in the fact table** (degenerate dimension): it has four values and no other attribute.
 - **`dim_date` describes the day of the event.** The publication year is an attribute of the work, because only the year is known.
