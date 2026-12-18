@@ -24,7 +24,7 @@
 # - every MERGE deletes the rows that the source no longer holds (D39, D42), and an empty source stops the run instead of emptying the table; a source row with a null key stops the run too, because it would never match and would be inserted again at every run;
 # - the counts of the MERGE are read from the Delta history of the table, from the most recent `MERGE` commit after the version read before the MERGE, so a commit written right after it (for example an `OPTIMIZE` of auto compaction) is not taken for it (D48); they are logged and returned. A MERGE that changes no row writes no new version.
 # 
-# Text rules (step 6.1, D51, D53, D56): `normalize_title`, `normalize_name` and `similarity` are used by `nb_silver_linking`, which describes their rules, and by `nb_test_linking` (D62).
+# Text rules (step 6.1, D51, D53, D56, D63): `normalize_title`, `normalize_name` and `similarity` are used by `nb_silver_linking`, which describes their rules, and by `nb_test_linking` (D62).
 
 # CELL ********************
 
@@ -61,6 +61,20 @@ SUBTITLE = r"(?s)[:;\r\n].*$"           # from the first colon, semicolon or lin
 # Known tails after a comma, to the end (D56): ", Complete", ", or <alternative title>", ", a Novel" and similar.
 # Whole words in any case, so ", Orlando" or ", a Novella" are not tails. Group 1 is the tail, for the log.
 TITLE_TAIL = r"(?is)\s*,\s*(complete|or|an?\s+(?:novel|romance|tale|story))\b.*$"
+# A tail of D63 is cut only after some text of the title, so "Volume 1" alone is kept. The lookbehind does it inside
+# the pattern: testing the result with when(), as for TITLE_TAIL, repeats the whole expression at every tail, and the
+# plan of Spark would grow exponentially with the number of tails.
+AFTER_TEXT = r"(?is)(?<=[^\s,.(\[\-–—])"
+# Volume at the end (D63): ", vol. 1 of 2", " (Vol. 2 of 2)", ", Tome 1 ...", " [1/3]". A number must follow the word.
+# "Part" and "Book" are left out: "Henry IV, Part 1" and "Part 2" are two works, not two volumes of one.
+VOLUME_TAIL = (AFTER_TEXT + r"[\s,.\-–—]*(?:[(\[]?\s*\b(?:volumes?|vols?|tomes?)\b\.?\s*(?:\d+|[ivxlc]+)\b"
+               r"|[(\[]\s*\d+\s*/\s*\d+\s*[)\]]).*$")
+# "(Novel)" at the end (D63). Not every text in brackets: "(Play)" marks another work, an adaptation (D61).
+NOVEL_TAIL = AFTER_TEXT + r"\s*[(\[]\s*(?:a\s+)?novel\s*[)\]]\s*$"
+# ", and Other Stories", " & other tales and fables" (D63): one source often gives only the title story.
+STORIES_TAIL = AFTER_TEXT + r"[\s,]*(?:\band|&)\s+other\s+(?:short\s+)?(?:stories|tales)\b.*$"
+# Tails of D63 in the order they are cut, after TITLE_TAIL, with their label in the log.
+MORE_TAILS = (("volume", VOLUME_TAIL), ("(novel)", NOVEL_TAIL), ("other stories", STORIES_TAIL))
 LEADING_ARTICLE = r"^(?:the|a|an) "     # English articles, at the start of a normalised title
 NAME_SUFFIX = r"(?i)^(?:jr|sr|ii|iii|iv)\.?$"
 
@@ -211,11 +225,18 @@ def without_subtitle(title: Column) -> Column:
     return F.when(main != "", main).otherwise(title)
 
 
-def normalize_title(title: Column) -> Column:
-    """Normalised title without subtitle, known tail after a comma (D56) and leading English article."""
+def without_known_tail(title: Column) -> Column:
+    """Title without subtitle and without the known tail after a comma (D56); a title that is only a tail is kept."""
     main = without_subtitle(title)
     cut = F.trim(F.regexp_replace(main, TITLE_TAIL, ""))
-    main = F.when(cut != "", cut).otherwise(main)      # a title that is only a tail is kept
+    return F.when(cut != "", cut).otherwise(main)
+
+
+def normalize_title(title: Column) -> Column:
+    """Normalised title without subtitle, known tails (D56, D63) and leading English article."""
+    main = without_known_tail(title)
+    for _, pattern in MORE_TAILS:
+        main = F.regexp_replace(main, pattern, "")
     text = F.regexp_replace(normalize(main), LEADING_ARTICLE, "")
     return F.when(text != "", text)
 

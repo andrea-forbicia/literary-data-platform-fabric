@@ -34,6 +34,7 @@
 # - only the Gutenberg entries without a role count as authors (D50); a book without one has no author to compare;
 # - a title keeps only the text before the first colon, semicolon or line break, which holds the subtitle; when nothing is left, the whole title is kept;
 # - a title then loses a known tail after a comma, to the end: `, complete`, `, or ...` (an alternative title), `, a novel`, `, a romance`, `, a tale`, `, a story` (also with `an`), as whole words in any case; when nothing is left, the title is kept (D56);
+# - three more tails are cut after it, each one only after some text of the title (D63): a volume with its number (`, vol. 1 of 2`, `(Vol. 2 of 2)`, `, Tome 1`, `[1/3]`) and what follows it; `(Novel)` at the end; `and other stories` or `& other tales`, with or without a comma, and what follows it;
 # - text is lower case; combining marks are removed, then accented Latin letters become their base letter with `translate`, and æ, œ, ß, þ and ĳ become two letters (D51); `&` becomes `and`; apostrophes and the modifier letters of transliterations (`ʹ`, `ʻ`, `ʾ`) are removed (`o'brien` becomes `obrien`); every other character that is not a letter or a digit becomes a space; spaces are reduced to one; an empty result is null;
 # - a leading English article (`the`, `a`, `an`) is removed from titles;
 # - in a name, text in parentheses is removed: Gutenberg writes there the full form of initials, for example `Lewis, C. S. (Clive Staples)`, while Open Library usually keeps the initials;
@@ -67,7 +68,7 @@
 # - `dbo.work_book_links` holds `work_key`, `ebook_id`, `score` and `match_rule`, the rule that produced the pair, built from the constants of this notebook;
 # - the table is overwritten in full at every run, because it is derived in full from silver and the rules: it is created empty when missing, then its rows are replaced with `writeTo(...).overwrite`, which keeps the schema of the table, so a different schema makes the write fail (`saveAsTable` with `mode("overwrite")` would replace the table with its schema);
 # - an empty result, a null key or a repeated (`work_key`, `ebook_id`) pair stops the run before the write;
-# - after the write, the new version is compared with the previous one through Delta time travel: the run logs the pairs added, removed and with a changed score.
+# - after the write, the new version is compared with the previous one through Delta time travel: the run logs the pairs added and removed, with their titles, and counts those with a changed score.
 
 # CELL ********************
 
@@ -107,8 +108,13 @@ MATCH_RULE = (f"title>={TITLE_MINIMUM:.2f};score>={SCORE_THRESHOLD:.2f};title_we
 
 
 def title_tail(title: Column) -> Column:
-    """The known tail after a comma that normalize_title removes (D56), lower case with single spaces; "" if none."""
-    return F.regexp_replace(F.lower(F.regexp_extract(without_subtitle(title), TITLE_TAIL, 1)), r"\s+", " ")
+    """The known tails that normalize_title removes (D56, D63), cut in the same order, joined by " + "; "" if none."""
+    first = F.regexp_replace(F.lower(F.regexp_extract(without_subtitle(title), TITLE_TAIL, 1)), r"\s+", " ")
+    text, found = without_known_tail(title), [F.when(first != "", first)]
+    for label, pattern in MORE_TAILS:
+        found.append(F.when(text.rlike(pattern), F.lit(label)))
+        text = F.regexp_replace(text, pattern, "")
+    return F.concat_ws(" + ", *found)
 
 
 def log_non_ascii(df: DataFrame, raw: str, normalized: str, label: str, logger: logging.Logger) -> None:
@@ -135,11 +141,11 @@ def log_examples(df: DataFrame, raw: str, normalized: str, label: str, logger: l
 
 
 def log_title_tails(df: DataFrame, label: str, logger: logging.Logger) -> None:
-    """Count the titles that lose a known tail after a comma (D56), per tail, with a few examples."""
+    """Count the titles that lose a known tail (D56, D63), per tail, with a few examples."""
     tails = df.withColumn("tail", title_tail(F.col("title"))).filter(F.col("tail") != "")
     counts = tails.groupBy("tail").count().orderBy(F.desc("count"), "tail").collect()
     examples = tails.orderBy("title").limit(5).collect()
-    logger.info("%s: %s titles lose a tail after a comma, per tail %s, for example %s", label,
+    logger.info("%s: %s titles lose a tail, per tail %s, for example %s", label,
                 sum(row["count"] for row in counts), [(row["tail"], row["count"]) for row in counts],
                 [(row["title"], row["title_norm"]) for row in examples])
 
@@ -583,11 +589,17 @@ else:
     changed = (new.alias("n").join(old.alias("o"), keys)
                .filter(~(F.col("n.score").eqNullSafe(F.col("o.score"))
                          & F.col("n.match_rule").eqNullSafe(F.col("o.match_rule")))))
-    logger.info("%s: compared with version %s (%s rows): %s pairs added, %s removed, %s with a changed score or rule; "
-                "added %s, removed %s",
-                LINKS_TABLE, before, old.count(), added.count(), removed.count(), changed.count(),
-                [(row["work_key"], row["ebook_id"]) for row in added.orderBy(*keys).limit(10).collect()],
-                [(row["work_key"], row["ebook_id"]) for row in removed.orderBy(*keys).limit(10).collect()])
+    logger.info("%s: compared with version %s (%s rows): %s pairs added, %s removed, %s with a changed score or rule",
+                LINKS_TABLE, before, old.count(), added.count(), removed.count(), changed.count())
+    # Every pair that a change of the rules adds or removes is read by hand (D63): with its titles, up to 50 of them.
+    for label, pairs_changed in (("Added", added), ("Removed", removed)):
+        rows = (pairs_changed
+                .join(ol_titles.select("work_key", F.col("title").alias("ol_title_raw")), "work_key", "left")
+                .join(pg_titles.select("ebook_id", F.col("title").alias("pg_title_raw")), "ebook_id", "left")
+                .orderBy(*keys).limit(50).collect())
+        for row in rows:
+            logger.info("%s: %s | %s | %.3f | OL: %s | PG: %s", label, row["work_key"], row["ebook_id"], row["score"],
+                        row["ol_title_raw"], " ".join((row["pg_title_raw"] or "").split()))
 
 # METADATA ********************
 
