@@ -117,7 +117,7 @@ The order is that of a real data project: first understand what is needed and wh
 - [x] 7.2 Work, author and date dimensions, with surrogate keys that stay stable between runs.
 - [x] 7.3 Decide whether the dimensions keep history (SCD type 1 or type 2).
 - [x] 7.4 "Unknown" row in the dimensions for facts without a match.
-- [ ] 7.5 Fact tables: ratings and reading log.
+- [x] 7.5 Fact tables: ratings and reading log.
 - [ ] 7.6 Handle the many-to-many relationship between works and authors without double counting.
 - [ ] 7.7 Answer the questions of step 1.1 in SQL.
 - [ ] 7.8 Documentation: star schema diagram and note in `docs/learning/phase-7.md`.

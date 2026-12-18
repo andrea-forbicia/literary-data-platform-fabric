@@ -195,6 +195,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - A destructive change (dropping a column, changing its type) to a gold table that holds data fails the deployment, with no data lost: it needs a planned step, for example emptying the table and reloading it from silver after the deployment.
   - A deployment that fails on the Warehouse stops there: the items published after it (lakehouses, notebooks) are not published in that run.
   - The Warehouse is published in about 35 to 40 seconds, because the schema is compared, against less than 1 second as an empty shell.
+  - A procedure changed by hand in the Warehouse goes back to the version of the repository at the next deployment (phase 7, 2026-12-18).
   - An object removed from the project is not dropped from the Warehouse: a trial procedure deleted from the repository was still there after the next deployment (phase 7, 2026-12-18). It must be dropped by hand with T-SQL in each workspace.
   - The SDK of the project is in preview.
 

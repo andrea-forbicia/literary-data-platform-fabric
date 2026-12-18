@@ -262,3 +262,17 @@ Development workspace, 2026-12-18. `usp_insert_unknown_rows` was run twice; then
 | Added work not in silver | Deleted by the MERGE (D67) |
 | Title set to null | Restored, with the same surrogate key |
 | Distinct surrogate keys of `dim_work` | 515, none repeated |
+
+### Facts, bridge and transaction (step 7.5)
+
+Development workspace, 2026-12-18, same snapshot and sample. `usp_load_gold` was run twice in a row.
+
+| Table | Rows after two loads | Check |
+|---|---|---|
+| `fact_rating` | 194 | As in silver |
+| `fact_reading_log` | 2,474 | As in silver |
+| `bridge_work_author` | 566, on 515 works | The 565 pairs of silver and the "Unknown" one |
+
+No event on the "Unknown" work, none with a work or date key missing from the dimensions.
+
+**Load that fails halfway.** The last procedure was replaced by one that empties `fact_reading_log` and raises an error, and one title was set to null before the load. After the failure the error reached the caller, `fact_reading_log` still had 2,474 rows, the title was still null (the repair done by the MERGE was rolled back too) and no transaction was open. A new deployment put the procedure of the repository back, and the next load gave 2,474 rows and no null title.
