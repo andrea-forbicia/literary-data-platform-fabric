@@ -904,3 +904,16 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - The rule is in silver, so the linking and gold work on the same works; the MERGE of the dimensions deletes the works already loaded (D67).
   - Some works of the right period are lost too (Jess, Saved at sea): their true year is not in the source.
   - Only the impossible years are found. A wrong year after the birth of the author stays (The Return of the Native has 1922, but is from 1878), and so do the works whose authors have no birth year.
+
+## D71. Quality checks in PySpark, with a Delta log table
+
+- **Status:** accepted (step 8.1, 2026-12-18)
+- **Context:** Delta tables do not enforce primary keys, and the Warehouse declares them only as `NOT ENFORCED`: a repeated key would multiply the rows of a join without an error. The data must be checked after silver and before gold is written.
+- **Decision:** the checks are written in PySpark, in a notebook of this repository, and every result is saved in a Delta log table. No external library is used.
+- **Alternatives considered:**
+  - *Great Expectations.* A known name, with many checks ready and its own reports, but it is a library to install and configure, the Microsoft Learn tutorial pins a version before 1.0, and a log table that can be queried would still need code of ours.
+  - *Constraints of materialized lake views.* Native in Fabric (`ON MISMATCH DROP` or `FAIL`), but they only apply to the views themselves: the silver tables, loaded with MERGE (D38), would have to be rewritten.
+- **Consequences:**
+  - The code that runs the checks, gives them a severity and writes the log is ours, to be written and tested.
+  - The log keeps the history of the runs, which the comparison with the previous load needs (step 8.4).
+  - The log must be written before the notebook stops on a blocking error, or the result that explains the stop is lost.

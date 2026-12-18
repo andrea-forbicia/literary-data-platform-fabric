@@ -124,7 +124,7 @@ The order is that of a real data project: first understand what is needed and wh
 
 ## Phase 8 - Data quality
 
-- [ ] 8.1 Decide the tool (starting hypothesis: PySpark checks with a log table).
+- [x] 8.1 Decide the tool: PySpark checks with a log table (D71).
 - [ ] 8.2 Unique and non-null keys; facts without a dimension.
 - [ ] 8.3 Plausible years, valid language codes, ratings within the allowed range.
 - [ ] 8.4 Change in the number of rows compared with the previous load; snapshot freshness.
