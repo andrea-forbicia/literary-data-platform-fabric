@@ -450,3 +450,30 @@ The warning is `ol_work_authors_born_before_work`, 2 pairs, with opposite causes
 | Sketches by Boz (`/works/OL8721464W`) | 1800 | Charles Dickens | 1812 | The year, earlier than the birth of its author |
 
 The check finds that two values contradict each other, not which one is wrong: a rule that left out these works would also lose Israel Rank.
+
+### Rows and freshness (step 8.4)
+
+`nb_quality_silver`, development workspace, 2026-12-18, same data, three runs in a row of 40 results each. The second and the third ran with a temporary cell that pretended other counts in the last good run and a limit of 10 days for Open Library; no table was changed.
+
+| Run | `accept_row_changes` | Passed | Failed | Last good run found | Outcome |
+|---|---|---|---|---|---|
+| 1, `562ebe86` | False | 39 | 1 | none | Gold can be loaded |
+| 2, `464a698a`, pretended counts | False | 36 | 4 | 1 | Stopped by `ol_works_row_change` |
+| 3, `8da766e2`, pretended counts | True | 36 | 4 | 1, not the blocked 2 | Gold can be loaded |
+
+Pretended changes: `ol_works` 506 rows against 5,000 (-89.9%), blocking in run 2 and a warning in run 3; `ol_ratings` 154 against 130 (+18.5%), a warning. Open Library 18 days old, a warning with the limit of 10.
+
+Rows saved in `quality.row_counts`, the first reference:
+
+| Table | Rows |
+|---|---|
+| `ol_works` | 506 |
+| `ol_authors` | 469 |
+| `ol_work_authors` | 557 |
+| `ol_ratings` | 154 |
+| `ol_reading_log` | 2,059 |
+| `pg_books` | 78,518 |
+| `pg_book_authors` | 109,121 |
+| `work_book_links` | 202 |
+
+Age of the snapshots: Open Library 18 days (2026-11-30), Gutenberg 40 days (2026-11-08). The first run took about 62 seconds, in a session just started.

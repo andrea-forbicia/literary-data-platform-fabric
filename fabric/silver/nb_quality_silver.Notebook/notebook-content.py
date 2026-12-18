@@ -272,14 +272,14 @@ def freshness(source: str, table: str, read_snapshot, today: date) -> dict:
     return result
 
 
-def log_result(result: dict) -> None:
-    """One line per result, at the level of its consequence."""
+def log_result(result: dict, unit: str = "wrong rows") -> None:
+    """One line per result, at the level of its consequence. unit is what wrong_rows counts in this check."""
     if result["status"] == "passed":
         logger.info("%s: passed", result["check_name"])
         return
     level = logging.ERROR if stops_run(result) else logging.WARNING
     logger.log(level, "%s: %s (%s), %s", result["check_name"], result["status"], result["severity"],
-               result["error"] or f"{result['wrong_rows']} wrong rows")
+               result["error"] or f"{result['wrong_rows']} {unit}")
 
 
 def append_rows(rows: list, schema: T.StructType, table: str) -> None:
@@ -366,12 +366,12 @@ previous_counts = last_good_counts()
 counts = {table: spark.table(table).count() for table in TABLES if spark.catalog.tableExists(table)}
 for table, rows in counts.items():
     results.append(row_change(table, rows, previous_counts.get(table), accept_row_changes))
-    log_result(results[-1])
+    log_result(results[-1], "rows of difference")
 
 for source, table, read_snapshot in [("openlibrary", "dbo.ol_works", openlibrary_snapshot),
                                      ("gutenberg", "dbo.pg_books", gutenberg_snapshot)]:
     results.append(freshness(source, table, read_snapshot, checked_at.date()))
-    log_result(results[-1])
+    log_result(results[-1], "days over the limit")
 
 # Everything is saved before the notebook stops, or the reason of the stop would be lost (D71).
 append_rows([{**run, "table_name": table, "row_count": rows} for table, rows in counts.items()],
