@@ -867,3 +867,14 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - Each dimension has the rows of its silver table plus the "Unknown" row: a simple check for phase 8.
   - A work that comes back gets a new key, which is harmless because the facts and the bridge are reloaded with it.
   - An empty silver table would delete the whole dimension: the procedure must stop before writing when its source is empty, as the MERGE of silver does.
+
+## D68. `dim_date` covers the whole years of the events
+
+- **Status:** accepted (step 7.2, 2026-12-18).
+- **Context:** `dim_date` needs a row for every day with an event, with no missing day inside a year, so that the time functions of Power BI work.
+- **Decision:** the load computes the range from silver, from 1 January of the year of the first event to 31 December of the year of the last one, and adds only the missing days. The key is the date as a number (`20261130`), computed and not an `IDENTITY`: a date never changes, so a key with a meaning is safe here.
+- **Alternatives considered:**
+  - *A fixed range, for example from 2015 to 2035.* Loaded once and predictable, but the limits are written by hand, an event outside them would have no date, and the report would show empty years.
+- **Consequences:**
+  - A dump with events of a new year extends the table without a change to the code.
+  - Days are never deleted: if the first event of a later dump falls in a later year, the older years stay.
