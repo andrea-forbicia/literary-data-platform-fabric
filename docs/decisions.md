@@ -883,7 +883,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
 
 ## D69. The answers to Q1-Q4 are views of the Warehouse
 
-- **Status:** accepted (step 7.7, 2026-12-18). To be confirmed by deploying and querying the views.
+- **Status:** accepted (step 7.7, 2026-12-18). Confirmed on the same day in the development workspace: the six views are published by `fab deploy`, and their totals match the fact tables (`docs/metrics.md`).
 - **Context:** the questions of `docs/requirements.md` are answered in SQL on gold, and phase 10 must check that the report gives the same numbers.
 - **Decision:** one view per question and grouping in the SQL database project of `wh_gold` (`vw_q1_...` to `vw_q4_...`), published with the tables.
 - **Alternatives considered:**

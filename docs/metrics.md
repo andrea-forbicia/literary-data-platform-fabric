@@ -285,3 +285,39 @@ Development workspace, 2026-12-18, same snapshot and sample. `Already Read` entr
 |---|---|---|---|
 | All the entries | 308 | 332 | 24 (7.8%) |
 | Entries of works with an author born before 1850 | 106, with `EXISTS` | 112 | 6 (5.7%) |
+
+### Answers to Q1-Q4 in SQL (step 7.7)
+
+Development workspace, 2026-12-18, snapshot 2026-11-30, 5% sample, views of D69. The totals of the views match the fact tables: 308 "Already Read" entries (332 when the rows by author are added up, as in step 7.6), 194 ratings, 514 works, 186 on Gutenberg. These are numbers of a small sample, not results of the project: they are measured again on the full subset in phase 11.
+
+**Q1, most read.** Works: The Last Unicorn 46, The Scarlet Pimpernel 43, The Enchanted April 18, Lilith 14, The Return of the Native 14. Authors: Peter S. Beagle 46, Emma Orczy 43, Elizabeth von Arnim 18, George MacDonald 17, Thomas Hardy 14.
+
+**Q2 and Q4, by decade of first publication.**
+
+| Decade | Ratings | Rated works | Average rating | Works | On Gutenberg | Share |
+|---|---|---|---|---|---|---|
+| 1800 | 8 | 3 | 4.00 | 9 | 4 | 44.4% |
+| 1810 | 12 | 1 | 3.00 | 4 | 3 | 75.0% |
+| 1820 | 1 | 1 | 5.00 | 6 | 2 | 33.3% |
+| 1830 | 8 | 1 | 4.13 | 16 | 5 | 31.3% |
+| 1840 | 1 | 1 | 1.00 | 11 | 4 | 36.4% |
+| 1850 | 1 | 1 | 2.00 | 18 | 4 | 22.2% |
+| 1860 | 5 | 3 | 4.40 | 18 | 6 | 33.3% |
+| 1870 | 4 | 2 | 3.75 | 29 | 14 | 48.3% |
+| 1880 | 7 | 5 | 4.29 | 39 | 15 | 38.5% |
+| 1890 | 28 | 12 | 3.36 | 89 | 35 | 39.3% |
+| 1900 | 72 | 9 | 4.22 | 100 | 43 | 43.0% |
+| 1910 | 13 | 10 | 4.08 | 75 | 30 | 40.0% |
+| 1920 | 34 | 11 | 3.68 | 87 | 21 | 24.1% |
+| 1930 (one year) | 0 | 0 | - | 13 | 0 | 0.0% |
+
+**Q3, reads by availability.**
+
+| On Gutenberg | Works | Works read at least once | Entries | Average per work | Median per work |
+|---|---|---|---|---|---|
+| No | 328 | 26 (7.9%) | 105 | 0.32 | 0 |
+| Yes | 186 | 59 (31.7%) | 203 | 1.09 | 0 |
+
+The median is 0 in both groups because most works have no entry, so it does not tell them apart; the share of works read at least once does.
+
+**Wrong years in the source.** The most read work, The Last Unicorn, has 1900 as its year, and The Music of Dolphins has 1920: both are books of the second half of the 20th century, so they are outside the scope and enter the subset only because of a wrong `first_publish_date` in Open Library. Together they are 58 of the 308 entries (18.8%). The number of works with such a year is still to be measured.
