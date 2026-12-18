@@ -802,7 +802,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
 
 ## D63. Volumes, "(Novel)" and "and other stories" are removed from the end of titles
 
-- **Status:** accepted (phase 6, after step 6.7, 2026-12-18); to be confirmed by the run on the 5% sample.
+- **Status:** accepted (phase 6, after step 6.7, 2026-12-18). Confirmed on the 5% sample: 18 pairs added, all right, none removed; works linked from 176 to 186, recall from 78.5% to 83.0% on the same evidence (`docs/metrics.md`).
 - **Context:** the recall of step 6.7 is about 78%. Among the causes of the missed matches, a volume or a text in brackets at the end of the title and a longer title on one side are the ones a title rule can reach. One round of changes is made, then the phase closes with the result it gives.
 - **Decision:** after the tails of D56, `normalize_title` cuts three more tails, with what follows them: a volume with its number (`, vol. 1 of 2`, `(Vol. 2 of 2)`, `, Tome 1`, `[1/3]`), `(Novel)`, and `and other stories` or `& other tales`. A tail is cut only after some text of the title, so `Volume 1` alone is kept. Every pair that the change adds or removes is read by hand from the log of `nb_silver_linking`; the recall is measured again with another seed (`RECALL_SEED`).
 - **Alternatives considered:**

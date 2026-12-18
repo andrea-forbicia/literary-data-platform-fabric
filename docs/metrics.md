@@ -185,3 +185,31 @@ Works without a match drawn by `nb_test_linking` (seed 42), development workspac
 - Verdicts with less evidence: "Uncle Remus and his legends of the old plantation" is taken as the British title of "Uncle Remus, His Songs and His Sayings" from general knowledge, not from the data (without it, about 80%); "The merry men & other tales" (1924) as the collection of ebook 344, tables of contents not compared.
 - Three doubtful works counted as not missed: "Works (Ethan Frome / Hermit and the Wild Woman and other stories)", in two separate ebooks; "Tales of fairyland" by Fergus Hume, maybe a reissue of "The chronicles of Fairy land"; "William Shakespeare" (1898), content unknown. Counted as missed, the recall would be about 77%.
 - A change of the rules based on these works must be measured on a new sample (another seed): on this one the recall would be too optimistic.
+
+### Precision and recall after the title rules of D63
+
+Development workspace, Open Library 5% sample, 2026-12-18. These are the final numbers of phase 6; the two sections above measure the rules before D63. The verdicts were proposed by Claude and confirmed by the owner, as before.
+
+| Measure | Before D63 | After D63 |
+|---|---|---|
+| Matches in `dbo.work_book_links` | 188 | 206 (version 3: 18 pairs added, 0 removed, 0 changed) |
+| Works linked, of 514 | 176 (34.2%) | 186 (36.2%) |
+| Precision, lower bound at 95% | about 95.7% | about 96.1% |
+| Recall, same evidence (91 works of the third group) | 78.5% | **83.0%, between about 77% and 88%** |
+
+**Precision.** The 18 added pairs were all read and are right: 11 works, of which 10 had no match before ("No defence" only gains its three volumes). With the 72 pairs of step 6.6, 90 of the 206 matches are read with no error; the unread ones are still 116, with at most 8 wrong: (206 - 8) / 206. "The merry men & other tales" is the added pair with less evidence.
+
+**Recall.** 328 works without a match, drawn again by `nb_test_linking` with seed 43:
+
+| Group | Works | Missed matches |
+|---|---|---|
+| 0.5 or more | 37 (all read) | 5: "Commerce of the prairies", "Filipinas dentro de cien años", "Modern Short Stories", "The young circus rider", "Tom Swift and His Photo Telephone" |
+| No candidate | 7 (all read) | 1: "Nightmare tales" |
+| Below 0.5 | 284 | 1 known, "Tomaso's fortune" (moved here from the first group), and 31.1 estimated on the other 283 |
+
+- The third group is estimated on the two samples together: 91 different works (9 are in both), 10 missed, 283 * 10 / 91 = 31.1. The first sample can be used again because the rules of D63 recovered none of its works in this group. Missed works: 5 + 1 + 1 + 31.1 = 38.1; recall = 186 / (186 + 38.1). On the new sample alone: 5 missed of 50, recall 84.0%, between about 74% and 91%.
+- The 5 missed works of the new sample: "Der Aufruhr in den Cevennen" (English translation, ebooks 31738 and 31739), "Child life in prose" (Whittier is the editor; also in the first sample), "But gentlemen marry brunettes" (Finnish translation, ebook 73459), "The days of auld lang syne" (Ian Maclaren, pseudonym of John Watson), "The Mayflower" by Harriet Beecher Stowe (ebook 31390, "The May Flower, and Miscellaneous Writings").
+- **The gain of the rules is about 4.5 points** (78.5% to 83.0%), not the difference from the 77.8% of the first measure, which comes from a smaller sample.
+- **The true recall can be lower.** "The Mayflower" was not among the books shown by the notebook: it was remembered and then found on the web, so other misses can be hidden in the same way.
+- Doubtful, counted as not missed: "Can such things be?", by William Gleeson in Open Library and by Ambrose Bierce in Gutenberg; taken as two works.
+- Share of the works available on Gutenberg (Q4): 36.2% as linked, about 44% with the estimated missed works.
