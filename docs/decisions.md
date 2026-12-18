@@ -940,3 +940,14 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - A run of `nb_silver_openlibrary` that stops between the MERGE of the works and the overwrite of the events can leave events of deleted works, because a Delta write is atomic on one table only: the check finds it, and running the notebook again repairs it.
   - One event without a work is enough to stop the load of gold.
   - The "Unknown" work of gold stays as a second guard.
+
+## D74. The log of the quality checks is in the schema `quality` of `lh_silver`
+
+- **Status:** accepted (step 8.2, 2026-12-18)
+- **Context:** the results of the checks are saved in a Delta table (D71), which can live next to the tables it describes or in an item of its own.
+- **Decision:** the table is `quality.check_results` of `lh_silver`, one row per check and run. It is only appended to, also by a rerun on the same data: every run is an event of its own, with its `run_id`.
+- **Alternatives considered:**
+  - *A dedicated lakehouse, for example `lh_monitoring`.* Separate permissions, a history that survives if silver is created again, and a place for the logs of the pipeline, but one more item, with its SQL endpoint, to deploy and document in two workspaces, for a few rows per run. It would be the choice with several projects sharing the logs, or with people who may read the logs but not the data.
+- **Consequences:**
+  - The schema keeps the log apart from the clean tables of `dbo`, as `staging` does for the raw copies.
+  - Deleting `lh_silver` deletes the history of the checks too.
