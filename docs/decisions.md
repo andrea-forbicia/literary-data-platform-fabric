@@ -816,3 +816,16 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - When the three cuts leave only punctuation (the title `"Volume 1"`, in quotes), they are not applied, so the title does not become null (review of phase 6, 2026-12-18).
   - An alternative title after `or` without a comma ("Tom Swift and His Photo Telephone or the Picture That Saved a Fortune") is still missed: cutting at every `or` would break titles where it is a normal word.
   - `match_rule` holds the thresholds, not the version of the normalisation: the pairs of two versions are compared through the Delta history (D59).
+
+## D64. Gold is loaded by stored procedures in the SQL database project
+
+- **Status:** accepted (phase 7, before step 7.1, 2026-12-18). To be confirmed by deploying and running a trial procedure that reads `lh_silver`.
+- **Context:** gold is loaded with T-SQL from `lh_silver` (D6), and the tables of `wh_gold` are in a SQL database project (D14). The load code needs a place in the repository and a way to be run by the pipeline.
+- **Decision:** the load is written as stored procedures of `wh_gold`, one `.sql` file each in `fabric/gold/wh_gold.Warehouse/dbo/StoredProcedures`, published by `fab deploy` with the tables.
+- **Alternatives considered:**
+  - *T-SQL notebook.* Code and explanations in one place, easy to run in pieces, but it does not support parameter cells, so the pipeline cannot pass values to it, and every cell runs in its own session, so variables do not carry over.
+- **Consequences:**
+  - Tables and load logic are in one project, reviewed and deployed together.
+  - The procedures accept parameters, so the pipeline can pass them the values that T-SQL cannot read from the variable library (D8).
+  - The procedures read another database with a three-part name (`lh_silver.dbo.<table>`). The documentation read does not say whether the project accepts it at deployment: this is what the trial checks.
+  - The Warehouse is published before the lakehouses, so in an empty workspace `lh_silver` does not exist yet when the procedures are created. This case is not covered by the trial in the development workspace.
