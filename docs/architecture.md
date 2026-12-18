@@ -47,7 +47,7 @@ flowchart LR
 | --- | --- | --- | --- | --- |
 | Bronze | Original files, unchanged, in `Files/<source>/<date>/` (D16), with a `_manifest.json` per folder (D18) | `lh_bronze`, Files area | Python notebooks `nb_bronze_openlibrary` and `nb_bronze_gutenberg`, with the shared rules of `nb_bronze_common` (D7, D17) | What the source published can always be read again, and a rerun downloads nothing twice |
 | Silver | Typed tables, deduplicated where a key exists, subset applied, links between the two sources | `lh_silver`, Delta tables | PySpark notebooks `nb_staging_openlibrary`, `nb_silver_openlibrary` and `nb_silver_gutenberg`, with the shared MERGE of `nb_silver_common` (D45), tested by `nb_test_silver_merge` (D43), and the linking of the two sources in `nb_silver_linking`, whose samples for precision and recall are drawn by `nb_test_linking` (D60, D62): MERGE, or full overwrite for ratings and reading log (D3) and for the links (D59) | A rerun creates no duplicates |
-| Gold | Star schema that answers Q1-Q4 of `docs/requirements.md` | `wh_gold`, Warehouse | T-SQL | Only data that passed the blocking checks |
+| Gold | Star schema that answers Q1-Q4 of `docs/requirements.md` | `wh_gold`, Warehouse | T-SQL stored procedures, run by `usp_load_gold` in one transaction (D64, D67) | A failed load leaves the last good data; only data that passed the blocking checks (from phase 8) |
 | Serving | Measures and relationships, report | Semantic model in Direct Lake, Power BI report | - | Same numbers as the SQL queries on gold |
 
 ## Reasons
@@ -73,7 +73,7 @@ The repository is the only source of the Fabric items (D11). `fab deploy` (Fabri
 |---|---|---|---|
 | Lakehouse | Not exportable: definition written by hand (D12) | An empty shell: no tables, no files | Schemas are enabled only when the deployment creates the lakehouse (`defaultSchema` in `lakehouse.metadata.json`). Tried in step 3.6. |
 | SQL analytics endpoint | Not in the repository | Created by Fabric with its lakehouse | Tried in step 3.6. |
-| Warehouse | Not exportable: REST API `getDefinition`, SQL database project (D14) | The tables of the project, with the feature flag `enable_warehouse_definition_publish` | A change that could lose data stops the deployment while the table holds rows. Tried in step 3.6. |
+| Warehouse | Not exportable: REST API `getDefinition`, SQL database project (D14) | The tables, views and procedures of the project, with the feature flag `enable_warehouse_definition_publish` | A change that could lose data stops the deployment while the table holds rows. An object changed by hand goes back to the version of the project; one removed from the project is not dropped. Tried in step 3.6 and in phase 7. |
 | Notebook | `fab export --format .py` | The cells and the metadata; default lakehouse IDs replaced by `deploy/parameter.yml` (D13) | A blank markdown line is `# ` with a trailing space. Tried in steps 3.5 and 3.6. |
 | Variable library | `fab export` (the output folder must exist) | The variables and the value sets; the active one is the set named like the target environment (`dev`, `main`), otherwise the default set (D15) | The active value set is not in the definition. A pure Python notebook reads it with `notebookutils.variableLibrary`. Tried in step 3.7. |
 | Data pipeline | `fab export` | The activities; pipelines that call other pipelines are published in dependency order | Read in the fabric-cicd code, not tried yet (phase 9). |

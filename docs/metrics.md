@@ -215,3 +215,177 @@ Development workspace, Open Library 5% sample, 2026-12-18. These are the final n
 - Share of the works available on Gutenberg (Q4): 36.2% as linked, about 44% with the estimated missed works.
 
 **Rerun after the code review** (2026-12-18, development workspace, same data): `dbo.work_book_links` version 4, operation `WRITE`, 206 rows; compared with version 3, 0 pairs added, 0 removed, 0 with a changed score or rule. The fixes of the review change no match on the 5% sample, so the precision and recall above still hold.
+
+### First run in the main workspace
+
+Workspace `literary-data-platform-prod`, 2026-12-18, deployed from `main` after the merge of phase 6, Open Library snapshot 2026-11-30, 5% sample. Every count is the same as in the development workspace.
+
+| Notebook | Result | Time (UTC) |
+|---|---|---|
+| `nb_silver_openlibrary` | `ol_works` 514 rows (403 inserted), `ol_authors` 475 (360 inserted), `ol_work_authors` 565 (444 inserted), 0 updated and 0 deleted in all three; `ol_ratings` 194 and `ol_reading_log` 2,474 rows written | load cell from 10:33:45 to 10:34:23 |
+| `nb_silver_linking` | `work_book_links` created, 206 rows (`WRITE` version 1) | from 10:38:39 (first log line) to 10:41:50, about 3 min 11 s |
+
+## Analytical model (phase 7)
+
+### Profile of silver before gold (step 7.1)
+
+Development workspace, 2026-12-18, Open Library snapshot 2026-11-30, 5% sample. T-SQL query in `wh_gold` on `lh_silver` with three-part names.
+
+| Table | Rows | Findings |
+|---|---|---|
+| `ol_works` | 514 | 514 distinct keys; key up to 18 bytes, title up to 216 bytes; no null title or year; years from 1800 to 1930; every work has an author; 186 on Gutenberg |
+| `ol_authors` | 475 | 475 distinct keys; key up to 20 bytes, name up to 48 bytes; no null name; 103 without a birth year |
+| `ol_work_authors` | 565 | No pair without its author |
+| `ol_ratings` | 194 | No rating without its work; dates from 2018-08-09 to 2026-11-26 |
+| `ol_reading_log` | 2,474 | No entry without its work; dates from 2017-12-30 to 2026-11-30; `Want to Read` 2,056, `Already Read` 308, `Currently Reading` 110, no `Stopped Reading` |
+
+### Dimensions (step 7.2)
+
+Development workspace, 2026-12-18, same snapshot and sample. The three procedures were run twice in a row in `wh_gold`.
+
+| Table | Rows | Rerun |
+|---|---|---|
+| `dim_work` | 514, of which 186 on Gutenberg | Same sum of the surrogate keys |
+| `dim_author` | 475 | Same sum of the surrogate keys |
+| `dim_date` | 3,652, from 2017-01-01 to 2026-12-31 | Same number of rows |
+
+The "Unknown" rows were added later, in step 7.4.
+
+### "Unknown" rows and repair by the MERGE (step 7.4)
+
+Development workspace, 2026-12-18. `usp_insert_unknown_rows` was run twice; then one title was set to null and a work not in silver was added by hand, and the loads of `dim_work` and `dim_author` were run again.
+
+| Check | Result |
+|---|---|
+| Rows | `dim_work` 515, `dim_author` 476: silver plus one "Unknown" row each |
+| "Unknown" rows after two runs and the MERGE | 1 in each dimension |
+| Added work not in silver | Deleted by the MERGE (D67) |
+| Title set to null | Restored, with the same surrogate key |
+| Distinct surrogate keys of `dim_work` | 515, none repeated |
+
+### Facts, bridge and transaction (step 7.5)
+
+Development workspace, 2026-12-18, same snapshot and sample. `usp_load_gold` was run twice in a row.
+
+| Table | Rows after two loads | Check |
+|---|---|---|
+| `fact_rating` | 194 | As in silver |
+| `fact_reading_log` | 2,474 | As in silver |
+| `bridge_work_author` | 566, on 515 works | The 565 pairs of silver and the "Unknown" one |
+
+No event on the "Unknown" work, none with a work or date key missing from the dimensions.
+
+**Load that fails halfway.** The last procedure was replaced by one that empties `fact_reading_log` and raises an error, and one title was set to null before the load. After the failure the error reached the caller, `fact_reading_log` still had 2,474 rows, the title was still null (the repair done by the MERGE was rolled back too) and no transaction was open. A new deployment put the procedure of the repository back, and the next load gave 2,474 rows and no null title.
+
+### Double counting through the bridge (step 7.6)
+
+Development workspace, 2026-12-18, same snapshot and sample. `Already Read` entries; 20 works have more than one author.
+
+| Count | Right | With a join to the bridge | Counted twice or more |
+|---|---|---|---|
+| All the entries | 308 | 332 | 24 (7.8%) |
+| Entries of works with an author born before 1850 | 106, with `EXISTS` | 112 | 6 (5.7%) |
+
+### Answers to Q1-Q4 in SQL (step 7.7)
+
+**Replaced by the answers after D70**, in the next section: these are kept because they show the effect of the wrong years.
+
+Development workspace, 2026-12-18, snapshot 2026-11-30, 5% sample, views of D69. The totals of the views match the fact tables: 308 "Already Read" entries (332 when the rows by author are added up, as in step 7.6), 194 ratings, 514 works, 186 on Gutenberg. These are numbers of a small sample, not results of the project: they are measured again on the full subset in phase 11.
+
+**Q1, most read.** Works: The Last Unicorn 46, The Scarlet Pimpernel 43, The Enchanted April 18, Lilith 14, The Return of the Native 14. Authors: Peter S. Beagle 46, Emma Orczy 43, Elizabeth von Arnim 18, George MacDonald 17, Thomas Hardy 14.
+
+**Q2 and Q4, by decade of first publication.**
+
+| Decade | Ratings | Rated works | Average rating | Works | On Gutenberg | Share |
+|---|---|---|---|---|---|---|
+| 1800 | 8 | 3 | 4.00 | 9 | 4 | 44.4% |
+| 1810 | 12 | 1 | 3.00 | 4 | 3 | 75.0% |
+| 1820 | 1 | 1 | 5.00 | 6 | 2 | 33.3% |
+| 1830 | 8 | 1 | 4.13 | 16 | 5 | 31.3% |
+| 1840 | 1 | 1 | 1.00 | 11 | 4 | 36.4% |
+| 1850 | 1 | 1 | 2.00 | 18 | 4 | 22.2% |
+| 1860 | 5 | 3 | 4.40 | 18 | 6 | 33.3% |
+| 1870 | 4 | 2 | 3.75 | 29 | 14 | 48.3% |
+| 1880 | 7 | 5 | 4.29 | 39 | 15 | 38.5% |
+| 1890 | 28 | 12 | 3.36 | 89 | 35 | 39.3% |
+| 1900 | 72 | 9 | 4.22 | 100 | 43 | 43.0% |
+| 1910 | 13 | 10 | 4.08 | 75 | 30 | 40.0% |
+| 1920 | 34 | 11 | 3.68 | 87 | 21 | 24.1% |
+| 1930 (one year) | 0 | 0 | - | 13 | 0 | 0.0% |
+
+**Q3, reads by availability.**
+
+| On Gutenberg | Works | Works read at least once | Entries | Average per work | Median per work |
+|---|---|---|---|---|---|
+| No | 328 | 26 (7.9%) | 105 | 0.32 | 0 |
+| Yes | 186 | 59 (31.7%) | 203 | 1.09 | 0 |
+
+The median is 0 in both groups because most works have no entry, so it does not tell them apart; the share of works read at least once does.
+
+**Wrong years in the source.** The most read work, The Last Unicorn, has 1900 as its year, and The Music of Dolphins has 1920: both are books of the second half of the 20th century, so they are outside the scope and enter the subset only because of a wrong `first_publish_date` in Open Library. Together they are 58 of the 308 entries (18.8%). 
+
+**Works published before the birth of their oldest known author** (2026-12-18, query on gold): 8 of 514 works, with 64 of the 308 entries (20.8%). Left out of the subset by D70.
+
+| Work | Year in the source | Birth of the author | On Gutenberg | Entries |
+|---|---|---|---|---|
+| The Last Unicorn | 1900 | 1939 | no | 46 |
+| The Music of Dolphins | 1920 | 1952 | no | 12 |
+| Saved at sea | 1800 | 1849 | yes | 4 |
+| Jess, a novel | 1800 | 1856 | yes | 2 |
+| Chagyu ya allyamanŭn | 1900 | 1920 | no | 0 |
+| Le tabouret d'or | 1900 | 1939 | no | 0 |
+| Strive and succeed | 1800 | 1832 | yes | 0 |
+| Sämmtliche Märchen | 1800 | 1805 | no | 0 |
+
+### After the impossible years are left out (D70)
+
+Development workspace, 2026-12-18, same snapshot and sample. `nb_silver_openlibrary`, `nb_silver_linking`, then `usp_load_gold`.
+
+| Table or count | Before | After |
+|---|---|---|
+| `ol_works` | 514 | 506 (8 deleted, 0 inserted or updated) |
+| `ol_authors` | 475 | 469 (6 deleted) |
+| `ol_work_authors` | 565 | 557 (8 deleted) |
+| `ol_ratings`, `fact_rating` | 194 | 154 |
+| `ol_reading_log`, `fact_reading_log` | 2,474 | 2,059 |
+| `work_book_links` | 206 | 202 (4 removed, 0 added or changed) |
+| `dim_work`, with the "Unknown" row | 515 | 507 |
+| `dim_author`, with the "Unknown" row | 476 | 470 |
+| `bridge_work_author` | 566 | 558 |
+| Works on Gutenberg | 186 (36.2%) | 183 (36.2%) |
+| "Already Read" entries | 308 | 244 |
+| Events on the "Unknown" work | 0 | 0 |
+
+The 8 works are those of the table in step 7.7. Q3 with the new data:
+
+| On Gutenberg | Works | Works read at least once | Entries | Average per work | Median per work |
+|---|---|---|---|---|---|
+| No | 323 | 24 (7.4%) | 47 | 0.15 | 0 |
+| Yes | 183 | 57 (31.1%) | 197 | 1.08 | 0 |
+
+**Rerun after the code review** (2026-12-18, same workspace and data): a work with an author entry without a key is no longer left out. The 8 works had none, so the counts are the same: 506 works, 202 pairs, with 0 added, removed or changed. The answers below are from this run, and their totals match the tables above.
+
+**Q1, most read.** Works: The Scarlet Pimpernel 43, The Enchanted April 18, Lilith 14, The Return of the Native 14, Headlong Hall 9. Authors: Emma Orczy 43, Elizabeth von Arnim 18, George MacDonald 17, Thomas Hardy 14, Thomas Love Peacock 10.
+
+**Q2 and Q4, by decade of first publication.**
+
+| Decade | Ratings | Rated works | Average rating | Works | On Gutenberg | Share |
+|---|---|---|---|---|---|---|
+| 1800 | 2 | 1 | 3.50 | 5 | 1 | 20.0% |
+| 1810 | 12 | 1 | 3.00 | 4 | 3 | 75.0% |
+| 1820 | 1 | 1 | 5.00 | 6 | 2 | 33.3% |
+| 1830 | 8 | 1 | 4.13 | 16 | 5 | 31.3% |
+| 1840 | 1 | 1 | 1.00 | 11 | 4 | 36.4% |
+| 1850 | 1 | 1 | 2.00 | 18 | 4 | 22.2% |
+| 1860 | 5 | 3 | 4.40 | 18 | 6 | 33.3% |
+| 1870 | 4 | 2 | 3.75 | 29 | 14 | 48.3% |
+| 1880 | 7 | 5 | 4.29 | 39 | 15 | 38.5% |
+| 1890 | 28 | 12 | 3.36 | 89 | 35 | 39.3% |
+| 1900 | 43 | 8 | 4.16 | 97 | 43 | 44.3% |
+| 1910 | 13 | 10 | 4.08 | 75 | 30 | 40.0% |
+| 1920 | 29 | 10 | 3.59 | 86 | 21 | 24.4% |
+| 1930 (one year) | 0 | 0 | - | 13 | 0 | 0.0% |
+
+**Q4, authors with the most works:** Robert W. Chambers 5 of 5 on Gutenberg, G. A. Henty 4 of 5, George MacDonald 5 of 5, Oliver Optic 3 of 4, Charles Dickens 1 of 4.
+
+The precision and recall of phase 6 were measured before D70 and not measured again.

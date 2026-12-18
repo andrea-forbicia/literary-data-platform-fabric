@@ -77,7 +77,7 @@ erDiagram
 - **`pg_book_authors` holds every contributor of the `Authors` field**, not only the authors: `role` holds the role written in square brackets by the source (Illustrator, Translator, Editor and others) and is null for an author. Who counts as an author is decided where it is used, in the matching of phase 6 and in gold (D26).
 - **Life dates keep their source text** in `life_dates` (for example `1842-1914?`, `active 1909-1917`). `birth_year` and `death_year` hold every year the source states as a birth or a death, uncertain ones included, with years before the common era as negative numbers; a period of activity or a century gives no year (D27).
 - **Open Library dates keep their source text** in `first_publish_date`, `birth_date` and `death_date`. The year columns take the first year of 3 or 4 digits in the text, uncertain ones included, negative before the common era; a period of activity, a century or a year after the snapshot gives no year (D34). It is the rule of the Gutenberg life dates (D27).
-- **One work can be linked to several ebooks** (editions or split texts), so the link has a two-column key. Among several matches, only the best title of each work and of each ebook is kept, ties included (D58): a work keeps its volumes and duplicate ebooks, and an ebook can be linked to several works only when their titles are equally similar, which does not happen on the 5% sample.
+- **One work can be linked to several ebooks** (editions or split texts), so the link has a two-column key. Among several matches, only the best title of each work and of each ebook is kept, ties included (D58): a work keeps its volumes and duplicate ebooks, and an ebook can be linked to several works only when their titles are equally similar, which happens once on the 5% sample (ebook 344, "The Merry Men", held twice by Open Library).
 
 ### Columns left out
 
@@ -133,7 +133,7 @@ erDiagram
         string title
         int first_publish_year
         int first_publish_decade
-        boolean is_on_gutenberg
+        bit is_on_gutenberg
     }
     dim_author {
         bigint author_sk PK
@@ -182,11 +182,48 @@ The grain is the single event, not a daily count (D4 in `docs/decisions.md`). Th
 | Q3 | `dim_work`, `fact_reading_log` | Start from `dim_work`: works never read count as zero, otherwise median and average are too high |
 | Q4 | `dim_work`, bridge, `dim_author` | No fact table needed: works are counted |
 
+### How the tables are loaded
+
+`usp_load_gold` loads everything in one transaction (D64, D67): if a step fails, gold goes back to the last good load.
+
+| Tables | Load | Reason |
+| --- | --- | --- |
+| `dim_work`, `dim_author` | MERGE on the source key, deleting the rows no longer in silver, except the "Unknown" row (D65 to D67) | The surrogate keys must not change between runs |
+| `dim_date` | Insert of the missing days, for the whole years of the events (D68) | A date never changes |
+| `bridge_work_author`, `fact_rating`, `fact_reading_log` | Emptied and reloaded from silver | The events have no key, and silver always holds all of them |
+
+The views `vw_q1_...` to `vw_q4_...` hold the answers to the questions in SQL (D69).
+
+### Works with several authors
+
+A join between a fact table and the bridge gives one row per event and author, so the events of a work with two authors appear twice. Every row is right, their sum is not (measured in `docs/metrics.md`). Three rules:
+
+1. **Totals** read the fact table only, without the bridge.
+2. **Rankings by author** join the bridge: a work counts for each of its authors, and the rows are never added up.
+3. **Filters on the author** use `EXISTS`, not a join, so an event is counted once even if two authors of its work pass the filter.
+
+A weight in the bridge (for example 0.5 for each of two authors) would make the sums right, but the number of an author would no longer say how much their works are read, which is what Q1 asks.
+
+### Column types
+
+Confirmed in step 7.1 on the 5% sample (`docs/metrics.md`): tables, keys and relationships of the draft hold, with no change. The lengths are in bytes, not characters, and leave a margin over the longest value of the sample, because the full load will bring longer ones. They are measured again in phase 11; a longer value stops the load with an error, it is not cut.
+
+| Columns | Type | Longest value in the sample |
+| --- | --- | --- |
+| `work_key`, `author_key` | `VARCHAR(50) NOT NULL` | 18 and 20 |
+| `title` | `VARCHAR(2000)`, can be null | 216 |
+| `name` | `VARCHAR(500)`, can be null | 48 |
+| `shelf` | `VARCHAR(50) NOT NULL` | 17 (`Currently Reading`) |
+| Years | `INT`, can be null: 103 of 475 authors have no birth year, and the "Unknown" work has no year | - |
+
+The sample has no event without a work and no pair without an author, so nothing points to the "Unknown" rows yet: they stay as a guard (D35, D36). The "Unknown" work is not a work: the queries that count works from `dim_work` (Q3, Q4) must leave it out. The "Unknown" author is not a person: the views by author (Q1, Q4) keep its row, so no work or entry is lost, and a ranking of the authors filters it out (`author_key <> 'UNKNOWN'`).
+
 ### Choices
 
 - **Two fact tables, not one.** Ratings and reading log are different events with different measures. They share `dim_work` and `dim_date` (conformed dimensions), so they can be compared without joining the facts to each other, which would multiply the rows.
 - **Surrogate keys** keep gold independent from the source keys, allow an "unknown" row and make SCD type 2 possible (steps 7.2-7.4).
 - **The author is not in the fact tables.** An event concerns a work: one row per author would count it several times. The bridge keeps the relationship (step 7.6).
+- **Every work has at least one row in the bridge.** A work without an author, or whose author is missing, is linked to the "Unknown" author, and the "Unknown" work too: a query by author never loses works or events.
 - **`is_on_gutenberg` is an attribute of the work**, computed from the links in silver. The single ebooks are not in gold because no question needs them.
 - **`shelf` stays in the fact table** (degenerate dimension): it has four values and no other attribute.
 - **`dim_date` describes the day of the event.** The publication year is an attribute of the work, because only the year is known.

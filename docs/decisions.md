@@ -195,6 +195,8 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - A destructive change (dropping a column, changing its type) to a gold table that holds data fails the deployment, with no data lost: it needs a planned step, for example emptying the table and reloading it from silver after the deployment.
   - A deployment that fails on the Warehouse stops there: the items published after it (lakehouses, notebooks) are not published in that run.
   - The Warehouse is published in about 35 to 40 seconds, because the schema is compared, against less than 1 second as an empty shell.
+  - A procedure changed by hand in the Warehouse goes back to the version of the repository at the next deployment (phase 7, 2026-12-18).
+  - An object removed from the project is not dropped from the Warehouse: a trial procedure deleted from the repository was still there after the next deployment (phase 7, 2026-12-18). It must be dropped by hand with T-SQL in each workspace.
   - The SDK of the project is in preview.
 
 ## D15. Value sets of the variable library named after the environments
@@ -816,3 +818,89 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - When the three cuts leave only punctuation (the title `"Volume 1"`, in quotes), they are not applied, so the title does not become null (review of phase 6, 2026-12-18).
   - An alternative title after `or` without a comma ("Tom Swift and His Photo Telephone or the Picture That Saved a Fortune") is still missed: cutting at every `or` would break titles where it is a normal word.
   - `match_rule` holds the thresholds, not the version of the normalisation: the pairs of two versions are compared through the Delta history (D59).
+
+## D64. Gold is loaded by stored procedures in the SQL database project
+
+- **Status:** accepted (phase 7, before step 7.1, 2026-12-18). Confirmed on the same day in the development workspace: a trial procedure, published by `fab deploy`, read `lh_silver` and returned 514 rows for `ol_works` and 206 for `work_book_links`, as in silver. The trial procedure was then removed from the repository.
+- **Context:** gold is loaded with T-SQL from `lh_silver` (D6), and the tables of `wh_gold` are in a SQL database project (D14). The load code needs a place in the repository and a way to be run by the pipeline.
+- **Decision:** the load is written as stored procedures of `wh_gold`, one `.sql` file each in `fabric/gold/wh_gold.Warehouse/dbo/StoredProcedures`, published by `fab deploy` with the tables.
+- **Alternatives considered:**
+  - *T-SQL notebook.* Code and explanations in one place, easy to run in pieces, but it does not support parameter cells, so the pipeline cannot pass values to it, and every cell runs in its own session, so variables do not carry over.
+- **Consequences:**
+  - Tables and load logic are in one project, reviewed and deployed together.
+  - The procedures accept parameters, so the pipeline can pass them the values that T-SQL cannot read from the variable library (D8).
+  - The procedures read another database with a three-part name (`lh_silver.dbo.<table>`). The documentation read does not say whether the project accepts it at deployment; the trial shows that it does.
+  - The Warehouse is published before the lakehouses, so in an empty workspace `lh_silver` does not exist yet when the procedures are created. This case is not covered by the trial in the development workspace.
+
+## D65. Gold dimensions are updated with MERGE
+
+- **Status:** accepted (phase 7, before step 7.1, 2026-12-18). Tried on the same day in the development Warehouse, on a test table with an `IDENTITY` key.
+- **Context:** the surrogate keys are `IDENTITY` values (D6) and must stay the same between runs, so a dimension cannot be emptied and reloaded. The documentation of `MERGE` says that Azure Synapse does not support its `INSERT` on tables with an `IDENTITY` column, and does not say whether this applies to Fabric.
+- **Decision:** the dimensions with an `IDENTITY` key are updated with one T-SQL `MERGE` on the source key. In the trial, a second `MERGE` changed the title of a row and added a new one: the existing rows kept their keys, and the row with key -1, inserted with `IDENTITY_INSERT`, was not touched.
+- **Alternatives considered:**
+  - *`UPDATE` of the changed rows, then `INSERT` of the new ones.* Each step is easy to read and gives its own row count, but the two statements need a transaction to be atomic, and the rule is split in two places.
+- **Consequences:**
+  - The logic is the one of silver (D38), in another language.
+  - `MERGE` has no `OUTPUT` clause in Fabric: the rows inserted and updated are not counted separately by the statement.
+  - The comparison of the columns must handle nulls: `<>` with a null is never true, so a year that becomes known would not be updated.
+  - The values of the keys are large and not in order of arrival (in the trial the row added last had a smaller key than the first ones): they are never used to sort or to find the newest row.
+  - A `WHEN NOT MATCHED BY SOURCE` clause must leave out the row with key -1, which is not in the source.
+
+## D66. Gold dimensions keep no history (SCD type 1)
+
+- **Status:** accepted (step 7.3, 2026-12-18).
+- **Context:** works and authors change between two dumps of Open Library. A dimension can overwrite the old values (type 1) or close the old row and add a new version with its validity dates (type 2).
+- **Decision:** `dim_work` and `dim_author` are type 1: one row per work and per author, with the values of the last snapshot.
+- **Alternatives considered:**
+  - *SCD type 2.* It shows the data as it was on a given date, but here a change is mostly a correction of the record, not a change in the real world: a book was not first published in 1899 and later in 1901. The old ratings would stay linked to the wrong version, so in Q2 one work would fall in two decades. Every count of works and the bridge would also have to filter the current version.
+- **Consequences:**
+  - No validity columns, and the source key is unique in each dimension.
+  - Gold cannot show an earlier value: no question of `docs/requirements.md` needs it.
+  - After a correction, the numbers of past periods change too, because all the facts use the corrected value.
+
+## D67. Gold deletes the dimension rows that are no longer in silver
+
+- **Status:** accepted (phase 7, before step 7.1, 2026-12-18).
+- **Context:** silver deletes the works and authors that disappear from the source (D42), and left open what gold does with their rows.
+- **Decision:** the `MERGE` of the dimensions deletes the rows that are not in silver (`WHEN NOT MATCHED BY SOURCE ... THEN DELETE`), except the "Unknown" row. The facts and the bridge are reloaded from silver in the same transaction as the dimensions, so none of them points to a deleted key.
+- **Alternatives considered:**
+  - *Keep the row with an `is_deleted` flag.* A work that comes back finds its old key, and what disappeared stays visible, but every query and measure must filter the flag: in Q3 and Q4, which count works from `dim_work`, a forgotten filter counts a deleted work as never read.
+- **Consequences:**
+  - Each dimension has the rows of its silver table plus the "Unknown" row: a simple check for phase 8.
+  - A work that comes back gets a new key, which is harmless because the facts and the bridge are reloaded with it.
+  - An empty silver table would delete the whole dimension: the procedure must stop before writing when its source is empty, as the MERGE of silver does.
+
+## D68. `dim_date` covers the whole years of the events
+
+- **Status:** accepted (step 7.2, 2026-12-18).
+- **Context:** `dim_date` needs a row for every day with an event, with no missing day inside a year, so that the time functions of Power BI work.
+- **Decision:** the load computes the range from silver, from 1 January of the year of the first event to 31 December of the year of the last one, and adds only the missing days. The key is the date as a number (`20261130`), computed and not an `IDENTITY`: a date never changes, so a key with a meaning is safe here.
+- **Alternatives considered:**
+  - *A fixed range, for example from 2015 to 2035.* Loaded once and predictable, but the limits are written by hand, an event outside them would have no date, and the report would show empty years.
+- **Consequences:**
+  - A dump with events of a new year extends the table without a change to the code.
+  - Days are never deleted: if the first event of a later dump falls in a later year, the older years stay.
+
+## D69. The answers to Q1-Q4 are views of the Warehouse
+
+- **Status:** accepted (step 7.7, 2026-12-18). Confirmed on the same day in the development workspace: the six views are published by `fab deploy`, and their totals match the fact tables (`docs/metrics.md`).
+- **Context:** the questions of `docs/requirements.md` are answered in SQL on gold, and phase 10 must check that the report gives the same numbers.
+- **Decision:** one view per question and grouping in the SQL database project of `wh_gold` (`vw_q1_...` to `vw_q4_...`), published with the tables.
+- **Alternatives considered:**
+  - *SQL scripts in the repository, run by hand.* They can hold the sort order and several steps, but nobody notices when a change to the tables breaks them.
+- **Consequences:**
+  - The counting rules (`docs/data-model.md`) are written once, and anyone can query the answers.
+  - A view has no sort order: the query that reads it adds the `ORDER BY`.
+  - The report does not read the views: it has its own measures on the tables, so the comparison is between two independent calculations.
+
+## D70. Works published before the birth of their authors are left out of the subset
+
+- **Status:** accepted (phase 7, after step 7.7, 2026-12-18). Confirmed on the same day in the development workspace: the 8 works, their authors, events and links left silver and gold, and nothing else changed (`docs/metrics.md`).
+- **Context:** the answers to Q1 showed The Last Unicorn, with 1900 as its year and an author born in 1939, as the most read work. In the 5% sample 8 works of 514 have a year not after the birth of their oldest known author; all the years are round (1800, 1900, 1920), probably placeholders for an uncertain date. They are 64 of the 308 "Already Read" entries (20.8%, `docs/metrics.md`).
+- **Decision:** `nb_silver_openlibrary` leaves these works out of the subset, with the reason `before_author_birth`, counted and listed in the log. The rule applies only when the birth year of every author of the work is known: with one unknown, the year could be right. An author entry without a key (D35) counts as an unknown author (review of phase 7, 2026-12-18).
+- **Alternatives considered:**
+  - *Keep the works without a year.* No work and no event is lost, but works of the late 20th century would stay in the rankings of a subset defined by the year, with an exception to the rule that a work without a year is left out (D37).
+- **Consequences:**
+  - The rule is in silver, so the linking and gold work on the same works; the MERGE of the dimensions deletes the works already loaded (D67).
+  - Some works of the right period are lost too (Jess, Saved at sea): their true year is not in the source.
+  - Only the impossible years are found. A wrong year after the birth of the author stays (The Return of the Native has 1922, but is from 1878), and so do the works whose authors have no birth year.

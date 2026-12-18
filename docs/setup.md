@@ -1,6 +1,6 @@
 # Setup
 
-How to recreate the project on another Microsoft Fabric account. First version, written at the end of phase 3: it covers the environment and the deployment. Later phases add their own steps: ingestion (step 7), cleaning (step 8) and linking of the two sources (step 9) so far; pipeline and report later.
+How to recreate the project on another Microsoft Fabric account. First version, written at the end of phase 3: it covers the environment and the deployment. Later phases add their own steps: ingestion (step 7), cleaning (step 8), linking of the two sources (step 9) and the star schema (step 10) so far; pipeline and report later.
 
 Every step below was done on the original account on 2026-12-15, but not yet in one run from start to end: "Not tried yet" at the end lists what is missing. Menu names of the Fabric portal change often, so the steps describe what to do, not where to click.
 
@@ -163,11 +163,38 @@ Optional: `nb_test_silver_merge`, after the two silver notebooks, checks the MER
 
 `nb_silver_linking` finds which Gutenberg books hold which Open Library works, and writes the pairs with their score to `dbo.work_book_links`. Step 8 must be complete first, both `nb_silver_gutenberg` and `nb_silver_openlibrary`.
 
-In the Fabric portal, open the folder `silver` and run all the cells of `nb_silver_linking`. There is nothing to configure: weights and thresholds are constants of the notebook (D54, D55), and the rule that produced a pair is stored in its column `match_rule`. The last cell logs the rows written: 206 on the original account with the 5% sample and the snapshots of `docs/metrics.md`. Your count depends on your snapshots and on the sample size.
+In the Fabric portal, open the folder `silver` and run all the cells of `nb_silver_linking`. There is nothing to configure: weights and thresholds are constants of the notebook (D54, D55), and the rule that produced a pair is stored in its column `match_rule`. The last cell logs the rows written: 202 on the original account with the 5% sample (206 before D70) and the snapshots of `docs/metrics.md`. Your count depends on your snapshots and on the sample size.
 
 The table is overwritten in full at every run (D59). A second run on the same data logs `0 pairs added, 0 removed, 0 with a changed score or rule`, although it writes a new Delta version. An empty result, a null key or a repeated pair stops the run before the write. Run this notebook again after every new load of step 8.
 
 Optional: `nb_test_linking`, after `nb_silver_linking`, draws the matches and the works without a match to read by hand for the precision (D60) and the recall (D62). It only reads tables and writes nothing: the verdicts of the original account are in `docs/metrics.md`. The same data and the same seeds give the same sample.
+
+## 10. Load gold
+
+The stored procedure `usp_load_gold` loads the star schema of `wh_gold` from silver (`docs/data-model.md`). Steps 8 and 9 must be complete first. The deployment has already created tables, views and procedures.
+
+1. In the Fabric portal, open `wh_gold` and a new SQL query. Check that the SQL endpoint of `lh_silver` shows the last rows written by Spark in all six tables that the load reads, because it can lag behind:
+
+   ```sql
+   SELECT (SELECT COUNT(*) FROM lh_silver.dbo.ol_works) AS works,
+          (SELECT COUNT(*) FROM lh_silver.dbo.ol_authors) AS authors,
+          (SELECT COUNT(*) FROM lh_silver.dbo.ol_work_authors) AS work_authors,
+          (SELECT COUNT(*) FROM lh_silver.dbo.ol_ratings) AS ratings,
+          (SELECT COUNT(*) FROM lh_silver.dbo.ol_reading_log) AS reading_log,
+          (SELECT COUNT(*) FROM lh_silver.dbo.work_book_links) AS links;
+   ```
+
+   The numbers must be those of the logs of steps 8 and 9. If they are older, wait a minute and run the query again.
+
+2. Load gold:
+
+   ```sql
+   EXEC dbo.usp_load_gold;
+   ```
+
+3. Read the answers, for example `SELECT * FROM dbo.vw_q3_reads_by_availability;`. The counts of the original account are in `docs/metrics.md`.
+
+`dim_work` and `dim_author` have one row more than their silver table, the "Unknown" row. A second run changes nothing. An empty silver table stops the load with an error, and any error leaves gold as it was. Run the procedure again after every new load of steps 8 and 9; in phase 9 the pipeline does it.
 
 ## Working with the repository
 
@@ -190,9 +217,10 @@ The repository is the only source. Changes made in the Fabric portal come back t
 - **The output folder of `fab export` must exist**, otherwise the export fails with `No such file or directory`.
 - **A notebook exported from your own workspace brings your IDs.** Add a rule for them to `deploy/parameter.yml` (one rule per lakehouse ID and one for the workspace ID), or the notebook keeps pointing to your development workspace when deployed to the main one (D13).
 - **A destructive change to a Warehouse table that holds rows stops the deployment.** Adding a nullable column works; dropping a column or changing its type fails with `data loss might occur` until the table is emptied (D14).
+- **An object removed from the Warehouse project stays in the Warehouse.** The deployment does not drop it: use `DROP` in the SQL editor of each workspace (D14).
 - **Queries on the Warehouse run in the Fabric SQL editor.** The Fabric CLI cannot get a token for the SQL endpoint (`AADSTS65002`).
 
 ## Not tried yet
 
-- A deployment of the **whole current repository to an empty workspace**. The main workspace was filled in two deployments: the lakehouses and the notebook first, when it was empty, then the variable library and the Warehouse table (2026-12-15, about 76 s). Both deployments worked and all four checks passed in both workspaces (value set `main` in the main one), but no single deployment has created everything at once.
+- A deployment of the **whole current repository to an empty workspace**. The main workspace was filled in two deployments: the lakehouses and the notebook first, when it was empty, then the variable library and the Warehouse table (2026-12-15, about 76 s). Both deployments worked and all four checks passed in both workspaces (value set `main` in the main one), but no single deployment has created everything at once. The stored procedures of `wh_gold` read `lh_silver`, and the Warehouse is published before the lakehouses: in an empty workspace `lh_silver` does not exist yet at that point, and it is not known whether the deployment accepts it (D64).
 - A deployment to a workspace of **another account**. The configuration has no account-specific value except the workspace names, but this path has only been tried with two workspaces of the same account.
