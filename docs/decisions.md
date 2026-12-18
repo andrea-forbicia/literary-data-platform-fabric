@@ -928,3 +928,15 @@ Technical and scope decisions, one record per decision: context, decision, alter
 - **Consequences:**
   - A new check costs one entry, and the list is the base of the documentation of step 8.7.
   - A check that does not fit in one query, such as the comparison with the previous load (step 8.4), may need an extension of the entry.
+
+## D73. Severity of the checks on keys and on rows without a dimension
+
+- **Status:** accepted (step 8.2, 2026-12-18)
+- **Context:** gold links an event without a work and a pair without an author to the "Unknown" rows, so neither breaks the load. Their causes differ. The source names authors that are not in its dump (D35). An event without a work cannot come from the source: since D37 silver keeps only the events of the works of the subset.
+- **Decision:** the severity follows the cause. What the source can legitimately do is a warning; what only an error of ours can produce is blocking. Null or repeated keys and events whose work is not in `ol_works` are blocking; pairs of `ol_work_authors` whose author is not in `ol_authors` are a warning.
+- **Alternatives considered:**
+  - *Both kinds of rows without a dimension as warnings.* The load never stops for them and the totals stay complete, but a silver loaded only in part would reach the report, and nobody notices if the log is not read.
+- **Consequences:**
+  - A run of `nb_silver_openlibrary` that stops between the MERGE of the works and the overwrite of the events can leave events of deleted works, because a Delta write is atomic on one table only: the check finds it, and running the notebook again repairs it.
+  - One event without a work is enough to stop the load of gold.
+  - The "Unknown" work of gold stays as a second guard.
