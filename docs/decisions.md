@@ -774,3 +774,15 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - Only the stratum with score 1 has a sampling error: the other one is read in full. With no error in 50 pairs, the error rate of that stratum can still be up to about 3 / 50 = 6% (rule of three, 95% confidence).
   - The same seed and the same matches give the same sample in every session. `rand(seed)` would not guarantee it, because its values depend on how the rows are split into partitions.
   - The sample is drawn from the 5% sample of Open Library (D57): the precision on the full subset is an extrapolation.
+
+## D61. A match is right when the ebook holds the same work, in any language or volume
+
+- **Status:** accepted (phase 6, step 6.6, 2026-12-18)
+- **Context:** the checks of steps 6.6 and 6.7 need a definition of a right match. The linking finds Gutenberg translations whose title is equal after the normalisation ("Jess" in French, "The Alhambra" in Finnish) and the single volumes of a work.
+- **Decision:** a match is right when the ebook holds the text of the work, whole or one of its volumes, in the original language or in a translation. Another book of the same series, a play adapted from a novel or another work with the same title is an error.
+- **Alternatives considered:**
+  - *Only the original language counts.* "Available on Gutenberg" would be stricter in Q4, but the works of Open Library have no language (D2), so the rule could not be applied reliably.
+- **Consequences:**
+  - It follows Open Library, where a work groups all its editions, translations included.
+  - Q3 and Q4 can count as available a work that Gutenberg holds only in translation. It does not happen for the two translations known on the 5% sample: both works also have an English ebook.
+  - A translation with a different title ("De Roode Pimpernel") is a missed match in the recall check of step 6.7.
