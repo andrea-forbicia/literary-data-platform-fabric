@@ -109,7 +109,7 @@ The order is that of a real data project: first understand what is needed and wh
 - [x] 6.5 Save the matches with their score and the rule used.
 - [x] 6.6 Precision: check at least 50 matches by hand.
 - [x] 6.7 Recall: check a sample of the unmatched books by hand and estimate how many had a corresponding work.
-- [ ] 6.8 Documentation: precision, recall and sampling method in `docs/metrics.md`, note in `docs/learning/phase-6.md`.
+- [x] 6.8 Documentation: precision, recall and sampling method in `docs/metrics.md`, note in `docs/learning/phase-6.md`.
 
 ## Phase 7 - Analytical model (gold)
 

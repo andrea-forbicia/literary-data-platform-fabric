@@ -1,6 +1,6 @@
 # Setup
 
-How to recreate the project on another Microsoft Fabric account. First version, written at the end of phase 3: it covers the environment and the deployment. Later phases add their own steps: ingestion (step 7) and cleaning (step 8) so far; pipeline and report later.
+How to recreate the project on another Microsoft Fabric account. First version, written at the end of phase 3: it covers the environment and the deployment. Later phases add their own steps: ingestion (step 7), cleaning (step 8) and linking of the two sources (step 9) so far; pipeline and report later.
 
 Every step below was done on the original account on 2026-12-15, but not yet in one run from start to end: "Not tried yet" at the end lists what is missing. Menu names of the Fabric portal change often, so the steps describe what to do, not where to click.
 
@@ -153,11 +153,21 @@ In the Fabric portal, open the folder `silver` of the workspace and run all the 
 
 Do not run `nb_silver_common`: it only defines the functions that the other notebooks include with `%run` (D45).
 
-The sample size and the subset come from `vl_literary`: `openlibrary_sample_percent` (1 on the original account), `subset_year_from` and `subset_year_to`. Each notebook logs, as its first line, the workspace, the default lakehouse and `vl_literary.environment`; then the rows read, discarded and written. Your counts depend on the snapshots you downloaded: the ones of the original account are in `docs/metrics.md`. `nb_silver_gutenberg` compares the record count with the measured one only on the catalogue of 2026-11-08 (D23).
+The sample size and the subset come from `vl_literary`: `openlibrary_sample_percent` (5 on the original account since phase 6, D57; 1 before), `subset_year_from` and `subset_year_to`. Each notebook logs, as its first line, the workspace, the default lakehouse and `vl_literary.environment`; then the rows read, discarded and written. Your counts depend on the snapshots you downloaded: the ones of the original account are in `docs/metrics.md`. `nb_silver_gutenberg` compares the record count with the measured one only on the catalogue of 2026-11-08 (D23).
 
 A second run on the same snapshot writes nothing new: the logs say `the MERGE wrote no new version` for every merged table, and the counts stay the same. The ratings and the reading log are rewritten with the same rows (D3). When a new monthly dump arrives, run step 7, then `nb_staging_openlibrary`, then `nb_silver_openlibrary`: new records are inserted, changed ones updated, and the ones no longer in the dump deleted (D42).
 
 Optional: `nb_test_silver_merge`, after the two silver notebooks, checks the MERGE on a synthetic second snapshot (D43). It only reads `dbo`, works on copies in the schema `test`, and drops them when every check passes; a failed check stops the run and leaves the copies for inspection.
+
+## 9. Link the two sources
+
+`nb_silver_linking` finds which Gutenberg books hold which Open Library works, and writes the pairs with their score to `dbo.work_book_links`. Step 8 must be complete first, both `nb_silver_gutenberg` and `nb_silver_openlibrary`.
+
+In the Fabric portal, open the folder `silver` and run all the cells of `nb_silver_linking`. There is nothing to configure: weights and thresholds are constants of the notebook (D54, D55), and the rule that produced a pair is stored in its column `match_rule`. The last cell logs the rows written: 206 on the original account with the 5% sample and the snapshots of `docs/metrics.md`. Your count depends on your snapshots and on the sample size.
+
+The table is overwritten in full at every run (D59). A second run on the same data logs `0 pairs added, 0 removed, 0 with a changed score or rule`, although it writes a new Delta version. An empty result, a null key or a repeated pair stops the run before the write. Run this notebook again after every new load of step 8.
+
+Optional: `nb_test_linking`, after `nb_silver_linking`, draws the matches and the works without a match to read by hand for the precision (D60) and the recall (D62). It only reads tables and writes nothing: the verdicts of the original account are in `docs/metrics.md`. The same data and the same seeds give the same sample.
 
 ## Working with the repository
 
