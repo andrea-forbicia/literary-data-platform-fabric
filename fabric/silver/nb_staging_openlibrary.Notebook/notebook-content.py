@@ -23,16 +23,16 @@
 # MARKDOWN ********************
 
 # # nb_staging_openlibrary
-#
+# 
 # Copies the Open Library dumps of the bronze layer to Delta tables of the schema `staging` of `lh_silver` (phase 5, step 5.2.1). It runs once per snapshot; `nb_silver_openlibrary` cleans the copy (D33).
-#
+# 
 # - **Input:** the dumps named in `openlibrary_dump_names` of `vl_literary`, as `ol_dump_<name>_<date>.txt.gz` in the most recent date folder of `Files/openlibrary/` of `lh_bronze`, read through a OneLake path built at run time from the IDs of the workspace and of `lh_bronze` (D22).
 # - **Output:** one table per dump in the schema `staging` of the default lakehouse, `lh_silver`, for example `staging.ol_works_raw` (D28).
 # 
 # The bronze path, the date folder and the staging names come from `nb_silver_common`, included with `%run` (D45).
-#
+# 
 # Staging rules:
-#
+# 
 # - a gzip file cannot be split, so Spark reads each dump with a single task; the copy is read in parallel by `nb_silver_openlibrary` (D28);
 # - every dump is copied completely: the development sample is taken by `nb_silver_openlibrary`, when it reads `staging` (D29);
 # - each dump is read as text, one row per line, and the line is split on tabs into the columns of `docs/dataset.md`, all as text. The split stops at the last expected column, so extra tabs stay in the last column instead of being lost; a line with fewer fields gets a null last column and is counted with a warning;

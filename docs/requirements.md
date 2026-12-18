@@ -21,6 +21,7 @@ The questions the platform must answer. They drive the data model: a source, a c
 - **A work with several authors** counts once in the totals and once for each of its authors in the rankings by author.
 - **Q3 shows an association, not a cause.** Famous books are both more read and more likely to be on Gutenberg.
 - **Q3 and Q4 depend on the matching.** A missed match makes an available work look unavailable, so both are read together with the precision and recall of phase 6.
+- **Available on Project Gutenberg** means that at least one ebook holds the work, whole or in part, in any language (D61): a work present only in translation counts as available.
 - **Only works with a year and a fiction subject are included.** They are probably the better known ones, so the results do not describe all the fiction of the period.
 - **Open Library users are not all readers.** The results describe the activity on that site only.
 

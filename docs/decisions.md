@@ -624,3 +624,195 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - The bridge, the subset and `ol_works` always describe the same revision of a work.
   - The counts of step 5.2.2 and later are taken after the deduplication; with one row per key in the dump they do not change.
   - The window of `latest_revision` now runs on the whole sample, not only on the subset: a shuffle on the work key, to be measured in phase 11.
+
+## D50. Only the Gutenberg entries without a role count as authors in the matching
+
+- **Status:** accepted (phase 6, before step 6.1, 2026-12-17)
+- **Context:** `pg_book_authors` keeps every contributor with its role (D26), and the matching with Open Library must say which roles it uses. A profiling of `dbo.pg_book_authors` on the snapshot 2026-11-08 (`docs/metrics.md`) found 79,306 entries without a role in 75,649 books, and 2,869 of the 78,518 books with no entry without a role. The roles that could still name the author are rare: `Dubious author` in 95 books, `pseudonym` in 2.
+- **Decision:** the matching compares only the entries with `role is null`. A book with no such entry has no author to compare: it stays without a match and is counted.
+- **Alternatives considered:**
+  - *The entries without a role plus a closed list of author-like roles (`Dubious author`, `pseudonym`).* It would recover at most 97 books, fewer in practice because some of them also have an entry without a role; it adds a list to keep, an arbitrary choice for the ambiguous roles (`Contributor`, `Unknown role`) and a case more to test.
+  - *Every contributor.* Illustrators, translators and editors would multiply the pairs of the blocking and the false matches, for example a prolific translator compared with the works of the authors they translated.
+- **Consequences:**
+  - The 2,869 books without an author (anthologies and collections with editors or compilers only, and 131 books with no author entry at all) cannot be linked through the author: they enter the estimate of the recall in step 6.7.
+  - The rule can be widened later without reading bronze again, because silver keeps every role (D26).
+
+## D51. Accents removed with native Spark functions, with a count of the non-ASCII characters left
+
+- **Status:** accepted (phase 6, before step 6.1, 2026-12-17)
+- **Context:** step 6.1 normalises titles and author names of both sources before they are compared. Lower case, punctuation, spaces and the "Surname, Name" order are handled with native functions (`lower`, `regexp_replace`, `split`, `trim`) in any case. Accents are the open point: "Émile Zola" and "Emile Zola" must become equal, and Spark has no built-in function that removes them (the Spark version of the workspace runtime is to be checked when the code is written).
+- **Decision:** accents are removed with native functions only: `translate` with a table of accented Latin characters and their base letters, and `regexp_replace` for the characters that become two letters (æ, œ, ß). After the normalisation the notebook counts the values that still hold non-ASCII characters and logs the most frequent ones, so a character missing from the table is visible.
+- **Alternatives considered:**
+  - *A pandas UDF with `unicodedata.normalize("NFKD")` that drops the combining marks.* It covers every accent of Unicode with a few lines and no table, but the data leave the JVM for a Python process, Catalyst cannot see inside the function, and NFKD does not decompose ø, ł, æ, đ and ß, which would need explicit replacements anyway.
+- **Consequences:**
+  - The whole normalisation stays in the JVM and in the optimised plan.
+  - The table covers only the characters written in it; non-Latin alphabets (for example Cyrillic) stay as they are, and both cases show up in the count of non-ASCII values.
+  - If the count shows many missing characters, a UDF can replace the accent step alone without changing the rest of the normalisation.
+
+## D52. Blocking on the Soundex code of the author surname
+
+- **Status:** accepted (phase 6, before step 6.2, 2026-12-17)
+- **Context:** comparing every Gutenberg book with an author (75,649, D50) with every work of the subset is a cartesian product: about 8.4 million pairs with the 111 works of the 1% sample, but hundreds of millions with the full subset of phase 11 (an estimate from the sample, not a measure). Blocking compares only the pairs that share a key. A pair in two different blocks is never compared and no threshold can recover it, so a too narrow key lowers the recall without any error, while a too wide key only costs more comparisons, which the score then filters. In both sources the key starts from the normalised surname (D51), taken as the last word of the surname part, so that "Doyle, Arthur Conan" and "Arthur Conan Doyle" both give "doyle"; the exact extraction rules are written in step 6.2.
+- **Decision:** a (book, work) pair is a candidate when at least one author of the book and one author of the work have the same Soundex code of the surname, computed with the native Spark function `soundex`. The notebook logs the number of candidate pairs and the size of the largest block.
+- **Alternatives considered:**
+  - *The normalised surname, equal in both sources.* The simplest rule to explain and verify, with the smallest blocks, but every spelling variant of a surname is a match lost for good, and transliterations (Dostoevsky and Dostoyevsky, Tolstoy and Tolstoi) are frequent among the authors of 1800-1930.
+  - *A second blocking key on the title, with the union of the pairs.* It would recover books whose surname is spelt differently, but the first words of titles are generic ("adventures", "history", "life"), the blocks would be very large, and it would mostly serve the books without an author, which D50 already leaves without a match.
+- **Consequences:**
+  - Transliterations that keep the first letter and the consonant sounds fall in the same block; the score of step 6.3 must tell them from different surnames with the same code (Smith, Smyth, Schmidt).
+  - Soundex is designed for English and keeps the first letter: variants with a different first letter (Tchaikovsky and Chaikovsky) are still lost, and show up in the recall check of step 6.7.
+  - Larger blocks than the exact surname: the number of pairs and the largest block go to `docs/metrics.md`; skew is a topic of phase 11.
+
+## D53. Normalised Levenshtein similarity for titles and author names
+
+- **Status:** accepted (phase 6, before step 6.3, 2026-12-17)
+- **Context:** every candidate pair of the blocking (D52) gets two similarities between 0 and 1: the normalised titles (D51) and the normalised full author names, taking the most similar pair of authors when a book or a work has several. The final score combines them; weights, use of the years and threshold are decided later on the real distribution of the scores. Both metrics considered are native Spark functions, as D51 requires.
+- **Decision:** both similarities are `1 - levenshtein(a, b) / greatest(length(a), length(b))`, with the native `levenshtein` function.
+- **Alternatives considered:**
+  - *Jaccard similarity on words* (`array_intersect` and `array_union` of the `split` words). Word order does not matter and it is cheap, but one different letter makes a whole word different. On hand-computed examples it scores lower on the cases typical of these sources: one letter more ("twenty thousand leagues under the sea" and "…seas": 0.71 against 0.97 for Levenshtein), initials ("j sheridan le fanu" and "joseph sheridan le fanu": 0.60 against 0.78) and a subtitle ("pride and prejudice" and "… a novel": 0.60 against 0.70). It wins only when the same words are in a different order, which the normalisation of names already removes and which is rare in titles.
+  - *Jaro-Winkler*, the usual metric for names. Spark has no native function for it, so it would need the UDF that D51 avoids.
+- **Consequences:**
+  - Small spelling differences, the ones that the Soundex blocking lets through, lower the score only a little.
+  - Extra words lower the score a lot: step 6.1 removes the subtitle of titles (the text after a colon or a semicolon), which helps any metric.
+  - The cost of Levenshtein grows with the product of the two lengths: negligible on short titles and the current number of pairs, to be measured in phase 11.
+
+## D54. Score as a weighted mean of the two similarities, with the title weighing more
+
+- **Status:** accepted (phase 6, step 6.3, 2026-12-17)
+- **Context:** D53 gives every candidate pair two similarities, title and author. They must become one decision: link or not. The blocking (D52) groups the pairs by author surname, so inside a block most pairs have a high author similarity, also when the book is a different work of the same author (two novels by Dickens: author 1.0, title about 0.4). The title is what tells the works of one author apart.
+- **Decision:** `score = w * title_similarity + (1 - w) * author_similarity`, with `w` greater than 0.5, and one threshold on the score. The use of the years is a separate choice (D55).
+- **Value of `w` (2026-12-17):** `w = 0.7`, chosen on the similarities of the 1% sample (`docs/metrics.md`, step 6.3). The weakest true match has title 1.0 and author 0.53 ("The Scarlet Pimpernel", `emma orczy` and `emmuska orczy orczy`), the strongest false pair title 0.71 and author 1.0 (two "Dotty Dimple" books by the same author): any `w` above 0.62 separates them. With 0.7 they score 0.86 and 0.80. The author keeps 30% of the score, the only defence against an equal generic title by a different author when the years are missing (D55).
+- **Revision (2026-12-17, 5% sample, D57):** a pair is a match only when its score reaches the threshold and its title similarity reaches a minimum of its own. With 514 works the band between the scores of true and false pairs disappeared (`docs/metrics.md`, linking with the 5% sample): true matches with a weak author similarity (title 1.0, author 0.43 to 0.65) score 0.830 to 0.894, and other books of the same author or series (title 0.81 to 0.86, author 1.0: "The boys of Columbia High on the ice" and "… on the diamond", "Children of the Ghetto" and "The Grandchildren of the Ghetto") score 0.807 to 0.903. That is the compensation named in the consequences below: no threshold on the score alone separates the two groups. With the minimum, the title decides whether the two records are the same work and the score, with the author, confirms that they are by the same person. The values of the two thresholds are chosen on the same run.
+- **Thresholds (2026-12-17):** a pair is a match when it is not vetoed (D55), its title similarity is at least 0.90 and its score at least 0.80. On the 5% sample the minimum excludes every other work of the same author read by hand (the highest has title 0.86, "Le roman d'un jeune homme pauvre" and "… (Play)") and keeps the 189 pairs with title >= 0.9. With an equal title, a score of 0.80 asks for an author similarity of at least 0.33; the weakest true match read by hand has 0.43 ("Darkness and dawn", score 0.830). The score threshold is not tied closely by the data, since no pair with title >= 0.9 has a different author, and is checked again in step 6.6.
+- **Alternatives considered:**
+  - *A title minimum of 0.85.* It would let through the stage version of "Le roman d'un jeune homme pauvre" (title 0.86), another work, and leave more room to sequels with very similar titles, while "… (Novel)" (0.84) and "Mansfield Park [1/3]" (0.78), two true matches, stay out anyway: their loss comes from text in brackets, a matter of the normalisation.
+  - *A threshold on the score alone, after the 5% sample.* At 0.85 it lets through 5 other works of the same author among the pairs read by hand and loses 2 true matches; at 0.90 it loses about ten true matches with a weak author.
+  - *`w = 0.8`.* The margin between the two pairs above grows from 0.06 to 0.14 (0.91 against 0.77), but an equal title would pass with an author similarity of about 0.25, where most pairs of different authors fall (0.1 to 0.5).
+  - *One threshold per similarity* (`title >= x` and `author >= y`), rejected at first and partly adopted by the revision above, which keeps the weighted score instead of a minimum on the author. No compensation, so a wrong title never passes thanks to the author, and the rule is easy to state. But there are two thresholds to tune, the boundary is a step, a true match with a lower author similarity (initials: "j sheridan le fanu" and "joseph sheridan le fanu", 0.78) is cut when `y` is high, and the value to store and to rank the multiple matches of step 6.4 would need a definition of its own.
+- **Consequences:**
+  - One number per pair: it is stored in `work_book_links.score` and ranks the matches of step 6.4.
+  - A high author similarity can still lift a mediocre title above the threshold. The weight of the title limits this; the precision check of step 6.6 measures what is left.
+  - One threshold to move to trade precision against recall.
+  - The score is a sum of doubles, so it is rounded to 9 decimals before the comparison: without it, title 1 and author 1/3 give 0.7999999999999999 and miss "at least 0.80" (review of phase 6, 2026-12-18). The stored score is not rounded.
+  - The margin of 0.06 is measured on 111 works: the subset of phase 11 can bring pairs into it, so `w` and the threshold are checked again by the precision and recall checks of steps 6.6 and 6.7.
+
+## D55. The years of the authors are a veto, not a part of the score
+
+- **Status:** accepted (phase 6, step 6.3, 2026-12-17)
+- **Context:** the most similar pair of authors of a candidate pair (D53) can have a birth and a death year in both sources. On the 1% sample (`docs/metrics.md`, step 6.3) the birth years agree within one year in 39 of the 40 pairs with title similarity >= 0.9, and in 2,532 of the 9,384 candidate pairs with both years; the death years in 39 of 39 and 2,590 of 8,397. The years tell apart different people with a similar name, which the Soundex blocking lets through (D52).
+- **Decision:** a pair is discarded, whatever its score, when a year of its most similar authors (birth or death) is known in both sources and differs by more than one year, and no year is known in both and agrees within one year. A missing year never discards a pair, and one agreeing year is enough to keep it. The tolerance of one year covers the uncertain years that both sources keep (D27, D34) and dates given in different calendars or by different references.
+- **Revision (2026-12-17):** the first version discarded a pair when any one year differed. Its first run discarded one of the 40 pairs with an equal title, a true match: "Treasure Valley", by an author with the same full name in both sources, born 1872 in Open Library and 1876 in Gutenberg, died 1961 in both (`docs/metrics.md`, step 6.3). The rule now needs no agreeing year as well.
+- **Alternatives considered:**
+  - *The first version, a veto on any year that differs.* The strictest rule against people with a similar name, but it lost a true match on the sample, and no threshold brings such a pair back.
+  - *A third component of the weighted score* (1 when the years agree, 0 when they do not, a neutral value when one is missing). No hard cut, so a wrong year only lowers the score, but it adds a second weight to tune on few true matches, needs an arbitrary value for a missing year, and an agreeing year lifts the pairs of the same author with another title, the case that D54 wants to keep below the threshold.
+- **Consequences:**
+  - The weighted score of D54 stays with two components and one weight.
+  - Two different people with the same year of death (or birth) by chance are no longer vetoed: the title and the name must still be similar for the pair to pass, and step 6.6 measures what is left.
+  - A wrong year in one source loses a true match for good when it is the only year known in both: the run logs every pair with title similarity >= 0.9 that the veto discards, and the precision and recall checks of steps 6.6 and 6.7 count them.
+  - The years compared are those of the most similar pair of authors, not of every author of the book and of the work.
+
+## D56. Known title tails after a comma are removed, not everything after a comma
+
+- **Status:** accepted (phase 6, step 6.3, 2026-12-17)
+- **Context:** the subtitle rule of step 6.1 cuts a title at the first colon, semicolon or line break. On the 1% sample two true matches scored about 0.67, below every reasonable threshold, because the text after a comma was kept: "Prince Otto" and "Prince Otto, a Romance", "No defence" and "No Defense, Complete" (`docs/metrics.md`, step 6.3). Nineteenth-century titles often give the genre or an alternative title after a comma, and Gutenberg adds ", Complete" to texts gathered in one volume. A lower threshold cannot recover these pairs without taking the other works of the same author, which score up to 0.80.
+- **Decision:** after the subtitle rule, a title loses the text from a comma followed by one of a list of known tails, up to the end: `complete`, `or` (an alternative title) and `a` or `an` followed by `novel`, `romance`, `tale` or `story`, as whole words and in any case. When nothing is left, the title is kept as it was. The run logs, for each source, how many titles each tail changes, with examples.
+- **Alternatives considered:**
+  - *The comma as a subtitle separator, like the colon.* One rule with no list, covering every tail, but it also cuts titles where the comma is part of the name, leaving generic words: "Poems, Chiefly Lyrical" becomes "poems", and two collections of poems by different authors in one Soundex block would have an equal title and pass with an author similarity of about 0.43 (D54).
+- **Consequences:**
+  - Only the tails in the list are removed: a new one ("a Chronicle", "and Other Stories") stays, and shows up in the recall check of step 6.7, after which it can be added.
+  - Spelling differences that remain after the cut ("defence" and "defense") lower the title similarity only a little (D53).
+  - The rule applies to both sources, so a title with the same tail on both sides stays equal.
+
+## D57. Open Library sample raised from 1% to 5% for the evaluation of the matching
+
+- **Status:** accepted (phase 6, step 6.3, 2026-12-17)
+- **Context:** with `openlibrary_sample_percent` = 1 the subset holds 111 works, and 42 candidate pairs have a title similarity of at least 0.9 (`docs/metrics.md`, step 6.3). Step 6.6 checks at least 50 matches by hand, so the 1% sample cannot even feed it, and the threshold would be chosen on an empty band between 0.800 and 0.858 seen on 108 works. D31 foresaw it: the fraction must leave enough linked books to evaluate the entity resolution.
+- **Decision:** the default value of `openlibrary_sample_percent` in `vl_literary` becomes 5, for both workspaces. The staging tables do not change (D29): `nb_silver_openlibrary` and then `nb_silver_linking` are run again.
+- **Alternatives considered:**
+  - *10%.* About twice the matches and more pairs near the threshold, but every run of phase 6 is longer, it uses more of the trial capacity, and it moves towards the volume that the roadmap keeps for phase 11.
+  - *Keep 1% and evaluate in phase 11.* No rerun now, but step 6.6 would have fewer than 50 matches and the threshold would rest on a handful of pairs.
+- **Consequences:**
+  - The sample is nested: a work is in it when `xxhash64` of its key modulo 100 is below the percentage (D31), so the 5% sample holds every work of the 1% sample, and the pairs already read by hand stay.
+  - The silver MERGE inserts the new works, authors and bridge pairs and updates nothing else (D38 to D42); ratings and reading log are rewritten. The expected numbers (about 550 works, about 200 matches) are a proportion of the 1% run, not a measure.
+  - The counts of phase 5 in `docs/metrics.md` stay those of the 1% sample; the 5% runs are recorded as new rows.
+  - The main workspace gets 5% at its next deployment and run, after the merge of phase 6.
+
+## D58. Several matches: only the best title of each work and of each book is kept
+
+- **Status:** accepted (phase 6, step 6.4, 2026-12-17)
+- **Context:** the thresholds of D54 give, on the 5% sample, 10 works matched by several books and no book matched by several works (`docs/metrics.md`, step 6.3). Nine are right: volumes of one work ("The missionary" I to III), duplicate Gutenberg books ("The Return of the Native", ebooks 122 and 17500) and a translation ("Jess"); after the normalisation their titles are all equal to the work's. One is wrong: "The boys of Columbia High on the ice" matches the right book (title 1.0) and another book of the series, "… on the river" (title 0.91, three edits in 34 characters). Titles of a series share a long beginning and differ by a short word, which a similarity normalised by the length hardly sees.
+- **Decision:** among the matches of D54, a pair is kept only when its title similarity is the highest among the matches of its work and also the highest among the matches of its book. Ties are kept, so a work keeps every book with the same best title. Both maxima are computed with window functions over the matches, partitioned by `work_key` and by `ebook_id`.
+- **Alternatives considered:**
+  - *Keep every match above the thresholds* (many-to-many, with the rule in `match_rule`). No true match is lost and the two-column key of `work_book_links` already allows it, but the other book of the series stays linked to the work in the report, and series are more frequent in the full subset.
+- **Consequences:**
+  - A work keeps several books only when their titles are equally similar: volumes, duplicates and editions with the same title.
+  - A true match is lost when a better title of the same work belongs to another book, for example a duplicate with a slightly different spelling: rare on the sample, counted by the precision and recall checks of steps 6.6 and 6.7.
+  - The rule is applied in both directions at the same time, on the matches only: a pair below the thresholds never removes a match.
+
+## D59. `work_book_links` is fully overwritten at every run
+
+- **Status:** accepted (phase 6, step 6.5, 2026-12-17)
+- **Context:** `work_book_links` does not mirror a source record: `nb_silver_linking` computes it again in full at every run from the silver tables and the rules D50 to D58. The rules may still change in steps 6.6 and 6.7 (thresholds, text in brackets, translations). The table is small: 188 rows on the 5% sample.
+- **Decision:** the table is written with a Delta overwrite of all its rows, with the columns of `docs/data-model.md`: it is created empty when missing (`DeltaTable.createIfNotExists`), then its rows are replaced with `writeTo(table).overwrite(lit(True))`, which keeps the table and enforces its schema. `saveAsTable` with `mode("overwrite")` was the first version: on the first run Delta recorded it as `CREATE OR REPLACE TABLE AS SELECT`, which replaces the schema too, so it would not stop a wrong schema. Before the write, the run stops when the result is empty, has a null key or a repeated (`work_key`, `ebook_id`) pair. After the write, the run compares the new version with the previous one through Delta time travel and logs the pairs added, removed and with a changed score. `match_rule` holds the rule that produced the pair, built from the constants of the notebook (title minimum, score threshold, title weight, year veto, best title), so a row says under which thresholds it was matched.
+- **Alternatives considered:**
+  - *MERGE on (`work_key`, `ebook_id`), deleting the pairs no longer produced* (as the bridges, D39). Consistent with the other keyed silver tables, and a rerun on the same data writes no new version; but the source is already the complete new state, so the MERGE only compares the table with its own recomputation, and every change of a rule updates or deletes many rows through a longer code path.
+- **Consequences:**
+  - Rerunning gives the same rows (idempotent), but writes a new Delta version every time, even when nothing changed; at a few thousand rows the cost is negligible.
+  - Readers see the old or the new version, never a half-written table: the overwrite is one Delta commit.
+  - A change of the rules never leaves an old pair behind.
+  - Manual verdicts of the checks of steps 6.6 and 6.7 must not be stored in this table, because the next run would remove them: they go in `docs/metrics.md`.
+  - A different schema makes the write fail instead of changing the table silently.
+  - Rule: MERGE for tables that mirror a keyed source, overwrite for tables without a key (D3) or derived in full at every run.
+
+## D60. Precision measured on a stratified sample: every imperfect match and 50 of the perfect ones
+
+- **Status:** accepted (phase 6, step 6.6, 2026-12-18)
+- **Context:** step 6.6 checks at least 50 of the 188 saved matches by hand. The matches do not carry the same risk: most have the same normalised title and author (score 1), the others differ in the title or, more often, in the author name.
+- **Decision:** the matches are split in two strata on the score stored in `work_book_links`. Every match with a score below 1 is read (about 22 expected from the counts of steps 6.3 and 6.4); of the matches with score 1, 50 are drawn at random. The precision is the mean of the two strata weighted by their size: `(N_imperfect * p_imperfect + N_perfect * p_perfect) / N`. The draw orders the pairs by a hash of a fixed seed and of the key (`xxhash64`), in `nb_test_linking`; the verdicts go in `docs/metrics.md` (D59).
+- **Alternatives considered:**
+  - *50 matches drawn at random from all of them.* The simplest to explain, with the precision as a plain share, but only about 6 of the 50 would be imperfect matches, where an error is more likely.
+- **Consequences:**
+  - The plain share of right pairs in the sample is not the precision: the imperfect matches are over-represented, so the weights are needed.
+  - Only the stratum with score 1 has a sampling error: the other one is read in full. With no error in 50 pairs, the error rate of that stratum can still be up to about 3 / 50 = 6% (rule of three, 95% confidence).
+  - The same seed and the same matches give the same sample in every session. `rand(seed)` would not guarantee it, because its values depend on how the rows are split into partitions.
+  - The sample is drawn from the 5% sample of Open Library (D57): the precision on the full subset is an extrapolation.
+
+## D61. A match is right when the ebook holds the same work, in any language or volume
+
+- **Status:** accepted (phase 6, step 6.6, 2026-12-18)
+- **Context:** the checks of steps 6.6 and 6.7 need a definition of a right match. The linking finds Gutenberg translations whose title is equal after the normalisation ("Jess" in French, "The Alhambra" in Finnish) and the single volumes of a work.
+- **Decision:** a match is right when the ebook holds the text of the work, whole or one of its volumes, in the original language or in a translation. Another book of the same series, a play adapted from a novel or another work with the same title is an error.
+- **Alternatives considered:**
+  - *Only the original language counts.* "Available on Gutenberg" would be stricter in Q4, but the works of Open Library have no language (D2), so the rule could not be applied reliably.
+- **Consequences:**
+  - It follows Open Library, where a work groups all its editions, translations included.
+  - Q3 and Q4 can count as available a work that Gutenberg holds only in translation. It does not happen for the two translations known on the 5% sample: both works also have an English ebook.
+  - A translation with a different title ("De Roode Pimpernel") is not found by the linking. It lowers the recall only when the work has no other match, because step 6.7 counts works (D62).
+
+## D62. Recall measured on the works without a match, with a stratified sample
+
+- **Status:** accepted (phase 6, step 6.7, 2026-12-18)
+- **Context:** the recall needs the number of matches that were missed, which can only be estimated by reading records without a match. On the 5% sample, 176 of 514 works are linked and 338 are not. The best title among the candidates of each one says where a miss is more likely: from the counts of step 6.3, 46 works have a title similarity between 0.5 and 0.9, 7 have no candidate and 285 only have lower titles.
+- **Decision:** the recall is counted on works: `linked works / (linked works + missed works)`, where a missed work has no match but is on Gutenberg by the definition of D61. The works with a similar title (0.5 or more) and those without a candidate are all read, and 50 of the others are drawn with the hash of D60. Missed works = those found in the first two groups + (size of the third group / 50) * those found in the 50. `nb_test_linking` shows, next to each work, the most similar titles of the whole catalogue and the closest books by a contributor with the same surname, so an error of the blocking or of the roles (D50) can be seen too. To use the same normalisation, its functions move from `nb_silver_linking` to `nb_silver_common`.
+- **Alternatives considered:**
+  - *50 works drawn at random from the 338.* A plain share, but only about 8 of the 50 would come from the two groups where a miss is more likely.
+  - *A sample of the unmatched books*, as the roadmap says. Gutenberg has about 75,000 books and the sample of Open Library is 5%: almost no unmatched book has its work in the sample, so reading them would say nothing about the linking.
+- **Consequences:**
+  - The measure is the one Q3 and Q4 need: whether a work is available, not how many of its ebooks are linked. A missed second ebook of a linked work does not count.
+  - Each miss found among the 50 weighs about 6 works (285 / 50), so the estimate has a wide margin.
+  - A book published under a completely different title, or under another author name, can be missed by the reader too: the true recall can be lower than the estimate.
+
+## D63. Volumes, "(Novel)" and "and other stories" are removed from the end of titles
+
+- **Status:** accepted (phase 6, after step 6.7, 2026-12-18). Confirmed on the 5% sample: 18 pairs added, all right, none removed; works linked from 176 to 186, recall from 78.5% to 83.0% on the same evidence (`docs/metrics.md`).
+- **Context:** the recall of step 6.7 is about 78%. Among the causes of the missed matches, a volume or a text in brackets at the end of the title and a longer title on one side are the ones a title rule can reach. One round of changes is made, then the phase closes with the result it gives.
+- **Decision:** after the tails of D56, `normalize_title` cuts three more tails, with what follows them: a volume with its number (`, vol. 1 of 2`, `(Vol. 2 of 2)`, `, Tome 1`, `[1/3]`), `(Novel)`, and `and other stories` or `& other tales`. A tail is cut only after some text of the title, so `Volume 1` alone is kept. Every pair that the change adds or removes is read by hand from the log of `nb_silver_linking`; the recall is measured again with another seed (`RECALL_SEED`).
+- **Alternatives considered:**
+  - *Accept the recall of 78%.* Nothing more to check, and the limits are already measured, but simple cases such as "Mansfield Park [1/3]" stay out.
+  - *Remove every text in brackets.* One rule instead of two, but "Le roman d'un jeune homme pauvre (Play)" would match the novel, an error by D61.
+  - *Include the authors with a role, or other names of an author.* They weigh as much as the titles among the misses, but the first one brings in editors and contributors, with more wrong matches, and the second one needs a source of pseudonyms.
+- **Consequences:**
+  - "Part" and "Book" with a number are not cut: "Henry IV, Part 1" and "Part 2" are two works.
+  - A collection and its title story get the same title ("X" and "X and Other Stories"). When the ebook holds only the story, the match with the collection is wrong: a risk for the precision, checked on the added pairs.
+  - When the three cuts leave only punctuation (the title `"Volume 1"`, in quotes), they are not applied, so the title does not become null (review of phase 6, 2026-12-18).
+  - An alternative title after `or` without a comma ("Tom Swift and His Photo Telephone or the Picture That Saved a Fortune") is still missed: cutting at every `or` would break titles where it is a normal word.
+  - `match_rule` holds the thresholds, not the version of the normalisation: the pairs of two versions are compared through the Delta history (D59).

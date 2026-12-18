@@ -23,58 +23,58 @@
 # MARKDOWN ********************
 
 # # nb_silver_openlibrary
-#
+# 
 # Cleans the Open Library dumps copied to `staging` by `nb_staging_openlibrary` into the silver layer (phase 5, steps 5.2.2 onwards, D33).
-#
+# 
 # - **Input:** the tables `staging.ol_<dump>_raw` of the default lakehouse, `lh_silver` (D28), all from the same snapshot.
 # - **Output:** table `staging.ol_rejected`: the records of works and authors that cannot be read, with the reason, rewritten at every run (D32). Tables `dbo.ol_works`, `dbo.ol_authors` and `dbo.ol_work_authors`, loaded with a MERGE (step 5.3.1), and `dbo.ol_ratings` and `dbo.ol_reading_log`, rewritten at every run (D3).
-#
+# 
 # Sample rules (D29, D31):
-#
+# 
 # - a work is in the sample when `xxhash64` of its key, modulo 100, is lower than `openlibrary_sample_percent` of `vl_literary`. The hash of a key never changes, so the same works are in the sample at every run and in every snapshot; 100 takes every work;
 # - authors are not sampled on their own: the sample keeps the authors named by the readable works of the sample.
-#
+# 
 # Reading rules (step 5.2.2):
-#
+# 
 # - only the records of the expected type are read (`/type/work`, `/type/author`); the other types are counted in the log;
 # - the JSON is read with `from_json` and an explicit schema of the fields used by silver, in `PERMISSIVE` mode: a line that does not fit the schema goes to the field `_corrupt_record` instead of stopping the run;
 # - a record is unreadable, and goes to `staging.ol_rejected`, when its JSON is missing, is not valid JSON, does not fit the schema, has no key, or has a key different from the key column of the dump. The first reason that applies is recorded (D32);
 # - `revision` and `last_modified` come from the columns of the dump and are typed with `try_cast`; the values that do not convert are counted;
 # - works and authors stay in memory (cached) for the next steps of 5.2.
-#
+# 
 # Year rules (step 5.2.3, D34): `first_publish_date`, `birth_date` and `death_date` are free text; each gets a year column (`first_publish_year`, `birth_year`, `death_year`) and keeps its text, like the life dates of Gutenberg (D27):
-#
+# 
 # - the year is the first standalone number of 3 or 4 digits: a day or a month has at most 2 (`29 Jun 1929` gives 1929, `1880 or 81` gives 1880, `19` gives no year);
 # - uncertain years are kept (`1577?`, `ca. 870`); `BC`, `B.C.` or `BCE` make the year negative, as in D27;
 # - a period of activity or a century gives no year (`fl. 1549`, `active 18th century`, `18th cent.`); a day written as an ordinal keeps the year of its date (`9th April 1893` gives 1893), and a century written as an ordinal alone (`8th B.C.`) has at most 2 digits, so it gives no year anyway (D47);
 # - a year after the year of the snapshot gives no year;
 # - the values without a year are counted per reason in the log, with the most frequent texts as examples.
-#
+# 
 # Bridge rules (step 5.2.4, D35): the array of author keys of each work becomes one row per pair (`work_key`, `author_key`):
-#
+# 
 # - an author entry without a key (for example `{"type": {"key": "/type/author_role"}}`) has nothing to link: it is dropped and counted;
 # - an author named twice by the same work gives one row: the pair is the key of the bridge;
 # - a key not found among the authors is kept and counted: gold links it to the "Unknown" author (step 7.4);
 # - the bridge stays in memory (cached) for the next steps of 5.2.
-#
+# 
 # Event rules (step 5.2.5, D36): ratings and reading log are sampled with the same hash of the work key as the works (D31), so an event of a sampled work is kept even when the work is missing:
-#
+# 
 # - `rating` becomes an integer and the date a `date`, with `try_cast`; `edition_key` is not kept (`docs/data-model.md`);
 # - a row is discarded, and counted with a warning, when its work key is missing, its rating is not between 1 and 5 or its shelf is not one of the four of the source, or its date does not convert or is after the snapshot;
 # - identical rows are kept: without a user they can be different readers (D3);
 # - an event whose work is not among the readable works of the sample is kept and counted: gold links it to the "Unknown" work (step 7.4);
 # - ratings and reading log stay in memory (cached) for the next steps of 5.2.
-#
+# 
 # Subset rules (step 5.2.6, D2, D37): fiction first published from `subset_year_from` to `subset_year_to` of `vl_literary`:
-#
+# 
 # - a subject is a fiction subject when it contains `fiction`, `novel`, `novels`, `stories` or `tales` as a whole word, and not `nonfiction`, `non-fiction`, `non fiction` or `novelist(s)`: `regimental histories` and `cucurbitales` do not match;
 # - a work is in the subset when its year is in the period, it has at least one fiction subject, and none of its subjects contains `history and criticism` or `criticism and interpretation` (criticism about fiction: Open Library splits the subdivision into a subject of its own);
 # - every work outside the subset is counted with the first reason that excludes it: `no_year`, `outside_period`, `no_subjects`, `no_fiction_subject`, `criticism`;
 # - authors, bridge pairs and events follow the works: only the authors named by the works of the subset, the pairs and the events of those works. The events of works missing from the works dump are dropped too, and counted (D37 amends D36);
 # - the subsets stay in memory (cached) for the incremental load of step 5.3.
-#
+# 
 # Load rules (steps 5.3.1 and 5.3.2, D3, D38 to D40, D42, D46, D49); `merge_table`, `latest_revision` and `revision_condition` come from `nb_silver_common` (D45):
-#
+# 
 # - works and authors keep one row per key, the highest revision, then the latest `last_modified`, as soon as they are read, so the bridge and the subset use the same revision as the MERGE (D49); the MERGE on the key inserts the new keys and updates a matched row only when the source revision is higher, when one of the two revisions is null (D40), or when the revisions are equal and a column differs with `<=>`, as after a change of a rule of silver (D46); a lower revision is never applied;
 # - every MERGE deletes the rows that the source no longer holds, whether the source removed them or they left the subset or the sample (D39, D42): silver mirrors the latest snapshot, and the history stays in the Delta log. An empty source stops the run instead of emptying the table;
 # - the bridge is merged whole on the pair (D39);
