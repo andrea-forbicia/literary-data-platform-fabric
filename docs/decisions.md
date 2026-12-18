@@ -799,3 +799,18 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - The measure is the one Q3 and Q4 need: whether a work is available, not how many of its ebooks are linked. A missed second ebook of a linked work does not count.
   - Each miss found among the 50 weighs about 6 works (285 / 50), so the estimate has a wide margin.
   - A book published under a completely different title, or under another author name, can be missed by the reader too: the true recall can be lower than the estimate.
+
+## D63. Volumes, "(Novel)" and "and other stories" are removed from the end of titles
+
+- **Status:** accepted (phase 6, after step 6.7, 2026-12-18); to be confirmed by the run on the 5% sample.
+- **Context:** the recall of step 6.7 is about 78%. Among the causes of the missed matches, a volume or a text in brackets at the end of the title and a longer title on one side are the ones a title rule can reach. One round of changes is made, then the phase closes with the result it gives.
+- **Decision:** after the tails of D56, `normalize_title` cuts three more tails, with what follows them: a volume with its number (`, vol. 1 of 2`, `(Vol. 2 of 2)`, `, Tome 1`, `[1/3]`), `(Novel)`, and `and other stories` or `& other tales`. A tail is cut only after some text of the title, so `Volume 1` alone is kept. Every pair that the change adds or removes is read by hand from the log of `nb_silver_linking`; the recall is measured again with another seed (`RECALL_SEED`).
+- **Alternatives considered:**
+  - *Accept the recall of 78%.* Nothing more to check, and the limits are already measured, but simple cases such as "Mansfield Park [1/3]" stay out.
+  - *Remove every text in brackets.* One rule instead of two, but "Le roman d'un jeune homme pauvre (Play)" would match the novel, an error by D61.
+  - *Include the authors with a role, or other names of an author.* They weigh as much as the titles among the misses, but the first one brings in editors and contributors, with more wrong matches, and the second one needs a source of pseudonyms.
+- **Consequences:**
+  - "Part" and "Book" with a number are not cut: "Henry IV, Part 1" and "Part 2" are two works.
+  - A collection and its title story get the same title ("X" and "X and Other Stories"). When the ebook holds only the story, the match with the collection is wrong: a risk for the precision, checked on the added pairs.
+  - An alternative title after `or` without a comma ("Tom Swift and His Photo Telephone or the Picture That Saved a Fortune") is still missed: cutting at every `or` would break titles where it is a normal word.
+  - `match_rule` holds the thresholds, not the version of the normalisation: the pairs of two versions are compared through the Delta history (D59).
