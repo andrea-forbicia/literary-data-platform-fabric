@@ -692,6 +692,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - One number per pair: it is stored in `work_book_links.score` and ranks the matches of step 6.4.
   - A high author similarity can still lift a mediocre title above the threshold. The weight of the title limits this; the precision check of step 6.6 measures what is left.
   - One threshold to move to trade precision against recall.
+  - The score is a sum of doubles, so it is rounded to 9 decimals before the comparison: without it, title 1 and author 1/3 give 0.7999999999999999 and miss "at least 0.80" (review of phase 6, 2026-12-18). The stored score is not rounded.
   - The margin of 0.06 is measured on 111 works: the subset of phase 11 can bring pairs into it, so `w` and the threshold are checked again by the precision and recall checks of steps 6.6 and 6.7.
 
 ## D55. The years of the authors are a veto, not a part of the score
@@ -812,5 +813,6 @@ Technical and scope decisions, one record per decision: context, decision, alter
 - **Consequences:**
   - "Part" and "Book" with a number are not cut: "Henry IV, Part 1" and "Part 2" are two works.
   - A collection and its title story get the same title ("X" and "X and Other Stories"). When the ebook holds only the story, the match with the collection is wrong: a risk for the precision, checked on the added pairs.
+  - When the three cuts leave only punctuation (the title `"Volume 1"`, in quotes), they are not applied, so the title does not become null (review of phase 6, 2026-12-18).
   - An alternative title after `or` without a comma ("Tom Swift and His Photo Telephone or the Picture That Saved a Fortune") is still missed: cutting at every `or` would break titles where it is a normal word.
   - `match_rule` holds the thresholds, not the version of the normalisation: the pairs of two versions are compared through the Delta history (D59).
