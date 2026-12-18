@@ -276,3 +276,12 @@ Development workspace, 2026-12-18, same snapshot and sample. `usp_load_gold` was
 No event on the "Unknown" work, none with a work or date key missing from the dimensions.
 
 **Load that fails halfway.** The last procedure was replaced by one that empties `fact_reading_log` and raises an error, and one title was set to null before the load. After the failure the error reached the caller, `fact_reading_log` still had 2,474 rows, the title was still null (the repair done by the MERGE was rolled back too) and no transaction was open. A new deployment put the procedure of the repository back, and the next load gave 2,474 rows and no null title.
+
+### Double counting through the bridge (step 7.6)
+
+Development workspace, 2026-12-18, same snapshot and sample. `Already Read` entries; 20 works have more than one author.
+
+| Count | Right | With a join to the bridge | Counted twice or more |
+|---|---|---|---|
+| All the entries | 308 | 332 | 24 (7.8%) |
+| Entries of works with an author born before 1850 | 106, with `EXISTS` | 112 | 6 (5.7%) |

@@ -182,6 +182,16 @@ The grain is the single event, not a daily count (D4 in `docs/decisions.md`). Th
 | Q3 | `dim_work`, `fact_reading_log` | Start from `dim_work`: works never read count as zero, otherwise median and average are too high |
 | Q4 | `dim_work`, bridge, `dim_author` | No fact table needed: works are counted |
 
+### Works with several authors
+
+A join between a fact table and the bridge gives one row per event and author, so the events of a work with two authors appear twice. Every row is right, their sum is not (measured in `docs/metrics.md`). Three rules:
+
+1. **Totals** read the fact table only, without the bridge.
+2. **Rankings by author** join the bridge: a work counts for each of its authors, and the rows are never added up.
+3. **Filters on the author** use `EXISTS`, not a join, so an event is counted once even if two authors of its work pass the filter.
+
+A weight in the bridge (for example 0.5 for each of two authors) would make the sums right, but the number of an author would no longer say how much their works are read, which is what Q1 asks.
+
 ### Column types
 
 Confirmed in step 7.1 on the 5% sample (`docs/metrics.md`): tables, keys and relationships of the draft hold, with no change. The lengths are in bytes, not characters, and leave a margin over the longest value of the sample, because the full load will bring longer ones. They are measured again in phase 11; a longer value stops the load with an error, it is not cut.
