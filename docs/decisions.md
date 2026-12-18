@@ -785,4 +785,17 @@ Technical and scope decisions, one record per decision: context, decision, alter
 - **Consequences:**
   - It follows Open Library, where a work groups all its editions, translations included.
   - Q3 and Q4 can count as available a work that Gutenberg holds only in translation. It does not happen for the two translations known on the 5% sample: both works also have an English ebook.
-  - A translation with a different title ("De Roode Pimpernel") is a missed match in the recall check of step 6.7.
+  - A translation with a different title ("De Roode Pimpernel") is not found by the linking. It lowers the recall only when the work has no other match, because step 6.7 counts works (D62).
+
+## D62. Recall measured on the works without a match, with a stratified sample
+
+- **Status:** accepted (phase 6, step 6.7, 2026-12-18)
+- **Context:** the recall needs the number of matches that were missed, which can only be estimated by reading records without a match. On the 5% sample, 176 of 514 works are linked and 338 are not. The best title among the candidates of each one says where a miss is more likely: from the counts of step 6.3, 46 works have a title similarity between 0.5 and 0.9, 7 have no candidate and 285 only have lower titles.
+- **Decision:** the recall is counted on works: `linked works / (linked works + missed works)`, where a missed work has no match but is on Gutenberg by the definition of D61. The works with a similar title (0.5 or more) and those without a candidate are all read, and 50 of the others are drawn with the hash of D60. Missed works = those found in the first two groups + (size of the third group / 50) * those found in the 50. `nb_test_linking` shows, next to each work, the most similar titles of the whole catalogue and the closest books by a contributor with the same surname, so an error of the blocking or of the roles (D50) can be seen too. To use the same normalisation, its functions move from `nb_silver_linking` to `nb_silver_common`.
+- **Alternatives considered:**
+  - *50 works drawn at random from the 338.* A plain share, but only about 8 of the 50 would come from the two groups where a miss is more likely.
+  - *A sample of the unmatched books*, as the roadmap says. Gutenberg has about 75,000 books and the sample of Open Library is 5%: almost no unmatched book has its work in the sample, so reading them would say nothing about the linking.
+- **Consequences:**
+  - The measure is the one Q3 and Q4 need: whether a work is available, not how many of its ebooks are linked. A missed second ebook of a linked work does not count.
+  - Each miss found among the 50 weighs about 6 works (285 / 50), so the estimate has a wide margin.
+  - A book published under a completely different title, or under another author name, can be missed by the reader too: the true recall can be lower than the estimate.
