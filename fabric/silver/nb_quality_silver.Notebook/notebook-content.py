@@ -26,7 +26,7 @@
 # 
 # Checks the quality of the silver tables before gold is loaded (phase 8, D71), and stops with an error when a blocking check fails.
 # 
-# - **Input:** `dbo.ol_works`, `dbo.ol_authors`, `dbo.ol_work_authors`, `dbo.ol_ratings`, `dbo.ol_reading_log`, `dbo.pg_books`, `dbo.pg_book_authors` and `dbo.work_book_links` of the default lakehouse, `lh_silver`. They are only read. The period of the subset comes from `vl_literary`.
+# - **Input:** `dbo.ol_works`, `dbo.ol_authors`, `dbo.ol_work_authors`, `dbo.ol_ratings`, `dbo.ol_reading_log`, `dbo.pg_books`, `dbo.pg_book_authors` and `dbo.work_book_links` of the default lakehouse, `lh_silver`. They are only read. The dates of the snapshots come from `staging.ol_ratings_raw` and from the folders of the Gutenberg catalogue in `lh_bronze`. The period of the subset comes from `vl_literary`.
 # - **Output:** tables `quality.check_results` (one row per check and run, D74) and `quality.row_counts` (one row per table and run, D76) of the same lakehouse.
 # - **Parameter:** `accept_row_changes`, normally `False`. With `True` a large change in the number of rows is only a warning, and the new counts become the reference of the next runs: for a change made on purpose, such as a larger sample (D77).
 # 
@@ -53,7 +53,8 @@
 # Checks of step 8.4 (D76, D77). The checks above look at one row at a time, and an empty table passes them all:
 # 
 # - no table is empty: blocking, also with `accept_row_changes`;
-# - rows of every table compared with the last good run, the most recent one without a blocking failure: a change, up or down, over `WARNING_CHANGE` is a warning, over `BLOCKING_CHANGE` is blocking. The comparison is not with the last run, or a blocked load would pass at the second attempt, compared with itself. In `check_results`, `wrong_rows` is then the difference in rows. The first run has nothing to compare with, and passes.
+# - rows of every table compared with the last good run, the most recent one without a blocking failure: a change, up or down, over `WARNING_CHANGE` is a warning, over `BLOCKING_CHANGE` is blocking. The comparison is not with the last run, or a blocked load would pass at the second attempt, compared with itself. In `check_results`, `wrong_rows` is then the difference in rows. The first run has nothing to compare with, and passes;
+# - age of the snapshot of each source, over the days of `MAX_AGE_DAYS`: always a warning, because old data are still right and stopping the load would not make them newer (D78). `wrong_rows` is then the number of days over the limit.
 
 # CELL ********************
 
@@ -81,7 +82,7 @@ accept_row_changes = False  # True only for a run after a change made on purpose
 
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from pyspark.sql import types as T
 
@@ -102,6 +103,10 @@ LANGUAGE_FORMAT = "^[a-z]{2,3}(; [a-z]{2,3})*$"  # for example "en" or "en; la"
 # before a second real snapshot: to be reviewed with the next Open Library dump.
 WARNING_CHANGE = 0.10
 BLOCKING_CHANGE = 0.50
+
+# Oldest age accepted for a snapshot, in days (step 8.4, D78). Open Library publishes a dump every month; the catalogue
+# of Gutenberg is declared weekly, but it has already stayed the same for more than a month (docs/dataset.md).
+MAX_AGE_DAYS = {"openlibrary": 45, "gutenberg": 90}
 
 RESULTS_SCHEMA = T.StructType([
     T.StructField("run_id", T.StringType(), False),         # the same for every check of a run
@@ -234,6 +239,39 @@ def row_change(table: str, rows: int, previous: int, accept: bool) -> dict:
     return result
 
 
+def openlibrary_snapshot() -> date:
+    """Date of the Open Library snapshot in staging. nb_silver_openlibrary stops if the staging tables do not share one
+    snapshot (D33), so the smallest table is enough."""
+    return spark.table(staging_table("ratings")).agg(F.min("snapshot")).first()[0]
+
+
+def gutenberg_snapshot() -> date:
+    """Date of the most recent Gutenberg folder in bronze, the one that nb_silver_gutenberg reads."""
+    workspace_id = notebookutils.runtime.context["currentWorkspaceId"]
+    bronze_id = notebookutils.lakehouse.get(BRONZE_LAKEHOUSE, workspace_id)["id"]
+    folder = bronze_path(workspace_id, bronze_id, variables.bronze_gutenberg_path)
+    return date.fromisoformat(latest_date_folder(folder, "nb_bronze_gutenberg"))
+
+
+def freshness(source: str, table: str, read_snapshot, today: date) -> dict:
+    """Result of the age of the snapshot of a source (D78). read_snapshot is the function that returns its date.
+
+    It is the date of the data, not of the download (D20): a source that stops publishing is found too.
+    """
+    result = {"check_name": f"{source}_freshness", "table_name": table, "severity": WARNING,
+              "status": "passed", "wrong_rows": 0, "error": None}
+    try:
+        snapshot = read_snapshot()
+        age = (today - snapshot).days
+    except Exception as error:  # as in run_check: the other results are still saved
+        return {**result, "status": "error", "wrong_rows": None, "error": str(error)[:1000]}
+    logger.info("%s: snapshot of %s, %s days old, limit %s", source, snapshot, age, MAX_AGE_DAYS[source])
+    if age > MAX_AGE_DAYS[source]:
+        result["status"] = "failed"
+        result["wrong_rows"] = age - MAX_AGE_DAYS[source]
+    return result
+
+
 def log_result(result: dict) -> None:
     """One line per result, at the level of its consequence."""
     if result["status"] == "passed":
@@ -267,7 +305,8 @@ TABLES = ["dbo.ol_works", "dbo.ol_authors", "dbo.ol_work_authors", "dbo.ol_ratin
           "dbo.pg_books", "dbo.pg_book_authors", "dbo.work_book_links"]
 
 # The list of the checks (D72): a new check is a new entry. The comparison of the rows is not here, because its
-# severity depends on the size of the change: it is made by row_change, for every table of TABLES.
+# severity depends on the size of the change: it is made by row_change, for every table of TABLES. The age of the
+# snapshots is not a count of rows, and is checked by freshness.
 CHECKS = [
     # No empty table (step 8.4, D77).
     *[not_empty_check(table) for table in TABLES],
@@ -327,6 +366,11 @@ previous_counts = last_good_counts()
 counts = {table: spark.table(table).count() for table in TABLES if spark.catalog.tableExists(table)}
 for table, rows in counts.items():
     results.append(row_change(table, rows, previous_counts.get(table), accept_row_changes))
+    log_result(results[-1])
+
+for source, table, read_snapshot in [("openlibrary", "dbo.ol_works", openlibrary_snapshot),
+                                     ("gutenberg", "dbo.pg_books", gutenberg_snapshot)]:
+    results.append(freshness(source, table, read_snapshot, checked_at.date()))
     log_result(results[-1])
 
 # Everything is saved before the notebook stops, or the reason of the stop would be lost (D71).

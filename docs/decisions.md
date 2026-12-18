@@ -990,3 +990,16 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - An increase is checked too: the ratings and the reading log have no key (D3), so rows loaded twice are found only by their number.
   - A change made on purpose, such as a larger sample (phase 11), is blocked until the notebook runs once with `accept_row_changes = True`. That run is a good one, so its counts become the reference. The parameter is a notebook parameter and not a variable of `vl_literary`, because it is for a single run.
   - The limits are the same for every table: on the small ones (154 ratings in the 5% sample) a few rows are already a large share.
+
+## D78. An old snapshot is a warning, never blocking
+
+- **Status:** accepted (step 8.4, 2026-12-18)
+- **Context:** when a source stops publishing, or the download keeps finding the same file, nothing fails and the report grows old in silence.
+- **Decision:** `nb_quality_silver` compares the date of the snapshot of each source with a limit, 45 days for Open Library and 90 for Gutenberg, and an older one is a warning.
+- **Alternatives considered:**
+  - *Blocking.* Nobody could miss it, but the load would stop for a delay of the source that cannot be solved here. It would fit a report used for daily decisions.
+- **Consequences:**
+  - Old data that are right stay available, but somebody must read the warning.
+  - The limits follow the sources: a monthly dump with two weeks of margin, and a catalogue declared weekly that has already stayed the same for more than a month (`docs/dataset.md`).
+  - The age is that of the data, not of the download (D20).
+  - For Gutenberg the date is that of the last folder of bronze: if bronze has a new file and `nb_silver_gutenberg` has not run yet, the check sees the new date.
