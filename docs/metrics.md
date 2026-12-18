@@ -159,3 +159,29 @@ Sample drawn by `nb_test_linking` (seed 42) from the 188 matches of `dbo.work_bo
 - The lower bound comes from the hypergeometric distribution: with no error in 50 pairs drawn from 166, at most 8 of the 116 unread pairs can be wrong at 95% confidence, so (188 - 8) / 188. To be quoted as "no error in 72 matches read, precision of at least about 95%", not as 100%.
 - One right pair is a translation: "The Alhambra" and the Finnish ebook 38192 (D61). Counted as an error, it would give a weighted precision of 98.2%, at least about 93.1%.
 - Other right pairs worth noting: separate volumes ("The missionary" I to III, "The attaché" Volume 01, 02 and Complete), two English ebooks of one work ("The flaming jewel", "The Alhambra"), two spellings ("No defence" and "No Defense, Complete"), a birth year that differs by one (Frances Trollope, 1779 and 1780), an author without years in Open Library ("The Cabin on the Prairie", Charles H. Pearson, the least documented pair).
+
+### Recall (step 6.7, D61, D62)
+
+Works without a match drawn by `nb_test_linking` (seed 42), development workspace, Open Library 5% sample, 2026-12-18: 514 works, 176 linked, 338 without a match. The verdicts were proposed by Claude from the titles, authors and years in the log, and confirmed by the owner; the texts of the books were not opened. Before it, `nb_silver_linking` was rerun after the move of the normalisation functions to `nb_silver_common`: version 2, 188 rows, 0 pairs added, removed or changed.
+
+| Group (best title among the candidates) | Works | Read | Missed matches | Estimate for the group |
+|---|---|---|---|---|
+| 0.5 or more | 46 | 46 (all) | 15 | 15 |
+| No candidate | 7 | 7 (all) | 1 | 1 |
+| Below 0.5 | 285 | 50 (random) | 6 | 34.2 |
+| **Total** | **338** | **103** | **22** | **50.2** |
+
+**Recall = 176 / (176 + 50.2) = 77.8%, between about 68% and 85% with 95% confidence** (hypergeometric interval of the third group: 15 to 66 missed works out of 285). Share of the works available on Gutenberg (Q4): 176 / 514 = 34.2% as linked, about 44% with the estimated missed works.
+
+| Cause of the miss | Works | In the sample | Estimated weight |
+|---|---|---|---|
+| Volume or text in brackets in the title | "The cruise of the Midge", "The cavaliers of Virginia", "Helon's pilgrimage to Jerusalem", "Madame Sans-Gêne", "Commerce of the prairies" (part 2), "Mansfield Park [1/3]", "Le roman d'un jeune homme pauvre" (`(Novel)`), "Filipinas dentro de cien años" | 8 | 8 |
+| Longer title on one side, with no separator known to the rules | "The Triumph of the Egg", "A guest at the Ludlow", "The merry men & other tales", "Tom Swift and His Photo Telephone", "Feats on the fiord", "Tales about birds" | 6 | 15.4 |
+| Author under another name | "Tomaso's fortune" (Merriman, pseudonym of Scott), "The young mountaineers" (Craddock, pseudonym of Murfree), "A man of two countries" (Harriman, married name Browne), "Nightmare tales" (Blavatsky, in Cyrillic) | 4 | 13.4 |
+| Author with a role in Gutenberg, excluded by D50 | "Modern Short Stories" (contributors, editor), "The young circus rider" (adapter), "Child life in prose" (editor) | 3 | 7.7 |
+| Different title | "Uncle Remus and his legends of the old plantation" | 1 | 5.7 |
+
+- The weight counts 5.7 works (285 / 50) for each miss of the third group, 1 for the others.
+- Verdicts with less evidence: "Uncle Remus and his legends of the old plantation" is taken as the British title of "Uncle Remus, His Songs and His Sayings" from general knowledge, not from the data (without it, about 80%); "The merry men & other tales" (1924) as the collection of ebook 344, tables of contents not compared.
+- Three doubtful works counted as not missed: "Works (Ethan Frome / Hermit and the Wild Woman and other stories)", in two separate ebooks; "Tales of fairyland" by Fergus Hume, maybe a reissue of "The chronicles of Fairy land"; "William Shakespeare" (1898), content unknown. Counted as missed, the recall would be about 77%.
+- A change of the rules based on these works must be measured on a new sample (another seed): on this one the recall would be too optimistic.
