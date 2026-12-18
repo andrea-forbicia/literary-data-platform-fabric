@@ -819,7 +819,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
 
 ## D64. Gold is loaded by stored procedures in the SQL database project
 
-- **Status:** accepted (phase 7, before step 7.1, 2026-12-18). To be confirmed by deploying and running a trial procedure that reads `lh_silver`.
+- **Status:** accepted (phase 7, before step 7.1, 2026-12-18). Confirmed on the same day in the development workspace: a trial procedure, published by `fab deploy`, read `lh_silver` and returned 514 rows for `ol_works` and 206 for `work_book_links`, as in silver. The trial procedure was then removed from the repository.
 - **Context:** gold is loaded with T-SQL from `lh_silver` (D6), and the tables of `wh_gold` are in a SQL database project (D14). The load code needs a place in the repository and a way to be run by the pipeline.
 - **Decision:** the load is written as stored procedures of `wh_gold`, one `.sql` file each in `fabric/gold/wh_gold.Warehouse/dbo/StoredProcedures`, published by `fab deploy` with the tables.
 - **Alternatives considered:**
@@ -827,5 +827,5 @@ Technical and scope decisions, one record per decision: context, decision, alter
 - **Consequences:**
   - Tables and load logic are in one project, reviewed and deployed together.
   - The procedures accept parameters, so the pipeline can pass them the values that T-SQL cannot read from the variable library (D8).
-  - The procedures read another database with a three-part name (`lh_silver.dbo.<table>`). The documentation read does not say whether the project accepts it at deployment: this is what the trial checks.
+  - The procedures read another database with a three-part name (`lh_silver.dbo.<table>`). The documentation read does not say whether the project accepts it at deployment; the trial shows that it does.
   - The Warehouse is published before the lakehouses, so in an empty workspace `lh_silver` does not exist yet when the procedures are created. This case is not covered by the trial in the development workspace.
