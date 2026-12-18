@@ -1,5 +1,6 @@
 -- Reloads fact_reading_log: one row per event of silver (D3 and D4 in docs/decisions.md).
--- An event whose work is not in dim_work gets the "Unknown" work, key -1 (D36).
+-- An event whose work is not in dim_work gets the "Unknown" work, key -1 (D36). Silver already
+-- drops these events (D37), so this is a guard: it is used only if the silver tables disagree.
 -- Input: lh_silver.dbo.ol_reading_log, dbo.dim_work. Output: dbo.fact_reading_log.
 -- Run it inside usp_load_gold, after the dimensions.
 CREATE PROCEDURE [dbo].[usp_load_fact_reading_log]

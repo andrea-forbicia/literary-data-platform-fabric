@@ -897,7 +897,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
 
 - **Status:** accepted (phase 7, after step 7.7, 2026-12-18). Confirmed on the same day in the development workspace: the 8 works, their authors, events and links left silver and gold, and nothing else changed (`docs/metrics.md`).
 - **Context:** the answers to Q1 showed The Last Unicorn, with 1900 as its year and an author born in 1939, as the most read work. In the 5% sample 8 works of 514 have a year not after the birth of their oldest known author; all the years are round (1800, 1900, 1920), probably placeholders for an uncertain date. They are 64 of the 308 "Already Read" entries (20.8%, `docs/metrics.md`).
-- **Decision:** `nb_silver_openlibrary` leaves these works out of the subset, with the reason `before_author_birth`, counted and listed in the log. The rule applies only when the birth year of every author of the work is known: with one unknown, the year could be right.
+- **Decision:** `nb_silver_openlibrary` leaves these works out of the subset, with the reason `before_author_birth`, counted and listed in the log. The rule applies only when the birth year of every author of the work is known: with one unknown, the year could be right. An author entry without a key (D35) counts as an unknown author (review of phase 7, 2026-12-18).
 - **Alternatives considered:**
   - *Keep the works without a year.* No work and no event is lost, but works of the late 20th century would stay in the rankings of a subset defined by the year, with an exception to the rule that a work without a year is left out (D37).
 - **Consequences:**

@@ -69,7 +69,7 @@
 # 
 # - a subject is a fiction subject when it contains `fiction`, `novel`, `novels`, `stories` or `tales` as a whole word, and not `nonfiction`, `non-fiction`, `non fiction` or `novelist(s)`: `regimental histories` and `cucurbitales` do not match;
 # - a work is in the subset when its year is in the period, it has at least one fiction subject, and none of its subjects contains `history and criticism` or `criticism and interpretation` (criticism about fiction: Open Library splits the subdivision into a subject of its own);
-# - a work whose year is not after the birth of any of its authors has a wrong year, so nothing says that it belongs to the period: it is left out (D70). The rule needs the birth year of every author of the work: with one unknown, the year could be right;
+# - a work whose year is not after the birth of any of its authors has a wrong year, so nothing says that it belongs to the period: it is left out (D70). The rule needs the birth year of every author of the work: with one unknown, or an author entry without a key, the year could be right;
 # - every work outside the subset is counted with the first reason that excludes it: `no_year`, `outside_period`, `no_subjects`, `no_fiction_subject`, `criticism`, `before_author_birth`;
 # - authors, bridge pairs and events follow the works: only the authors named by the works of the subset, the pairs and the events of those works. The events of works missing from the works dump are dropped too, and counted (D37 amends D36);
 # - the subsets stay in memory (cached) for the incremental load of step 5.3.
@@ -572,6 +572,7 @@ has_fiction = any_subject("subjects", lambda s: s.rlike(FICTION_SUBJECT) & ~s.rl
 has_criticism = any_subject("subjects", lambda s: s.rlike(CRITICISM_SUBJECT))
 
 # Birth year of the oldest author of each work, null when the birth year of one of its authors is not known (D70).
+# The entries without a key are not in work_authors: the rule below looks for them in author_keys.
 oldest_author = (
     work_authors.join(authors.select("author_key", "birth_year"), "author_key", "left")
     .groupBy("work_key")
@@ -590,7 +591,9 @@ classified = (
                 .when(~F.col("has_fiction"), "no_fiction_subject")
                 .when(has_criticism, "criticism")
                 # Last, so its count is the works that only this rule leaves out. A null birth year never matches.
-                .when(year <= F.col("oldest_birth_year"), "before_author_birth"))
+                # An author entry without a key is an author with an unknown birth year, so the rule does not apply.
+                .when((year <= F.col("oldest_birth_year")) & ~F.exists("author_keys", lambda key: key.isNull()),
+                      "before_author_birth"))
     .cache()
 )
 for row in classified.groupBy("subset_reason").count().orderBy(F.desc("count")).collect():

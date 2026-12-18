@@ -1,6 +1,8 @@
 -- Q1: which authors are read the most? One row per author with at least one "Already Read" entry.
 -- A work counts for each of its authors, so the rows must never be added up:
 -- the total is in the fact table (rules in docs/data-model.md).
+-- The "Unknown" row adds up all the works with a missing author: it is kept so that no entry
+-- is lost, but it is not a person, so a ranking filters it out (author_key <> 'UNKNOWN').
 CREATE VIEW [dbo].[vw_q1_reads_by_author]
 AS
 SELECT a.[author_key],

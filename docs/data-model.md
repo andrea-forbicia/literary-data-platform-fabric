@@ -216,7 +216,7 @@ Confirmed in step 7.1 on the 5% sample (`docs/metrics.md`): tables, keys and rel
 | `shelf` | `VARCHAR(50) NOT NULL` | 17 (`Currently Reading`) |
 | Years | `INT`, can be null: 103 of 475 authors have no birth year, and the "Unknown" work has no year | - |
 
-The sample has no event without a work and no pair without an author, so nothing points to the "Unknown" rows yet: they stay as a guard (D35, D36). The "Unknown" work is not a work: the queries that count works from `dim_work` (Q3, Q4) must leave it out.
+The sample has no event without a work and no pair without an author, so nothing points to the "Unknown" rows yet: they stay as a guard (D35, D36). The "Unknown" work is not a work: the queries that count works from `dim_work` (Q3, Q4) must leave it out. The "Unknown" author is not a person: the views by author (Q1, Q4) keep its row, so no work or entry is lost, and a ranking of the authors filters it out (`author_key <> 'UNKNOWN'`).
 
 ### Choices
 

@@ -1,6 +1,6 @@
 # Setup
 
-How to recreate the project on another Microsoft Fabric account. First version, written at the end of phase 3: it covers the environment and the deployment. Later phases add their own steps: ingestion (step 7), cleaning (step 8) and linking of the two sources (step 9) so far; pipeline and report later.
+How to recreate the project on another Microsoft Fabric account. First version, written at the end of phase 3: it covers the environment and the deployment. Later phases add their own steps: ingestion (step 7), cleaning (step 8), linking of the two sources (step 9) and the star schema (step 10) so far; pipeline and report later.
 
 Every step below was done on the original account on 2026-12-15, but not yet in one run from start to end: "Not tried yet" at the end lists what is missing. Menu names of the Fabric portal change often, so the steps describe what to do, not where to click.
 
@@ -173,10 +173,14 @@ Optional: `nb_test_linking`, after `nb_silver_linking`, draws the matches and th
 
 The stored procedure `usp_load_gold` loads the star schema of `wh_gold` from silver (`docs/data-model.md`). Steps 8 and 9 must be complete first. The deployment has already created tables, views and procedures.
 
-1. In the Fabric portal, open `wh_gold` and a new SQL query. Check that the SQL endpoint of `lh_silver` shows the last rows written by Spark, because it can lag behind:
+1. In the Fabric portal, open `wh_gold` and a new SQL query. Check that the SQL endpoint of `lh_silver` shows the last rows written by Spark in all six tables that the load reads, because it can lag behind:
 
    ```sql
    SELECT (SELECT COUNT(*) FROM lh_silver.dbo.ol_works) AS works,
+          (SELECT COUNT(*) FROM lh_silver.dbo.ol_authors) AS authors,
+          (SELECT COUNT(*) FROM lh_silver.dbo.ol_work_authors) AS work_authors,
+          (SELECT COUNT(*) FROM lh_silver.dbo.ol_ratings) AS ratings,
+          (SELECT COUNT(*) FROM lh_silver.dbo.ol_reading_log) AS reading_log,
           (SELECT COUNT(*) FROM lh_silver.dbo.work_book_links) AS links;
    ```
 
