@@ -320,4 +320,17 @@ Development workspace, 2026-12-18, snapshot 2026-11-30, 5% sample, views of D69.
 
 The median is 0 in both groups because most works have no entry, so it does not tell them apart; the share of works read at least once does.
 
-**Wrong years in the source.** The most read work, The Last Unicorn, has 1900 as its year, and The Music of Dolphins has 1920: both are books of the second half of the 20th century, so they are outside the scope and enter the subset only because of a wrong `first_publish_date` in Open Library. Together they are 58 of the 308 entries (18.8%). The number of works with such a year is still to be measured.
+**Wrong years in the source.** The most read work, The Last Unicorn, has 1900 as its year, and The Music of Dolphins has 1920: both are books of the second half of the 20th century, so they are outside the scope and enter the subset only because of a wrong `first_publish_date` in Open Library. Together they are 58 of the 308 entries (18.8%). 
+
+**Works published before the birth of their oldest known author** (2026-12-18, query on gold): 8 of 514 works, with 64 of the 308 entries (20.8%). Left out of the subset by D70.
+
+| Work | Year in the source | Birth of the author | On Gutenberg | Entries |
+|---|---|---|---|---|
+| The Last Unicorn | 1900 | 1939 | no | 46 |
+| The Music of Dolphins | 1920 | 1952 | no | 12 |
+| Saved at sea | 1800 | 1849 | yes | 4 |
+| Jess, a novel | 1800 | 1856 | yes | 2 |
+| Chagyu ya allyamanŭn | 1900 | 1920 | no | 0 |
+| Le tabouret d'or | 1900 | 1939 | no | 0 |
+| Strive and succeed | 1800 | 1832 | yes | 0 |
+| Sämmtliche Märchen | 1800 | 1805 | no | 0 |

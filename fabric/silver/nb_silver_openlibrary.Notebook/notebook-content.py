@@ -69,7 +69,8 @@
 # 
 # - a subject is a fiction subject when it contains `fiction`, `novel`, `novels`, `stories` or `tales` as a whole word, and not `nonfiction`, `non-fiction`, `non fiction` or `novelist(s)`: `regimental histories` and `cucurbitales` do not match;
 # - a work is in the subset when its year is in the period, it has at least one fiction subject, and none of its subjects contains `history and criticism` or `criticism and interpretation` (criticism about fiction: Open Library splits the subdivision into a subject of its own);
-# - every work outside the subset is counted with the first reason that excludes it: `no_year`, `outside_period`, `no_subjects`, `no_fiction_subject`, `criticism`;
+# - a work whose year is not after the birth of any of its authors has a wrong year, so nothing says that it belongs to the period: it is left out (D70). The rule needs the birth year of every author of the work: with one unknown, the year could be right;
+# - every work outside the subset is counted with the first reason that excludes it: `no_year`, `outside_period`, `no_subjects`, `no_fiction_subject`, `criticism`, `before_author_birth`;
 # - authors, bridge pairs and events follow the works: only the authors named by the works of the subset, the pairs and the events of those works. The events of works missing from the works dump are dropped too, and counted (D37 amends D36);
 # - the subsets stay in memory (cached) for the incremental load of step 5.3.
 # 
@@ -570,16 +571,26 @@ year = F.col("first_publish_year")
 has_fiction = any_subject("subjects", lambda s: s.rlike(FICTION_SUBJECT) & ~s.rlike(NOT_FICTION_SUBJECT))
 has_criticism = any_subject("subjects", lambda s: s.rlike(CRITICISM_SUBJECT))
 
+# Birth year of the oldest author of each work, null when the birth year of one of its authors is not known (D70).
+oldest_author = (
+    work_authors.join(authors.select("author_key", "birth_year"), "author_key", "left")
+    .groupBy("work_key")
+    .agg(F.when(F.count("birth_year") == F.count(F.lit(1)), F.min("birth_year")).alias("oldest_birth_year"))
+)
+
 # The first rule that excludes a work is its reason; null means the work is in the subset.
 classified = (
     works
+    .join(oldest_author, "work_key", "left")            # a work without authors stays, with a null birth year
     .withColumn("has_fiction", has_fiction)
     .withColumn("subset_reason",
                 F.when(year.isNull(), "no_year")
                 .when(~year.between(year_from, year_to), "outside_period")
                 .when(F.coalesce(F.size("subjects"), F.lit(0)) <= 0, "no_subjects")  # size of a null array: -1 or null
                 .when(~F.col("has_fiction"), "no_fiction_subject")
-                .when(has_criticism, "criticism"))
+                .when(has_criticism, "criticism")
+                # Last, so its count is the works that only this rule leaves out. A null birth year never matches.
+                .when(year <= F.col("oldest_birth_year"), "before_author_birth"))
     .cache()
 )
 for row in classified.groupBy("subset_reason").count().orderBy(F.desc("count")).collect():
@@ -600,8 +611,14 @@ criticism = [(row["work_key"], row["title"]) for row in
              classified.filter(F.col("subset_reason") == "criticism").limit(5).collect()]
 if criticism:
     logger.info("works: excluded as criticism, for example %s", criticism)
+wrong_year = [(row["work_key"], row["title"], row["first_publish_year"], row["oldest_birth_year"]) for row in
+              classified.filter(F.col("subset_reason") == "before_author_birth").orderBy("work_key").limit(10).collect()]
+if wrong_year:
+    logger.warning("works: excluded because published before the birth of their authors (key, title, year, birth), "
+                   "for example %s", wrong_year)
 
-subset_works = classified.filter(F.col("subset_reason").isNull()).drop("has_fiction", "subset_reason").cache()
+subset_works = (classified.filter(F.col("subset_reason").isNull())
+                .drop("has_fiction", "subset_reason", "oldest_birth_year").cache())
 # The most frequent fiction subjects of the subset: a value caught by mistake shows up here at every run.
 top_subjects = (subset_works.select(F.explode(F.array_distinct("subjects")).alias("subject"))
                 .filter(F.col("subject").rlike(FICTION_SUBJECT) & ~F.col("subject").rlike(NOT_FICTION_SUBJECT))

@@ -892,3 +892,15 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - The counting rules (`docs/data-model.md`) are written once, and anyone can query the answers.
   - A view has no sort order: the query that reads it adds the `ORDER BY`.
   - The report does not read the views: it has its own measures on the tables, so the comparison is between two independent calculations.
+
+## D70. Works published before the birth of their authors are left out of the subset
+
+- **Status:** accepted (phase 7, after step 7.7, 2026-12-18). To be confirmed by rerunning silver and gold in the development workspace.
+- **Context:** the answers to Q1 showed The Last Unicorn, with 1900 as its year and an author born in 1939, as the most read work. In the 5% sample 8 works of 514 have a year not after the birth of their oldest known author; all the years are round (1800, 1900, 1920), probably placeholders for an uncertain date. They are 64 of the 308 "Already Read" entries (20.8%, `docs/metrics.md`).
+- **Decision:** `nb_silver_openlibrary` leaves these works out of the subset, with the reason `before_author_birth`, counted and listed in the log. The rule applies only when the birth year of every author of the work is known: with one unknown, the year could be right.
+- **Alternatives considered:**
+  - *Keep the works without a year.* No work and no event is lost, but works of the late 20th century would stay in the rankings of a subset defined by the year, with an exception to the rule that a work without a year is left out (D37).
+- **Consequences:**
+  - The rule is in silver, so the linking and gold work on the same works; the MERGE of the dimensions deletes the works already loaded (D67).
+  - Some works of the right period are lost too (Jess, Saved at sea): their true year is not in the source.
+  - Only the impossible years are found. A wrong year after the birth of the author stays (The Return of the Native has 1922, but is from 1878), and so do the works whose authors have no birth year.
