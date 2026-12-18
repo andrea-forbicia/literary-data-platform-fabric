@@ -829,3 +829,17 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - The procedures accept parameters, so the pipeline can pass them the values that T-SQL cannot read from the variable library (D8).
   - The procedures read another database with a three-part name (`lh_silver.dbo.<table>`). The documentation read does not say whether the project accepts it at deployment; the trial shows that it does.
   - The Warehouse is published before the lakehouses, so in an empty workspace `lh_silver` does not exist yet when the procedures are created. This case is not covered by the trial in the development workspace.
+
+## D65. Gold dimensions are updated with MERGE
+
+- **Status:** accepted (phase 7, before step 7.1, 2026-12-18). Tried on the same day in the development Warehouse, on a test table with an `IDENTITY` key.
+- **Context:** the surrogate keys are `IDENTITY` values (D6) and must stay the same between runs, so a dimension cannot be emptied and reloaded. The documentation of `MERGE` says that Azure Synapse does not support its `INSERT` on tables with an `IDENTITY` column, and does not say whether this applies to Fabric.
+- **Decision:** the dimensions with an `IDENTITY` key are updated with one T-SQL `MERGE` on the source key. In the trial, a second `MERGE` changed the title of a row and added a new one: the existing rows kept their keys, and the row with key -1, inserted with `IDENTITY_INSERT`, was not touched.
+- **Alternatives considered:**
+  - *`UPDATE` of the changed rows, then `INSERT` of the new ones.* Each step is easy to read and gives its own row count, but the two statements need a transaction to be atomic, and the rule is split in two places.
+- **Consequences:**
+  - The logic is the one of silver (D38), in another language.
+  - `MERGE` has no `OUTPUT` clause in Fabric: the rows inserted and updated are not counted separately by the statement.
+  - The comparison of the columns must handle nulls: `<>` with a null is never true, so a year that becomes known would not be updated.
+  - The values of the keys are large and not in order of arrival (in the trial the row added last had a smaller key than the first ones): they are never used to sort or to find the newest row.
+  - A `WHEN NOT MATCHED BY SOURCE` clause must leave out the row with key -1, which is not in the source.
