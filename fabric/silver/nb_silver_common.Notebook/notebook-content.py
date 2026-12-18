@@ -12,7 +12,7 @@
 
 # # nb_silver_common
 # 
-# Functions shared by the notebooks of the silver layer (D45). It is not run on its own: `nb_staging_openlibrary`, `nb_silver_gutenberg`, `nb_silver_openlibrary`, `nb_silver_linking` and `nb_test_silver_merge` include it with `%run nb_silver_common`, so the functions are defined in the session of that notebook and use its default lakehouse, `lh_silver`.
+# Functions shared by the notebooks of the silver layer (D45). It is not run on its own: `nb_staging_openlibrary`, `nb_silver_gutenberg`, `nb_silver_openlibrary`, `nb_silver_linking`, `nb_test_silver_merge` and `nb_test_linking` include it with `%run nb_silver_common`, so the functions are defined in the session of that notebook and use its default lakehouse, `lh_silver`.
 # 
 # - **Input:** none.
 # - **Output:** none; it only defines functions and constants.
