@@ -426,3 +426,14 @@ The trial entries read a temporary view with the keys `a`, `a`, `b` and null, no
 | Query on a missing table | warning | error | - | Yes |
 
 The rows of the trial run stay in `quality.check_results` of the development workspace (`run_id` starting with `eaef01f7`).
+
+### Profile of the values before the rules (step 8.3)
+
+Development workspace, 2026-12-18, silver with the Open Library 5% sample.
+
+| Table | Rows | Birth years | Death years | Death before birth | Life under 15 years | Life from 101 to 120 | Life over 120 |
+|---|---|---|---|---|---|---|---|
+| `ol_authors` | 469 | 1485 to 1960 | 1561 to 2000 | 0 | 0 | 0 | 0 |
+| `pg_book_authors` | 109,121 | -1811 to 1981 | -1751 to 2025 | 0 | 1 (Alan L. Strang, 1908-1919) | 85 (the longest is Ramanuja, 1017-1137) | 0 |
+
+`pg_books.language` is never null: every value is made of codes of 2 or 3 lower case letters, separated by `; ` when there are several. English alone is 61,977 books, then French 4,207, Finnish 3,696, German 2,416.

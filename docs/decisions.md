@@ -951,3 +951,18 @@ Technical and scope decisions, one record per decision: context, decision, alter
 - **Consequences:**
   - The schema keeps the log apart from the clean tables of `dbo`, as `staging` does for the raw copies.
   - Deleting `lh_silver` deletes the history of the checks too.
+
+## D75. Plausible values: rules of the checks on years, languages and events
+
+- **Status:** accepted (step 8.3, 2026-12-18)
+- **Context:** the real values were profiled before the rules (`docs/metrics.md`). 85 entries of the Gutenberg contributors have a life of 101 to 120 years, none is longer. The language codes mix parts of ISO 639: 2 letters (`en`), 3 letters (`rmq`) and families of languages (`myn`, `nai`). Among the authors of works published by 1930 there is one born in 1960.
+- **Decision:** the severity follows D73.
+  - Blocking: a rating outside 1 to 5, a shelf outside the four of the source, a work outside the period of the subset. Silver already leaves them out.
+  - Warning: a death before the birth or a life of more than 120 years; an author born in the year of publication of the work or later; a language that is not written as codes of 2 or 3 lower case letters separated by `; `.
+- **Alternatives considered:**
+  - *Languages checked against the official ISO 639 list.* It would also find a code that does not exist, such as `xx`, but the codes of the catalogue come from several parts of the standard, so the list would be one more source to download and maintain, for a column that is not in gold and that no question uses.
+  - *A limit of 100 years for a life.* It would give 85 warnings, nearly all for plausible lives.
+  - *A minimum length of life.* The only life under 15 years cannot be verified: it would give the same warning at every run, and a warning that is always on is no longer read.
+- **Consequences:**
+  - A null counts as wrong for the rating, the shelf, the year of the work and the language, and as unknown for the years of the authors.
+  - A well-formed code that does not exist passes.

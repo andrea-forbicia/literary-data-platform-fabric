@@ -26,7 +26,7 @@
 # 
 # Checks the quality of the silver tables before gold is loaded (phase 8, D71), and stops with an error when a blocking check fails.
 # 
-# - **Input:** `dbo.ol_works`, `dbo.ol_authors`, `dbo.ol_work_authors`, `dbo.ol_ratings`, `dbo.ol_reading_log`, `dbo.pg_books`, `dbo.pg_book_authors` and `dbo.work_book_links` of the default lakehouse, `lh_silver`. They are only read.
+# - **Input:** `dbo.ol_works`, `dbo.ol_authors`, `dbo.ol_work_authors`, `dbo.ol_ratings`, `dbo.ol_reading_log`, `dbo.pg_books`, `dbo.pg_book_authors` and `dbo.work_book_links` of the default lakehouse, `lh_silver`. They are only read. The period of the subset comes from `vl_literary`.
 # - **Output:** table `quality.check_results` of the same lakehouse, one row per check and run (D74).
 # 
 # How it works:
@@ -41,6 +41,13 @@
 # 
 # - keys: no null and no repeated key in the tables with a key. `ol_ratings` and `ol_reading_log` have none, so their identical rows are not an error (D3);
 # - rows without a dimension: events whose work is not in `ol_works` (blocking) and pairs whose author is not in `ol_authors` (warning, D35).
+# 
+# Checks of step 8.3 (D75):
+# 
+# - ratings from 1 to 5, the four shelves of the source, works published in the period of the subset: blocking, because `nb_silver_openlibrary` already leaves out every other value;
+# - authors who die before they are born or live more than `MAX_LIFESPAN` years, in both sources: warning;
+# - pairs whose author is born in the year of publication of the work or later: warning. The rule of D70 looks only at the oldest author, and only when every birth year is known;
+# - languages of Gutenberg written as codes of 2 or 3 lower case letters separated by `; `: warning. Only the format is checked, not that the code exists.
 # 
 # An empty table passes these checks, because it has no wrong rows.
 
@@ -67,6 +74,13 @@ QUALITY_SCHEMA = "quality"
 RESULTS_TABLE = f"{QUALITY_SCHEMA}.check_results"  # history of every run, append only (D74)
 BLOCKING = "blocking"   # a failure stops the notebook, so gold is not loaded (D73)
 WARNING = "warning"     # a failure is logged, and the run goes on
+
+# Expected values (step 8.3, D75). The ratings and the shelves are written here again on purpose, not shared with
+# nb_silver_openlibrary: a wrong change there is found only if the check does not follow it.
+RATING_MIN, RATING_MAX = 1, 5
+SHELVES = ["Want to Read", "Currently Reading", "Already Read", "Stopped Reading"]
+MAX_LIFESPAN = 120      # years; the longest life in silver is 120 (Ramanuja), and 85 entries are over 100
+LANGUAGE_FORMAT = "^[a-z]{2,3}(; [a-z]{2,3})*$"  # for example "en" or "en; la"
 
 RESULTS_SCHEMA = T.StructType([
     T.StructField("run_id", T.StringType(), False),         # the same for every check of a run
@@ -117,6 +131,15 @@ def reference_check(table: str, key: str, parent: str, severity: str) -> Check:
                  f"SELECT COUNT(*) FROM {table} c LEFT ANTI JOIN {parent} p ON c.{key} = p.{key}")
 
 
+def value_check(table: str, name: str, wrong: str, severity: str) -> Check:
+    """Rows of table for which the SQL condition wrong is true.
+
+    A comparison with null gives null, which WHERE treats as false, so a row with a null is not counted unless the
+    condition says it: IS NULL is written where a null is wrong, and left out where it only means "unknown".
+    """
+    return Check(f"{table.split('.')[-1]}_{name}", table, severity, f"SELECT COUNT(*) FROM {table} WHERE {wrong}")
+
+
 def run_check(check: Check) -> dict:
     """Run a check and return its result, without stopping when it fails."""
     result = {"check_name": check.name, "table_name": check.table, "severity": check.severity,
@@ -143,6 +166,11 @@ def stops_run(result: dict) -> bool:
 
 # CELL ********************
 
+variables = notebookutils.variableLibrary.getLibrary("vl_literary")
+year_from, year_to = int(variables.subset_year_from), int(variables.subset_year_to)
+shelves = ", ".join(f"'{shelf}'" for shelf in SHELVES)
+impossible_life = f"death_year < birth_year OR death_year - birth_year > {MAX_LIFESPAN}"  # unknown years pass
+
 # The list of the checks (D72): a new check is a new entry.
 CHECKS = [
     # Keys (step 8.2).
@@ -156,6 +184,19 @@ CHECKS = [
     reference_check("dbo.ol_ratings", "work_key", "dbo.ol_works", BLOCKING),
     reference_check("dbo.ol_reading_log", "work_key", "dbo.ol_works", BLOCKING),
     reference_check("dbo.ol_work_authors", "author_key", "dbo.ol_authors", WARNING),
+    # Plausible values (step 8.3, D75).
+    value_check("dbo.ol_ratings", "rating_valid",
+                f"rating IS NULL OR rating NOT BETWEEN {RATING_MIN} AND {RATING_MAX}", BLOCKING),
+    value_check("dbo.ol_reading_log", "shelf_valid", f"shelf IS NULL OR shelf NOT IN ({shelves})", BLOCKING),
+    value_check("dbo.ol_works", "year_in_subset",
+                f"first_publish_year IS NULL OR first_publish_year NOT BETWEEN {year_from} AND {year_to}", BLOCKING),
+    value_check("dbo.ol_authors", "life_possible", impossible_life, WARNING),
+    value_check("dbo.pg_book_authors", "life_possible", impossible_life, WARNING),
+    Check("ol_work_authors_born_before_work", "dbo.ol_work_authors", WARNING,
+          "SELECT COUNT(*) FROM dbo.ol_work_authors wa JOIN dbo.ol_works w ON wa.work_key = w.work_key "
+          "JOIN dbo.ol_authors a ON wa.author_key = a.author_key WHERE a.birth_year >= w.first_publish_year"),
+    value_check("dbo.pg_books", "language_format",
+                f"language IS NULL OR language NOT RLIKE '{LANGUAGE_FORMAT}'", WARNING),
 ]
 
 # METADATA ********************
