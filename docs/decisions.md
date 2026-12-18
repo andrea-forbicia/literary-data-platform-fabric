@@ -895,7 +895,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
 
 ## D70. Works published before the birth of their authors are left out of the subset
 
-- **Status:** accepted (phase 7, after step 7.7, 2026-12-18). To be confirmed by rerunning silver and gold in the development workspace.
+- **Status:** accepted (phase 7, after step 7.7, 2026-12-18). Confirmed on the same day in the development workspace: the 8 works, their authors, events and links left silver and gold, and nothing else changed (`docs/metrics.md`).
 - **Context:** the answers to Q1 showed The Last Unicorn, with 1900 as its year and an author born in 1939, as the most read work. In the 5% sample 8 works of 514 have a year not after the birth of their oldest known author; all the years are round (1800, 1900, 1920), probably placeholders for an uncertain date. They are 64 of the 308 "Already Read" entries (20.8%, `docs/metrics.md`).
 - **Decision:** `nb_silver_openlibrary` leaves these works out of the subset, with the reason `before_author_birth`, counted and listed in the log. The rule applies only when the birth year of every author of the work is known: with one unknown, the year could be right.
 - **Alternatives considered:**

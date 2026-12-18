@@ -334,3 +334,31 @@ The median is 0 in both groups because most works have no entry, so it does not 
 | Le tabouret d'or | 1900 | 1939 | no | 0 |
 | Strive and succeed | 1800 | 1832 | yes | 0 |
 | Sämmtliche Märchen | 1800 | 1805 | no | 0 |
+
+### After the impossible years are left out (D70)
+
+Development workspace, 2026-12-18, same snapshot and sample. `nb_silver_openlibrary`, `nb_silver_linking`, then `usp_load_gold`.
+
+| Table or count | Before | After |
+|---|---|---|
+| `ol_works` | 514 | 506 (8 deleted, 0 inserted or updated) |
+| `ol_authors` | 475 | 469 (6 deleted) |
+| `ol_work_authors` | 565 | 557 (8 deleted) |
+| `ol_ratings`, `fact_rating` | 194 | 154 |
+| `ol_reading_log`, `fact_reading_log` | 2,474 | 2,059 |
+| `work_book_links` | 206 | 202 (4 removed, 0 added or changed) |
+| `dim_work`, with the "Unknown" row | 515 | 507 |
+| `dim_author`, with the "Unknown" row | 476 | 470 |
+| `bridge_work_author` | 566 | 558 |
+| Works on Gutenberg | 186 (36.2%) | 183 (36.2%) |
+| "Already Read" entries | 308 | 244 |
+| Events on the "Unknown" work | 0 | 0 |
+
+The 8 works are those of the table in step 7.7. Q3 with the new data:
+
+| On Gutenberg | Works | Works read at least once | Entries | Average per work | Median per work |
+|---|---|---|---|---|---|
+| No | 323 | 24 (7.4%) | 47 | 0.15 | 0 |
+| Yes | 183 | 57 (31.1%) | 197 | 1.08 | 0 |
+
+The answers to Q1, Q2 and Q4 in step 7.7 and the precision and recall of phase 6 were measured before this change and not measured again.

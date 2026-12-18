@@ -182,6 +182,18 @@ The grain is the single event, not a daily count (D4 in `docs/decisions.md`). Th
 | Q3 | `dim_work`, `fact_reading_log` | Start from `dim_work`: works never read count as zero, otherwise median and average are too high |
 | Q4 | `dim_work`, bridge, `dim_author` | No fact table needed: works are counted |
 
+### How the tables are loaded
+
+`usp_load_gold` loads everything in one transaction (D64, D67): if a step fails, gold goes back to the last good load.
+
+| Tables | Load | Reason |
+| --- | --- | --- |
+| `dim_work`, `dim_author` | MERGE on the source key, deleting the rows no longer in silver, except the "Unknown" row (D65 to D67) | The surrogate keys must not change between runs |
+| `dim_date` | Insert of the missing days, for the whole years of the events (D68) | A date never changes |
+| `bridge_work_author`, `fact_rating`, `fact_reading_log` | Emptied and reloaded from silver | The events have no key, and silver always holds all of them |
+
+The views `vw_q1_...` to `vw_q4_...` hold the answers to the questions in SQL (D69).
+
 ### Works with several authors
 
 A join between a fact table and the bridge gives one row per event and author, so the events of a work with two authors appear twice. Every row is right, their sum is not (measured in `docs/metrics.md`). Three rules:
