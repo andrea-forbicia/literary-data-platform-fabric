@@ -238,3 +238,15 @@ Development workspace, 2026-12-18, Open Library snapshot 2026-11-30, 5% sample. 
 | `ol_work_authors` | 565 | No pair without its author |
 | `ol_ratings` | 194 | No rating without its work; dates from 2018-08-09 to 2026-11-26 |
 | `ol_reading_log` | 2,474 | No entry without its work; dates from 2017-12-30 to 2026-11-30; `Want to Read` 2,056, `Already Read` 308, `Currently Reading` 110, no `Stopped Reading` |
+
+### Dimensions (step 7.2)
+
+Development workspace, 2026-12-18, same snapshot and sample. The three procedures were run twice in a row in `wh_gold`.
+
+| Table | Rows | Rerun |
+|---|---|---|
+| `dim_work` | 514, of which 186 on Gutenberg | Same sum of the surrogate keys |
+| `dim_author` | 475 | Same sum of the surrogate keys |
+| `dim_date` | 3,652, from 2017-01-01 to 2026-12-31 | Same number of rows |
+
+The "Unknown" rows are not loaded yet (step 7.4).
