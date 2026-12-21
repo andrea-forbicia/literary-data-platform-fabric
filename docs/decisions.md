@@ -1032,3 +1032,15 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - Parameters such as `accept_row_changes` (step 9.3) pass from the parent to the child as pipeline parameters.
   - A run is monitored on two levels: the parent and, inside it, the run of the child.
   - The Invoke pipeline activity refers to the child by its ID, which may need a new rule in `deploy/parameter.yml`; checked at the first deployment.
+
+## D81. One Notebook activity per notebook
+
+- **Status:** accepted (step 9.1, 2026-12-21)
+- **Context:** the parent pipeline of D80 must run two Python notebooks for bronze (`nb_bronze_openlibrary`, `nb_bronze_gutenberg`) and four PySpark notebooks for silver and linking (`nb_staging_openlibrary`, `nb_silver_openlibrary`, `nb_silver_gutenberg`, `nb_silver_linking`), in the order of their inputs.
+- **Decision:** every notebook is a Notebook activity of the parent pipeline, and the order is given by the dependencies between the activities. Each activity has its own retry and timeout (step 9.3).
+- **Alternatives considered:**
+  - *An orchestrator notebook with `notebookutils.notebook.runMultiple`.* The pipeline would run one notebook, which runs the others as a DAG written as a Python dictionary, in one Spark session: faster to start and cheaper in capacity, and close to an Airflow DAG. The pipeline would show a single activity, so the state and duration of each step would be read only in the log of the orchestrator, retries and timeouts would be written in the dictionary, and it is not known whether it can run the Python notebooks of bronze together with the PySpark ones.
+- **Consequences:**
+  - The Monitoring hub shows the state and the duration of every notebook, and a failure names the notebook that failed.
+  - Each PySpark activity may start its own Spark session: the start-up time is measured in `docs/metrics.md`.
+  - The notebooks are referred to by their IDs in the pipeline, which may need new rules in `deploy/parameter.yml`, as for `pl_load_gold` (step 8.6).
