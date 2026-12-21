@@ -488,3 +488,16 @@ Age of the snapshots: Open Library 18 days (2026-11-30), Gutenberg 40 days (2026
 | With a temporary last cell that raises an error | Failed | Not run |
 
 The temporary cell, added in the Fabric interface, is not in the repository: a new deployment removes it. Durations not recorded.
+
+### Empty source in the gold procedures (phase 8)
+
+Development workspace, 2026-12-21. `lh_silver.dbo.ol_reading_log` emptied with `DELETE` (Delta version 12) and restored with `RESTORE TABLE ... TO VERSION AS OF 11` (2,059 rows). Before the test, the title of one row of `dim_work` was set to `ROLLBACK TEST` by hand: a committed load would have set it back to the title of silver.
+
+| Step | Result |
+|---|---|
+| Gold before the test | `dim_work` 507, `dim_author` 470, `bridge_work_author` 558, `fact_rating` 154, `fact_reading_log` 2,059; marker 1 |
+| `EXEC dbo.usp_load_gold` with `ol_reading_log` empty (SQL analytics endpoint read 0 rows) | Error 50007, `lh_silver.dbo.ol_reading_log is empty: fact_reading_log was not changed.`, after about 4 seconds |
+| Gold after the error | Same counts, marker 1: the MERGE of `dim_work`, run before the error, was rolled back (D67) |
+| `EXEC dbo.usp_load_gold` after the restore | No error; same counts, marker 0 |
+
+Only 50007 was tried: 50001 to 50006 use the same `IF NOT EXISTS ... THROW` pattern and were checked by reading the code.
