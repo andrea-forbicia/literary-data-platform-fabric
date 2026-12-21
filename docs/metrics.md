@@ -624,3 +624,25 @@ Development workspace, 2026-12-21, after `fab deploy` from the branch; notebook 
 - The call answered with the result at once: no `Refresh operation` line in the log, so the branch for a long-running operation (HTTP 202) was not exercised in this run.
 - The response lists every Delta table of `lh_silver`, also `staging` and `quality`, which gold does not read.
 - The context keys `currentWorkspaceId` and `defaultLakehouseId` and semantic link work in a Python notebook.
+
+### Run of `pl_load_all` with the changes of step 9.3 (D86 to D88)
+
+Development workspace, 2026-12-21, after `fab deploy` from the branch, default parameters (`force_openlibrary` = false, `accept_row_changes` = false). Times in UTC, from `runStartTime` and `runEndTime` of the activity outputs (the notebook run, without the queue of the activity); `executionDuration` as given by the output.
+
+| Pipeline | Activity | Notebook start | Notebook end | `executionDuration` | Result |
+|---|---|---|---|---|---|
+| `pl_load_all` | `bronze_gutenberg` | 14:47:34.9 | 14:47:47.4 | 18 s | Succeeded |
+| `pl_load_all` | `bronze_openlibrary` | 14:47:34.8 | 14:49:15.8 | 108 s | Succeeded, exit value `"false"` |
+| `pl_load_all` | `silver_gutenberg` | 14:47:54.3 | 14:48:49.5 | 61 s | Succeeded |
+| `pl_load_all` | `new_openlibrary_dump` | | | | Succeeded, output `{}`: False branch, Open Library skipped |
+| `pl_load_all` | `silver_linking` | 14:49:28.1 | 14:57:28.5 | 484 s | Succeeded |
+| `pl_load_gold` | `quality_silver` | 14:57:39.5 | 14:58:57.5 | 92 s | Succeeded |
+| `pl_load_gold` | `refresh_silver_endpoint` | 14:59:14.9 | 14:59:41.1 | 31 s | Succeeded |
+| `pl_load_gold` | `load_gold` (stored procedure) | | | 11 s | Succeeded |
+
+- The whole run took about 12 min 20 s, from the first notebook start (14:47:34.8) to the end of `refresh_silver_endpoint` plus the 11 s of `load_gold`; the total of the run was not read from the Monitoring hub.
+- The output of the legacy Invoke pipeline activity holds only the run ID and the name of the child (`pipelineRunId`, `pipelineName`): the activities of the child were read from its run in the Monitoring hub (D83).
+- `refresh_silver_endpoint` took 31 s as a notebook, against 5.4 s for the refresh call alone in the run by hand: most of it is the start of the Python session. It adds about 50 s to the run, with the gap between activities.
+- `silver_linking` took 484 s (8 min 4 s), the longest so far on the same input (between 4 min 21 s and 7 min 7 s as activity in the runs of steps 9.1 and 9.2): still within the 30 min timeout of D87, and one more point for the variance to be looked at in phase 11.
+- `quality_silver` ran with the expression of D88: `nb_quality_silver` refuses a value that is not a boolean, so the parameter arrived as a boolean.
+- The ID of `nb_refresh_silver_endpoint` in the development workspace is `f5be0e9b-6b0e-40e0-86c9-de7943a7ea5a` (from the monitoring URL): the `find_value` of its rule after the next `fab export` of `pl_load_gold`.
