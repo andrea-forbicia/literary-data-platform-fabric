@@ -569,8 +569,8 @@ existed = spark.catalog.tableExists(LINKS_TABLE)
 
 # The table is created empty with the schema of output when it does not exist, then its rows are replaced with
 # writeTo(...).overwrite: an overwrite of the rows that keeps the table and enforces its schema, so a different
-# schema makes the write fail. saveAsTable with mode("overwrite") would run CREATE OR REPLACE TABLE AS SELECT,
-# which replaces the schema too.
+# schema makes the write fail. saveAsTable with mode("overwrite"), logged as CREATE OR REPLACE TABLE AS SELECT, also
+# fails on a different schema without overwriteSchema (tried in the review of phase 8, D59).
 DeltaTable.createIfNotExists(spark).tableName(LINKS_TABLE).addColumns(output.schema).execute()
 # Version before the write, for the comparison by time travel; on the first run, the empty table just created.
 before = DeltaTable.forName(spark, LINKS_TABLE).history(1).first()["version"]

@@ -764,6 +764,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - Manual verdicts of the checks of steps 6.6 and 6.7 must not be stored in this table, because the next run would remove them: they go in `docs/metrics.md`.
   - A different schema makes the write fail instead of changing the table silently.
   - Rule: MERGE for tables that mirror a keyed source, overwrite for tables without a key (D3) or derived in full at every run.
+- **Correction in the review of phase 8 (2026-12-21):** the reason given for leaving `saveAsTable` was wrong. On an existing table, `saveAsTable` with `mode("overwrite")` and without `overwriteSchema` fails on a different schema just like `writeTo(...).overwrite`: tried in a schema `test` of the development workspace, a changed type failed with `DELTA_FAILED_TO_MERGE_FIELDS` and an extra column with `DELTA_METADATA_MISMATCH`, and no version was written (`docs/metrics.md`). The name `CREATE OR REPLACE TABLE AS SELECT` in the history is only how Delta logs the overwrite, not a replacement of the schema. `writeTo` stays: it is explicit, and the table is created with its schema before the first write. `ol_ratings` and `ol_reading_log`, written with `saveAsTable`, are right as they are (D3).
 
 ## D60. Precision measured on a stratified sample: every imperfect match and 50 of the perfect ones
 
