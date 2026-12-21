@@ -1018,3 +1018,17 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - A warning does not make the notebook fail, so it does not stop gold; it is read in `quality.check_results`.
   - A notebook that fails for any other reason, such as a lost Spark session, also stops gold: the safe side.
   - The refresh of the SQL analytics endpoint of `lh_silver` before gold (D6) is added between the two activities in step 9.3.
+
+## D80. A parent pipeline invokes `pl_load_gold` as a child
+
+- **Status:** accepted (step 9.1, 2026-12-21)
+- **Context:** `pl_load_gold` runs the quality checks and the gold load behind the gate of D79. Phase 9 must run the whole flow, bronze → silver → linking → checks → gold, and step 9.2 may give the two sources different schedules.
+- **Decision:** a new parent pipeline runs the bronze, silver and linking notebooks, then calls `pl_load_gold` with an *Invoke pipeline* activity that waits for the child to finish. `pl_load_gold` stays as it is, with the checks and the gold load.
+- **Alternatives considered:**
+  - *One flat pipeline.* The bronze, silver and linking activities would be added inside `pl_load_gold`. One graph is simpler to monitor and draw, and no parameter passes between pipelines, but gold could no longer be reloaded alone, and two schedules (step 9.2) would need the activities of gold to be repeated in two pipelines.
+- **Consequences:**
+  - Gold can still be reloaded alone by running `pl_load_gold`, with the gate of D79 unchanged.
+  - Two parent pipelines, one per source, can share the same child if step 9.2 chooses two schedules.
+  - Parameters such as `accept_row_changes` (step 9.3) pass from the parent to the child as pipeline parameters.
+  - A run is monitored on two levels: the parent and, inside it, the run of the child.
+  - The Invoke pipeline activity refers to the child by its ID, which may need a new rule in `deploy/parameter.yml`; checked at the first deployment.
