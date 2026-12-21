@@ -1148,3 +1148,16 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - After a change made on purpose, the whole chain is run once from `pl_load_all` with `accept_row_changes` = true; the value is shown in the input of the run in the Monitoring hub.
   - The schedule (step 9.5) keeps the default `false`.
   - `nb_quality_silver` already refuses a value that is not a boolean, such as the text `"False"`: the type of the parameter must stay `bool` in both pipelines.
+
+## D89. Failure alert with Activator on the job events of `pl_load_all`
+
+- **Status:** accepted (step 9.4, 2026-12-21)
+- **Context:** a blocking check already stops the load: `nb_quality_silver` fails, the *on success* dependency skips `load_gold` (D79), the child fails and the legacy Invoke pipeline activity, which waits for it, fails the parent. Nothing tells anyone: a failed weekly run is seen only by opening the Monitoring hub.
+- **Decision:** an Activator item with one rule on the Fabric job events of `pl_load_all`: when a run ends with status Failed, it sends an email. The pipeline does not change.
+- **Alternatives considered:**
+  - *An Office 365 Outlook activity in `pl_load_all`*, run when `load_gold` is Failed or Skipped (two conditions on one activity are an OR, so one activity catches a failure anywhere upstream), followed by a Fail activity so that the run stays Failed instead of being reported as Succeeded once the failure is handled. The classic Data Factory pattern, with the run ID and the error in the message, but it needs an Outlook connection with a personal account: the problem of D83 (a manual step on every account, an ID that differs between workspaces, a tenant that may block it). It also sees only failures inside the chain of dependencies.
+- **Consequences:**
+  - No connection and no change to the pipelines; any failed run of `pl_load_all` is caught, whatever activity failed.
+  - fabric-cicd 1.5.0 publishes Activator items (item type `Reflex`, `_items/_activator.py`) and `fab export` (CLI 1.9.0) supports them (`command_support.yaml`): the item is built in the interface, exported to `fabric/orchestration/` and deployed like the others. Whether the subscription to the job events is part of its definition is checked after the first export.
+  - Activator uses some capacity also when no run fails: to be measured in `docs/metrics.md`.
+  - The text of the message is less flexible than in a pipeline activity.
