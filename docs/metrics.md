@@ -513,3 +513,14 @@ Development workspace, 2026-12-21, after a `fab deploy` of the fixes of the revi
 | Overwrite of an existing Delta table with `saveAsTable`, `mode("overwrite")`, no `overwriteSchema`, in a schema `test` then dropped | Type changed from `INT` to `STRING`: failed, `DELTA_FAILED_TO_MERGE_FIELDS`. Extra column: failed, `DELTA_METADATA_MISMATCH`. In both cases the history kept only version 0 (`CREATE OR REPLACE TABLE AS SELECT`): no version written |
 
 The experiment settles the contradiction between the code of `nb_silver_openlibrary` and D59: the code is right, D59 is corrected.
+
+### First run of the checks in the main workspace
+
+`pl_load_gold`, main workspace `literary-data-platform-prod`, 2026-12-21, after the merge of the pull request of phase 8 and a `fab deploy` from `main`. The exported pipeline points to the notebook `nb_quality_silver`, the Warehouse `wh_gold`, its SQL endpoint and the workspace of the main workspace: the four rules of `deploy/parameter.yml` worked.
+
+| Activity | Status | Duration |
+|---|---|---|
+| `quality_silver` (notebook) | Succeeded | 1 min 37 s (1 min 34 s in the notebook) |
+| `load_gold` (stored procedure) | Succeeded | 15 s |
+
+44 results: 43 passed, 1 warning failed (`ol_work_authors_born_before_work`, 2 rows), the same as in the development workspace. Every row change passed with "nothing to compare with", because this was the first run of the checks there; its counts (506 works, 469 authors, 557 pairs, 154 ratings, 2,059 reading log entries, 78,518 books, 109,121 book authors, 202 links) are now the reference. Snapshots: Open Library 2026-11-30 (21 days), Gutenberg 2026-11-08 (43 days).
