@@ -1044,3 +1044,14 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - The Monitoring hub shows the state and the duration of every notebook, and a failure names the notebook that failed.
   - Each PySpark activity may start its own Spark session: the start-up time is measured in `docs/metrics.md`.
   - The notebooks are referred to by their IDs in the pipeline, which may need new rules in `deploy/parameter.yml`, as for `pl_load_gold` (step 8.6).
+
+## D82. Each PySpark activity starts its own Spark session
+
+- **Status:** accepted (step 9.1, 2026-12-21)
+- **Context:** the parent pipeline of D80 runs four PySpark notebooks one after the other (D81). By default every Notebook activity starts its own Spark session; a pipeline can also let activities with the same session tag share one session, with high concurrency.
+- **Decision:** the activities keep the default: one Spark session each. No Spark setting of the workspace changes.
+- **Alternatives considered:**
+  - *One shared session (high concurrency for pipelines).* Only one start-up for the whole chain, so faster and cheaper, and a topic of the DP-700 exam. It probably needs a Spark setting of the workspace turned on, to be documented in `docs/setup.md`, and the notebooks share the memory of the session, so the DataFrames that `nb_silver_openlibrary` keeps cached would stay there for the next notebook.
+- **Consequences:**
+  - Each notebook runs in a clean session, as it does when run by hand.
+  - The start-up time of each session is measured in `docs/metrics.md`; the shared session can be measured against it in phase 11, with the full subset.
