@@ -1,0 +1,62 @@
+{
+    "properties": {
+        "activities": [
+            {
+                "name": "quality_silver",
+                "type": "TridentNotebook",
+                "dependsOn": [],
+                "policy": {
+                    "timeout": "0.12:00:00",
+                    "retry": 0,
+                    "retryIntervalInSeconds": 30,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "typeProperties": {
+                    "notebookId": "4ed1dcd2-745d-4502-b338-48a413ba76da",
+                    "workspaceId": "16835d1c-c0af-4ac3-acbd-8338d6304cf7",
+                    "parameters": {
+                        "accept_row_changes": {
+                            "value": false,
+                            "type": "bool"
+                        }
+                    }
+                }
+            },
+            {
+                "name": "load_gold",
+                "type": "SqlServerStoredProcedure",
+                "dependsOn": [
+                    {
+                        "activity": "quality_silver",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "timeout": "0.12:00:00",
+                    "retry": 0,
+                    "retryIntervalInSeconds": 30,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "typeProperties": {
+                    "storedProcedureName": "[dbo].[usp_load_gold]"
+                },
+                "linkedService": {
+                    "name": "wh_gold",
+                    "properties": {
+                        "annotations": [],
+                        "type": "DataWarehouse",
+                        "typeProperties": {
+                            "endpoint": "xe5mpvxtgkveflemtstew5qcpm-droygfvpydbuvlf5qm4nmmcm64.datawarehouse.fabric.microsoft.com",
+                            "artifactId": "6e5c1f49-b46f-441c-8303-80811deb54fe",
+                            "workspaceId": "16835d1c-c0af-4ac3-acbd-8338d6304cf7"
+                        }
+                    }
+                }
+            }
+        ]
+    }
+}
