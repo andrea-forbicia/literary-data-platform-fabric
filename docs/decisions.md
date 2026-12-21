@@ -1095,3 +1095,15 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - If a run downloads a new dump and then fails in staging or silver, the next run finds the files in bronze and skips Open Library: that run is repeated with `force_openlibrary` set to true. The freshness check of D78 warns when the snapshot in staging gets old.
   - A run with no new dump still runs silver Gutenberg, linking, the checks and gold: its duration is measured in `docs/metrics.md`.
   - `nb_bronze_openlibrary` run by hand ends with the exit value; `exit` must stay in its last cell.
+
+## D86. The SQL analytics endpoint of `lh_silver` is refreshed by a notebook before gold
+
+- **Status:** accepted (step 9.3, 2026-12-21)
+- **Context:** `usp_load_gold` reads `lh_silver` through its SQL analytics endpoint (D6). The endpoint syncs the metadata of the Delta tables asynchronously, so right after the silver notebooks and the checks it may still see the previous version of a table, with no error. The Fabric REST API has a call that refreshes the metadata of a SQL analytics endpoint on demand.
+- **Decision:** a small Python notebook calls the refresh API for the SQL analytics endpoint of `lh_silver`, with the identity the notebook runs with, waits for the result and logs it. It runs in `pl_load_gold` before `load_gold`.
+- **Alternatives considered:**
+  - *A Web activity in the pipeline that calls the REST API.* The approach native to Data Factory, with no Spark session to start, but it needs a connection with credentials: the same problem as the new Invoke pipeline activity in D83 (a manual step on every account, an ID that differs between workspaces, and a tenant setting that a company tenant may not allow).
+- **Consequences:**
+  - No connection and no credential outside the repository: the project stays reproducible with `fab deploy` alone.
+  - One more Notebook activity, with the start of its session, in every run of `pl_load_gold`.
+  - The notebook can fail the run when a table does not sync, instead of letting gold load an old version.
