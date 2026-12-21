@@ -524,3 +524,5 @@ The experiment settles the contradiction between the code of `nb_silver_openlibr
 | `load_gold` (stored procedure) | Succeeded | 15 s |
 
 44 results: 43 passed, 1 warning failed (`ol_work_authors_born_before_work`, 2 rows), the same as in the development workspace. Every row change passed with "nothing to compare with", because this was the first run of the checks there; its counts (506 works, 469 authors, 557 pairs, 154 ratings, 2,059 reading log entries, 78,518 books, 109,121 book authors, 202 links) are now the reference. Snapshots: Open Library 2026-11-30 (21 days), Gutenberg 2026-11-08 (43 days).
+
+`nb_test_normalize` in the main workspace, the same day: all 22 title cases and 13 name cases passed, with the same outputs as in the development workspace.
