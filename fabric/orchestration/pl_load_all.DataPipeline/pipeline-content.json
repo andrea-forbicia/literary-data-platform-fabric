@@ -147,7 +147,7 @@
                 },
                 "typeProperties": {
                     "pipeline": {
-                        "referenceName": "536f624d-f1b3-4bdf-b6cc-c078bf9e7bab",
+                        "referenceName": "0e8f7d7c-dbc5-428d-9216-077692fb140a",
                         "type": "PipelineReference"
                     },
                     "waitOnCompletion": true,

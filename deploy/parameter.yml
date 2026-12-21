@@ -57,9 +57,10 @@ find_replace:
     item_type: "DataPipeline"
 
 # pl_load_all (D80 to D83), exported from the development workspace. Its
-# Notebook activities store the IDs of the notebooks it runs, and its legacy
-# Invoke pipeline activity the ID of pl_load_gold. The workspace ID of its
-# activities is replaced by the DataPipeline rule above.
+# Notebook activities store the IDs of the notebooks it runs. The workspace ID
+# of its activities is replaced by the DataPipeline rule above. Its legacy
+# Invoke pipeline activity refers to pl_load_gold by the logical ID of its
+# .platform file, not by a rule here (D84).
 
   # nb_bronze_openlibrary.
   - find_value: "9d4f2073-b4c8-41ef-8043-b2076f08247f"
@@ -95,10 +96,4 @@ find_replace:
   - find_value: "896a99fd-ea34-4eda-948d-0fb07dca8e53"
     replace_value:
       _ALL_: "$items.Notebook.nb_silver_linking.$id"
-    item_type: "DataPipeline"
-
-  # pl_load_gold, the child pipeline of the legacy Invoke pipeline activity (D83).
-  - find_value: "536f624d-f1b3-4bdf-b6cc-c078bf9e7bab"
-    replace_value:
-      _ALL_: "$items.DataPipeline.pl_load_gold.$id"
     item_type: "DataPipeline"

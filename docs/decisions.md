@@ -1067,3 +1067,16 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - No manual step and no credential outside the repository: the project stays reproducible on another account with `fab deploy` alone.
   - The run of the child is opened from the Monitoring hub, not from the activity of the parent.
   - The page does not say that the legacy activity is deprecated. If it is retired, or if a pipeline of another workspace must be called, the parent moves to the new activity with a connection.
+
+## D84. The parent pipeline refers to the child by its logical ID
+
+- **Status:** accepted (step 9.1, 2026-12-21)
+- **Context:** the first deployment of `pl_load_all` from the feature branch (2026-12-21) worked, but published `pl_load_all` before `pl_load_gold`. The exported Invoke pipeline activity stores the ID of `pl_load_gold` in the development workspace (`referenceName`), and a rule of `deploy/parameter.yml` replaced it with `$items.DataPipeline.pl_load_gold.$id`. fabric-cicd 1.5.0 orders the pipelines by their references only when `referenceName` holds the logical ID of a pipeline of the repository (`find_referenced_datapipelines` in `_datapipeline.py`); with a workspace ID it finds no reference and publishes in alphabetical order. In the development workspace `pl_load_gold` already existed, so the rule found its ID; in an empty workspace the child would not exist yet when the parent is published.
+- **Decision:** `referenceName` holds the logical ID of `pl_load_gold`, from its `.platform` file, and the rule for its ID is removed from `deploy/parameter.yml`. fabric-cicd publishes the child first and replaces the logical ID with the ID of the child in the target workspace, as it does for every logical ID of the repository.
+- **Alternatives considered:**
+  - *Keep the rule and rename the pipelines so that the child comes first in alphabetical order.* It works only by chance of the names and hides the dependency.
+  - *Keep the rule and deploy twice in a new workspace.* A manual step for every new account, against the README rule of one deployment.
+- **Consequences:**
+  - The publish order follows the dependency, in any workspace.
+  - After every `fab export` of `pl_load_all`, the workspace ID in `referenceName` must be replaced again with the logical ID (`docs/setup.md`, Rules that matter).
+  - Logical IDs made only of zeros are skipped by the replacement of fabric-cicd, so the zero `logicalId` of `pl_load_all` and `nb_bronze_openlibrary` does not clash.
