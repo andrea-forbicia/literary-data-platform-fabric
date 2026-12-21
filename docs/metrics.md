@@ -664,3 +664,14 @@ Development workspace, 2026-12-21. Activator `act_load_all_failure`, source: job
 - The event carries the error message of the run (`Operation on target test_failure failed: Test of the failure alert`), the run ID (`jobInstanceId`), `jobInvokeType` = `Manual`, item name and kind, and the workspace.
 - Before the first event, the Feed live was empty and the context columns of the email action could not be chosen.
 - In the built-in browser of the Claude app, the identity check of Fabric could only be closed, not completed: reading worked, but saving the rule failed ("impossibile applicare la regola") with HTTP 400 in the console. Saved and started from the user's own browser.
+
+### Deployment of `act_load_all_failure` (step 9.4, D90)
+
+Development workspace, 2026-12-21, `fab deploy` from the branch with `LDP_ALERT_EMAIL` and `LDP_TENANT_ID` set: `Published Reflex 'act_load_all_failure'` (17:39:01 to 17:39:03 local time, about 2 s), deployment completed. Checked on an export of the published item to a temporary folder:
+
+- tenant: a GUID, the tenant of the Fabric URLs (`ctid`); no placeholder and no `$ENV:` text left;
+- workspace and pipeline: the IDs of the development workspace and of its `pl_load_all`;
+- event type `ItemJobFailed`, one recipient with a real address (not `example.invalid`), subject `pl_load_all failed`, headline `A run of pl_load_all failed`;
+- rule settings `shouldRun: true`: the rule runs after the deployment, with no manual start.
+
+The same deployment published `pl_load_all` from the repository: the temporary `test_failure` is no longer in the pipeline (checked in the interface). The alert has not yet been tested again after the deployment, and its capacity use has not been measured.
