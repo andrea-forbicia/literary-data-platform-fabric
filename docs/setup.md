@@ -169,9 +169,11 @@ The table is overwritten in full at every run (D59). A second run on the same da
 
 Optional: `nb_test_linking`, after `nb_silver_linking`, draws the matches and the works without a match to read by hand for the precision (D60) and the recall (D62). It only reads tables and writes nothing: the verdicts of the original account are in `docs/metrics.md`. The same data and the same seeds give the same sample.
 
-## 10. Load gold
+Optional: `nb_test_normalize` tests the text rules of the linking (`normalize_title` and `normalize_name` of `nb_silver_common`) on cases written in the notebook. It reads and writes no table, and ends with `All 22 title cases and 13 name cases passed`; a case that differs stops it with an error. Run it after every change of those rules.
 
-The stored procedure `usp_load_gold` loads the star schema of `wh_gold` from silver (`docs/data-model.md`). Steps 8 and 9 must be complete first. The deployment has already created tables, views and procedures.
+## 10. Check silver and load gold
+
+The pipeline `pl_load_gold` runs the quality checks of `nb_quality_silver` and then the stored procedure `usp_load_gold`, which loads the star schema of `wh_gold` from silver (`docs/data-model.md`). Gold is loaded only if no blocking check fails (D79). Steps 8 and 9 must be complete first. The deployment has already created the pipeline, and the tables, views and procedures of the Warehouse.
 
 1. In the Fabric portal, open `wh_gold` and a new SQL query. Check that the SQL endpoint of `lh_silver` shows the last rows written by Spark in all six tables that the load reads, because it can lag behind:
 
@@ -184,17 +186,24 @@ The stored procedure `usp_load_gold` loads the star schema of `wh_gold` from sil
           (SELECT COUNT(*) FROM lh_silver.dbo.work_book_links) AS links;
    ```
 
-   The numbers must be those of the logs of steps 8 and 9. If they are older, wait a minute and run the query again.
+   The numbers must be those of the logs of steps 8 and 9. If they are older, wait a minute and run the query again. The refresh of the endpoint is to be added to the pipeline in step 9.3.
 
-2. Load gold:
-
-   ```sql
-   EXEC dbo.usp_load_gold;
-   ```
+2. Open the folder `orchestration` and run `pl_load_gold`. Its notebook activity passes `accept_row_changes = false` to the notebook. Both activities must end as succeeded. The first run of the checks has nothing to compare the rows with, and passes; its counts become the reference of the next runs.
 
 3. Read the answers, for example `SELECT * FROM dbo.vw_q3_reads_by_availability;`. The counts of the original account are in `docs/metrics.md`.
 
-`dim_work` and `dim_author` have one row more than their silver table, the "Unknown" row. A second run changes nothing. An empty silver table stops the load with an error, and any error leaves gold as it was. Run the procedure again after every new load of steps 8 and 9; in phase 9 the pipeline does it.
+If the notebook activity fails, the procedure is not run and gold keeps the data of the last good load. The reason is in the log of the notebook and in `lh_silver.quality.check_results`:
+
+```sql
+SELECT check_name, table_name, severity, status, wrong_rows, error
+FROM lh_silver.quality.check_results
+WHERE run_id = (SELECT TOP 1 run_id FROM lh_silver.quality.check_results ORDER BY checked_at DESC)
+  AND status <> 'passed';
+```
+
+A large change in the number of rows made on purpose, such as a larger sample, is accepted by one run with `accept_row_changes` set to `true` (D77): change the value in the parameters of the notebook activity, run the pipeline, then set it back to `false` and save, so that the pipeline is again the one of the repository. Warnings never stop the load: read them in the same table.
+
+`dim_work` and `dim_author` have one row more than their silver table, the "Unknown" row. A second run changes nothing in gold, and adds 44 rows to `quality.check_results`. Without the pipeline, `EXEC dbo.usp_load_gold;` in the SQL editor loads gold with no quality check: only an empty silver table stops it (errors 50001 to 50007).
 
 ## Working with the repository
 
@@ -204,6 +213,7 @@ The repository is the only source. Changes made in the Fabric portal come back t
 |---|---|
 | Notebook | `fab export <workspace>.Workspace/<name>.Notebook -o fabric/<folder> --format .py -f` |
 | Variable library | `fab export <workspace>.Workspace/<name>.VariableLibrary -o fabric/<folder> -f` |
+| Data pipeline | `fab export <workspace>.Workspace/<name>.DataPipeline -o fabric/<folder> -f` |
 | Lakehouse | Not exportable: its definition is two small files written by hand (D12) |
 | Warehouse | Not exportable with the CLI: the SQL database project comes from the REST API `getDefinition` (D14) |
 
@@ -216,6 +226,7 @@ The repository is the only source. Changes made in the Fabric portal come back t
 - **Close a notebook in the browser before a deployment.** An open editor can save an older version over the deployed one.
 - **The output folder of `fab export` must exist**, otherwise the export fails with `No such file or directory`.
 - **A notebook exported from your own workspace brings your IDs.** Add a rule for them to `deploy/parameter.yml` (one rule per lakehouse ID and one for the workspace ID), or the notebook keeps pointing to your development workspace when deployed to the main one (D13).
+- **A pipeline exported from your own workspace brings your IDs too**: notebook, Warehouse, workspace and the SQL endpoint of the Warehouse. Add a rule for each to `deploy/parameter.yml`, with `item_type: "DataPipeline"`. A new export writes `logicalId` as all zeros in `.platform`: put back the GUID of the repository.
 - **A destructive change to a Warehouse table that holds rows stops the deployment.** Adding a nullable column works; dropping a column or changing its type fails with `data loss might occur` until the table is emptied (D14).
 - **An object removed from the Warehouse project stays in the Warehouse.** The deployment does not drop it: use `DROP` in the SQL editor of each workspace (D14).
 - **Queries on the Warehouse run in the Fabric SQL editor.** The Fabric CLI cannot get a token for the SQL endpoint (`AADSTS65002`).

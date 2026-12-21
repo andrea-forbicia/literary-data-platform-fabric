@@ -227,3 +227,47 @@ The sample has no event without a work and no pair without an author, so nothing
 - **`is_on_gutenberg` is an attribute of the work**, computed from the links in silver. The single ebooks are not in gold because no question needs them.
 - **`shelf` stays in the fact table** (degenerate dimension): it has four values and no other attribute.
 - **`dim_date` describes the day of the event.** The publication year is an attribute of the work, because only the year is known.
+
+## Quality checks
+
+`nb_quality_silver` checks the silver tables before gold is loaded (phase 8, D71 to D78). The pipeline `pl_load_gold` runs it and loads gold only when it succeeds (D79).
+
+### Log tables
+
+Both are in the schema `quality` of `lh_silver` (D74), and are only appended to: every run adds its own rows, with a new `run_id`.
+
+| Table | One row per | Columns |
+| --- | --- | --- |
+| `quality.check_results` | check and run | `run_id`, `checked_at` (UTC), `check_name`, `table_name`, `severity` (`blocking` or `warning`), `status` (`passed`, `failed` or `error`), `wrong_rows`, `error` |
+| `quality.row_counts` | table and run | `run_id`, `checked_at`, `table_name`, `row_count` |
+
+`wrong_rows` is the number of wrong rows, except in the change of rows (difference in rows from the last good run) and in the freshness (days over the limit). A check whose query fails has the status `error` and stops the run whatever its severity.
+
+### Severity
+
+The severity follows the cause (D73). **Blocking**: only an error of ours can produce it, or gold would be wrong: the notebook fails and gold keeps the last good data. **Warning**: the source can legitimately do it: it is logged and the run goes on.
+
+### The checks
+
+44 results per run: 34 checks of the list `CHECKS`, one change of rows for each of the 8 tables, and the freshness of the 2 sources. The 8 tables are `ol_works`, `ol_authors`, `ol_work_authors`, `ol_ratings`, `ol_reading_log`, `pg_books`, `pg_book_authors` and `work_book_links`.
+
+| Check | Tables | Severity | Reason | Step, decision |
+| --- | --- | --- | --- | --- |
+| `<table>_not_empty` | the 8 tables | blocking | An empty table passes every check on single rows | 8.4, D77 |
+| `<table>_key_not_null` | the 6 tables with a key | blocking | A null key cannot be joined, and the MERGE of silver would never update its row | 8.2, D73 |
+| `<table>_key_unique` | the 6 tables with a key | blocking | A repeated key multiplies the rows of every join, and the totals of the report | 8.2, D73 |
+| `ol_ratings_in_ol_works`, `ol_reading_log_in_ol_works` | events | blocking | Silver keeps only the events of the works of the subset (D37), so an event without its work comes from a load stopped halfway, not from the source | 8.2, D73 |
+| `ol_work_authors_in_ol_authors` | `ol_work_authors` | warning | Open Library can list an author record that does not exist (D35) | 8.2, D73 |
+| `ol_work_authors_in_ol_works`, `pg_book_authors_in_pg_books`, `work_book_links_in_ol_works`, `work_book_links_in_pg_books` | bridges and links | blocking | Our code writes them from the tables they point to, so a row whose work or book is gone comes from a run stopped halfway or a notebook not run again; a stale link would mark a work as on Gutenberg | review of phase 8, D73 |
+| `ol_ratings_rating_valid` | `ol_ratings` | blocking | Ratings are from 1 to 5, and `nb_silver_openlibrary` already leaves out every other value | 8.3, D75 |
+| `ol_reading_log_shelf_valid` | `ol_reading_log` | blocking | The four shelves of the source; another value is an error of the parsing | 8.3, D75 |
+| `ol_works_year_in_subset` | `ol_works` | blocking | Works outside the years of the subset in `vl_literary` mean a wrong filter | 8.3, D75 |
+| `ol_authors_life_possible`, `pg_book_authors_life_possible` | authors of both sources | warning | Death before birth, or a life over 120 years: errors of the source, which the report can show as they are | 8.3, D75 |
+| `ol_work_authors_born_before_work` | `ol_work_authors` | warning | An author born in the year of the work or later; D70 looks only at the oldest author with a known year | 8.3, D75 |
+| `pg_books_language_format` | `pg_books` | warning | Codes of 2 or 3 lower case letters separated by `; `; only the format is checked | 8.3, D75 |
+| `<table>_row_change` | the 8 tables | warning over 10%, blocking over 50% | Rows lost or loaded twice, compared with the last run without a blocking failure. The parameter `accept_row_changes` turns blocking into warning for one run | 8.4, D76, D77 |
+| `<source>_freshness` | `ol_works`, `pg_books` | warning | Snapshot older than 45 days (Open Library) or 90 days (Gutenberg): old data are still right | 8.4, D78 |
+
+### Second line in gold
+
+The procedures of `wh_gold` do not rely on the checks: each one stops with an error from 50001 to 50007 when the silver table it reads is empty, and `usp_load_gold` rolls back the whole load (D67). This also protects gold when the procedure is run outside the pipeline.

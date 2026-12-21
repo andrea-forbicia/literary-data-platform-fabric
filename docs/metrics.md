@@ -143,7 +143,7 @@ Of the 16 more roles, `Unknown role` has 8 entries in 8 books and `pseudonym` 2 
 | 2026-12-17 | `nb_silver_linking`, similarity, veto and score cells | the 61,426 pairs above | Title similarity: 0.0 8,115; 0.1 32,345; 0.2 17,296; 0.3 2,890; 0.4 375; 0.5 133; 0.6 65; 0.7 13; 0.8 5; 0.9 2; 1.0 187. Author: 0.0 563; 0.1 5,893; 0.2 15,362; 0.3 13,578; 0.4 8,613; 0.5 5,527; 0.6 1,881; 0.7 290; 0.8 271; 0.9 7; 1.0 9,441. At 0.9: title and author 169, title only 20, author only 9,279, neither 51,958. Best title of each of the 507 works: 1.0 175, 0.9 1, 0.8 1, 0.7 5, 0.6 13, 0.5 27, lower 285. Years, pairs with title >= 0.9: birth 180 / 3 of 183, death 177 / 1 of 178; all pairs: birth 10,848 / 35,302, death 10,821 / 31,589. Veto: 34,891 of 61,426 vetoed, 0 with title >= 0.9, 35 with only the author >= 0.9. The 20 pairs with title >= 0.9 and author < 0.9, read by hand: all the same work (author 0.43 to 0.80: initials, `lady morgan` and `sydney morgan`, full middle names; "The Missionary" matches three Gutenberg volumes). Score of the 26,535 pairs not vetoed: 0.8 8; 0.85 15; 0.9 12; 0.95 1; 1.0 166 (lower buckets in the log). Lowest scores with title >= 0.9: "Darkness and dawn" 0.830 (author `f w farrar`, 0.43), "The Thunder Bird" 0.850, "The Scarlet Pimpernel" 0.858. Highest scores with title < 0.9, read by hand: "Le roman d'un jeune homme pauvre" and "… (Play)" 0.903 (a play from the novel, another work), "… (Novel)" 0.886 (same work), "The boys of Columbia High on the ice" and "… on the diamond" 0.883 (another book of the series), "Children of the Ghetto" and "The Grandchildren of the Ghetto" 0.870 (another work), "… on the gridiron" 0.868, "More kindred of the wild" and "The Kindred of the Wild" 0.854 (another work), "Mansfield Park [1/3]" and "Mansfield Park" 0.844 (same work), "Tom Swift and His Photo Telephone" and "… Giant Telescope" 0.830, "Paul the Peddler" and "Phil, the Fiddler" 0.825, "… in track athletics" 0.807 (all other works) | cells about 12 s, 1 s and 1 s | Development workspace. With 514 works the gap of the 1% sample is gone: true matches with a weak author (0.830 to 0.894) and other books of the same author or series (0.807 to 0.903) overlap. Without the revision of D55, the 3 birth-year disagreements among the pairs with title >= 0.9 would have been vetoed. |
 | 2026-12-17 | `nb_silver_linking`, match cell (D54: title >= 0.90, score >= 0.80, not vetoed) | the 61,426 pairs of the 5% sample | 189 matches linking 176 of 514 works and 189 books. Works with several books: 10 ("The missionary" 3 volumes; "The attaché, or, Sam Slick in England" 3 volumes; "The Alhambra" 3; "Jess, a novel" 2, one of them the French "Jess: Épisode de la guerre du Transvaal"; "John Inglesant, a romance" 2 volumes; "The Return of the Native" 2; "The boys of Columbia High on the ice" 2, ebooks 74588 and 75067, titles not shown by the log). Books with several works: 0. Pairs that reach the title minimum but not the score: 0. Pairs that reach the score but not the title minimum: 13, the same pairs read by hand above plus three at 0.800 ("Patty's Suitors" and "Patty's Success", "The inevitable" and "The Law Inevitable", "Dotty Dimple's Flyaway" and "… at Play", other works); among the 13 only "Le roman d'un jeune homme pauvre (Novel)" and "Mansfield Park [1/3]" are the same work | not recorded | Development workspace. On this sample the score threshold excludes no pair with title >= 0.9: the title minimum does all the work. The log of the works with several books showed one Gutenberg title per work, so the two Columbia High books could not be checked: the log was changed to list every book with its title. Rerun with the new log, same counts: ebook 74588 is "The boys of Columbia High on the ice" (the same work) and ebook 75067 "The boys of Columbia High on the river", another book of the series, a false match: `ice` and `river` differ by 3 edits in a title of 34 characters, title similarity 0.91. The other 9 works with several books are volumes ("The missionary" I to III, "The attaché" Volume 01, 02 and Complete, "John Inglesant" 1 and 2 of 2), duplicate Gutenberg books ("The Alhambra" 3, corrected on 2026-12-18: two in English and one Finnish translation, ebook 38192; "The flaming jewel", "The mansion", "The Return of the Native", "The Pursuit of the House-Boat" 2 each) and one translation ("Jess" and the French "Jess: Épisode de la guerre du Transvaal"). |
 | 2026-12-17 | `nb_silver_linking`, best-title cell (D58) | the 189 matches of D54 on the 5% sample | 188 of 189 matches kept, linking 176 works and 188 books. 1 dropped: "The boys of Columbia High on the ice" and ebook 75067 "… on the river" (title 0.91, best title of the work 1.0). Works with several books after D58: 9 (volumes, duplicate Gutenberg books, the translation of "Jess"); books with several works: 0 | not recorded | Development workspace. The rule removed exactly the false match found in step 6.3 and no true match. |
-| 2026-12-17 | `nb_silver_linking`, load cell (D59), first version with `saveAsTable` and `mode("overwrite")` | the 188 matches kept by D58 on the 5% sample | `dbo.work_book_links` created: operation `CREATE OR REPLACE TABLE AS SELECT`, version 0, 188 rows, rule `title>=0.90;score>=0.80;title_weight=0.70;year_veto=1;best_title` | not recorded | Development workspace. The operation shows that `saveAsTable` with overwrite replaces the table and its schema: the write was changed to `writeTo(...).overwrite`, which keeps the schema (D59). |
+| 2026-12-17 | `nb_silver_linking`, load cell (D59), first version with `saveAsTable` and `mode("overwrite")` | the 188 matches kept by D58 on the 5% sample | `dbo.work_book_links` created: operation `CREATE OR REPLACE TABLE AS SELECT`, version 0, 188 rows, rule `title>=0.90;score>=0.80;title_weight=0.70;year_veto=1;best_title` | not recorded | Development workspace. The operation shows that `saveAsTable` with overwrite replaces the table and its schema: the write was changed to `writeTo(...).overwrite`, which keeps the schema (D59). Corrected in the review of phase 8: without `overwriteSchema` the schema is not replaced (section Review of phase 8). |
 | 2026-12-17 | `nb_silver_linking`, load cell (D59), rerun with `writeTo(...).overwrite` | same input | Operation `WRITE`, version 1, 188 rows; compared with version 0 (188 rows): 0 pairs added, 0 removed, 0 with a changed score or rule | not recorded | Development workspace. Idempotent: same rows, but a new Delta version at every run, as expected for an overwrite. |
 
 ### Precision (step 6.6, D60, D61)
@@ -389,3 +389,127 @@ The 8 works are those of the table in step 7.7. Q3 with the new data:
 **Q4, authors with the most works:** Robert W. Chambers 5 of 5 on Gutenberg, G. A. Henty 4 of 5, George MacDonald 5 of 5, Oliver Optic 3 of 4, Charles Dickens 1 of 4.
 
 The precision and recall of phase 6 were measured before D70 and not measured again.
+
+### First load of gold in the main workspace
+
+Workspace `literary-data-platform-prod`, 2026-12-18, deployed from `main` after the merge of phase 7, Open Library snapshot 2026-11-30, 5% sample. Every count is the same as in the development workspace.
+
+| Table | Rows | Distinct surrogate keys |
+|---|---|---|
+| `dim_work` | 507 | 507 |
+| `dim_author` | 470 | 470 |
+| `dim_date` | 3,652 | 3,652 |
+| `bridge_work_author` | 558 | - |
+| `fact_rating` | 154 | - |
+| `fact_reading_log` | 2,059 | - |
+
+It was the first load into empty dimensions, with the "Unknown" row (-1) inserted before every other: the generated keys are all distinct. Before it, `nb_silver_linking` wrote 202 pairs: 4 removed with the works of D70, 0 added or changed.
+
+## Data quality (phase 8)
+
+### Keys and rows without a dimension (step 8.2)
+
+`nb_quality_silver`, development workspace, 2026-12-18, silver with the Open Library 5% sample.
+
+| Run | Checks | Passed | Failed | In error | Outcome |
+|---|---|---|---|---|---|
+| The checks of the notebook | 15 | 15 | 0 | 0 | Gold can be loaded |
+| The same, with 4 trial entries in a temporary cell | 19 | 15 | 3 | 1 | Stopped with an error, after the 19 results were saved |
+
+The trial entries read a temporary view with the keys `a`, `a`, `b` and null, not the tables of silver. Each one gave the expected result:
+
+| Trial check | Severity | Status | Wrong rows | Stops the run |
+|---|---|---|---|---|
+| Key not null | blocking | failed | 1 | Yes |
+| Key unique | blocking | failed | 1 | Yes |
+| Key in `dbo.ol_works` | warning | failed | 4 | No |
+| Query on a missing table | warning | error | - | Yes |
+
+The rows of the trial run stay in `quality.check_results` of the development workspace (`run_id` starting with `eaef01f7`).
+
+### Profile of the values before the rules (step 8.3)
+
+Development workspace, 2026-12-18, silver with the Open Library 5% sample.
+
+| Table | Rows | Birth years | Death years | Death before birth | Life under 15 years | Life from 101 to 120 | Life over 120 |
+|---|---|---|---|---|---|---|---|
+| `ol_authors` | 469 | 1485 to 1960 | 1561 to 2000 | 0 | 0 | 0 | 0 |
+| `pg_book_authors` | 109,121 | -1811 to 1981 | -1751 to 2025 | 0 | 1 (Alan L. Strang, 1908-1919) | 85 (the longest is Ramanuja, 1017-1137) | 0 |
+
+`pg_books.language` is never null: every value is made of codes of 2 or 3 lower case letters, separated by `; ` when there are several. English alone is 61,977 books, then French 4,207, Finnish 3,696, German 2,416.
+
+### Plausible values (step 8.3)
+
+`nb_quality_silver`, development workspace, 2026-12-18, same data: 22 checks, 21 passed, 1 failed as a warning, 0 in error, so gold can be loaded. The checks and the write of the log took about 46 seconds.
+
+The warning is `ol_work_authors_born_before_work`, 2 pairs, with opposite causes:
+
+| Work | Year | Author | Born | What looks wrong |
+|---|---|---|---|---|
+| Israel Rank (`/works/OL204476W`) | 1907 | Simon Heffer | 1960 | The author: probably the writer of an introduction to a later edition |
+| Sketches by Boz (`/works/OL8721464W`) | 1800 | Charles Dickens | 1812 | The year, earlier than the birth of its author |
+
+The check finds that two values contradict each other, not which one is wrong: a rule that left out these works would also lose Israel Rank.
+
+### Rows and freshness (step 8.4)
+
+`nb_quality_silver`, development workspace, 2026-12-18, same data, three runs in a row of 40 results each. The second and the third ran with a temporary cell that pretended other counts in the last good run and a limit of 10 days for Open Library; no table was changed.
+
+| Run | `accept_row_changes` | Passed | Failed | Last good run found | Outcome |
+|---|---|---|---|---|---|
+| 1, `562ebe86` | False | 39 | 1 | none | Gold can be loaded |
+| 2, `464a698a`, pretended counts | False | 36 | 4 | 1 | Stopped by `ol_works_row_change` |
+| 3, `8da766e2`, pretended counts | True | 36 | 4 | 1, not the blocked 2 | Gold can be loaded |
+
+Pretended changes: `ol_works` 506 rows against 5,000 (-89.9%), blocking in run 2 and a warning in run 3; `ol_ratings` 154 against 130 (+18.5%), a warning. Open Library 18 days old, a warning with the limit of 10.
+
+Rows saved in `quality.row_counts`, the first reference:
+
+| Table | Rows |
+|---|---|
+| `ol_works` | 506 |
+| `ol_authors` | 469 |
+| `ol_work_authors` | 557 |
+| `ol_ratings` | 154 |
+| `ol_reading_log` | 2,059 |
+| `pg_books` | 78,518 |
+| `pg_book_authors` | 109,121 |
+| `work_book_links` | 202 |
+
+Age of the snapshots: Open Library 18 days (2026-11-30), Gutenberg 40 days (2026-11-08). The first run took about 62 seconds, in a session just started.
+
+### Gate before gold (step 8.6)
+
+`pl_load_gold` (D79), development workspace, 2026-12-21, after a `fab deploy` from the feature branch with the ID rules of the pipeline in `deploy/parameter.yml`.
+
+| Run | `quality_silver` (notebook) | `load_gold` (stored procedure) |
+|---|---|---|
+| Normal | Succeeded | Succeeded |
+| With a temporary last cell that raises an error | Failed | Not run |
+
+The temporary cell, added in the Fabric interface, is not in the repository: a new deployment removes it. Durations not recorded.
+
+### Empty source in the gold procedures (phase 8)
+
+Development workspace, 2026-12-21. `lh_silver.dbo.ol_reading_log` emptied with `DELETE` (Delta version 12) and restored with `RESTORE TABLE ... TO VERSION AS OF 11` (2,059 rows). Before the test, the title of one row of `dim_work` was set to `ROLLBACK TEST` by hand: a committed load would have set it back to the title of silver.
+
+| Step | Result |
+|---|---|
+| Gold before the test | `dim_work` 507, `dim_author` 470, `bridge_work_author` 558, `fact_rating` 154, `fact_reading_log` 2,059; marker 1 |
+| `EXEC dbo.usp_load_gold` with `ol_reading_log` empty (SQL analytics endpoint read 0 rows) | Error 50007, `lh_silver.dbo.ol_reading_log is empty: fact_reading_log was not changed.`, after about 4 seconds |
+| Gold after the error | Same counts, marker 1: the MERGE of `dim_work`, run before the error, was rolled back (D67) |
+| `EXEC dbo.usp_load_gold` after the restore | No error; same counts, marker 0 |
+
+Only 50007 was tried: 50001 to 50006 use the same `IF NOT EXISTS ... THROW` pattern and were checked by reading the code.
+
+### Review of phase 8
+
+Development workspace, 2026-12-21, after a `fab deploy` of the fixes of the review (commit `6411526`).
+
+| Run | Result |
+|---|---|
+| `nb_test_normalize` | All 22 title cases and 13 name cases passed |
+| `pl_load_gold` | Both activities succeeded. 44 results: 29 blocking passed, 14 warnings passed, 1 warning failed (the 2 pairs whose author is born after the work). The 4 new reference checks passed |
+| Overwrite of an existing Delta table with `saveAsTable`, `mode("overwrite")`, no `overwriteSchema`, in a schema `test` then dropped | Type changed from `INT` to `STRING`: failed, `DELTA_FAILED_TO_MERGE_FIELDS`. Extra column: failed, `DELTA_METADATA_MISMATCH`. In both cases the history kept only version 0 (`CREATE OR REPLACE TABLE AS SELECT`): no version written |
+
+The experiment settles the contradiction between the code of `nb_silver_openlibrary` and D59: the code is right, D59 is corrected.

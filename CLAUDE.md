@@ -82,7 +82,7 @@ When a choice is made, replace the alternatives with the chosen option.
 | Ingestion | Python notebooks, run by the pipeline | decided |
 | Orchestration | Data Factory pipeline | decided |
 | Parameters | Variable library for shared values; notebook parameter cell only for values that change at every run | decided |
-| Data quality | PySpark checks with a log table | to be decided (phase 8) |
+| Data quality | PySpark checks with a Delta log table | decided (D71) |
 | Report | Direct Lake semantic model and Power BI report | decided |
 | Versioning | Git and GitHub; the workspaces are not connected to Git | decided (D11) |
 | Deployment | Fabric CLI (`fab deploy`, based on `fabric-cicd`), also for a new account | decided (D11) |
