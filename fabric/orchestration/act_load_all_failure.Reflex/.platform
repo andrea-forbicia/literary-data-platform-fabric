@@ -1,0 +1,11 @@
+{
+    "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+    "metadata": {
+        "type": "Reflex",
+        "displayName": "act_load_all_failure"
+    },
+    "config": {
+        "version": "2.0",
+        "logicalId": "7b40694f-fdef-4ea1-b149-7cbe19bb2c98"
+    }
+}

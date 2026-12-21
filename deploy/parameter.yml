@@ -97,3 +97,34 @@ find_replace:
     replace_value:
       _ALL_: "$items.Notebook.nb_silver_linking.$id"
     item_type: "DataPipeline"
+
+# act_load_all_failure (D89, D90), exported from the development workspace. Its
+# event source stores the workspace, the tenant and the ID of pl_load_all; its
+# email action stores the recipient. The tenant and the recipient are not in the
+# repository: placeholders, replaced from environment variables set before
+# `fab deploy` (docs/setup.md). An unset variable is not an error: fabric-cicd
+# keeps the text $ENV:..., so check that both are set.
+
+  # pl_load_all, the pipeline whose failed runs raise the alert.
+  - find_value: "9ec052fd-9cc6-4378-ac5a-5aeaa7c64ca1"
+    replace_value:
+      _ALL_: "$items.DataPipeline.pl_load_all.$id"
+    item_type: "Reflex"
+
+  # Workspace of the event source.
+  - find_value: "16835d1c-c0af-4ac3-acbd-8338d6304cf7"
+    replace_value:
+      _ALL_: "$workspace.$id"
+    item_type: "Reflex"
+
+  # Tenant of the event source.
+  - find_value: "tenant-id-placeholder"
+    replace_value:
+      _ALL_: "$ENV:LDP_TENANT_ID"
+    item_type: "Reflex"
+
+  # Recipient of the email.
+  - find_value: "alert-recipient@example.invalid"
+    replace_value:
+      _ALL_: "$ENV:LDP_ALERT_EMAIL"
+    item_type: "Reflex"
