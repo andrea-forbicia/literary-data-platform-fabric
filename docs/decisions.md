@@ -940,6 +940,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - A run of `nb_silver_openlibrary` that stops between the MERGE of the works and the overwrite of the events can leave events of deleted works, because a Delta write is atomic on one table only: the check finds it, and running the notebook again repairs it.
   - One event without a work is enough to stop the load of gold.
   - The "Unknown" work of gold stays as a second guard.
+  - The same rule makes blocking the rows that point to a record no longer in silver: pairs of `ol_work_authors` without their work, entries of `pg_book_authors` without their book, and links of `work_book_links` without their work or book (added by the review of phase 8). Our code writes them from the tables they point to.
 
 ## D74. The log of the quality checks is in the schema `quality` of `lh_silver`
 
@@ -1002,7 +1003,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - Old data that are right stay available, but somebody must read the warning.
   - The limits follow the sources: a monthly dump with two weeks of margin, and a catalogue declared weekly that has already stayed the same for more than a month (`docs/dataset.md`).
   - The age is that of the data, not of the download (D20).
-  - For Gutenberg the date is that of the last folder of bronze: if bronze has a new file and `nb_silver_gutenberg` has not run yet, the check sees the new date.
+  - For Gutenberg the date is that of the last folder of bronze: if bronze has a new file and `nb_silver_gutenberg` has not run yet, the check sees the new date. The same holds for Open Library, whose date is read from staging: if `nb_staging_openlibrary` loaded a new dump and `nb_silver_openlibrary` has not run yet, the check sees the date of the new dump.
 
 ## D79. The gate before gold is a dependency of the pipeline
 

@@ -249,7 +249,7 @@ The severity follows the cause (D73). **Blocking**: only an error of ours can pr
 
 ### The checks
 
-40 results per run: 30 checks of the list `CHECKS`, one change of rows for each of the 8 tables, and the freshness of the 2 sources. The 8 tables are `ol_works`, `ol_authors`, `ol_work_authors`, `ol_ratings`, `ol_reading_log`, `pg_books`, `pg_book_authors` and `work_book_links`.
+44 results per run: 34 checks of the list `CHECKS`, one change of rows for each of the 8 tables, and the freshness of the 2 sources. The 8 tables are `ol_works`, `ol_authors`, `ol_work_authors`, `ol_ratings`, `ol_reading_log`, `pg_books`, `pg_book_authors` and `work_book_links`.
 
 | Check | Tables | Severity | Reason | Step, decision |
 | --- | --- | --- | --- | --- |
@@ -258,6 +258,7 @@ The severity follows the cause (D73). **Blocking**: only an error of ours can pr
 | `<table>_key_unique` | the 6 tables with a key | blocking | A repeated key multiplies the rows of every join, and the totals of the report | 8.2, D73 |
 | `ol_ratings_in_ol_works`, `ol_reading_log_in_ol_works` | events | blocking | Silver keeps only the events of the works of the subset (D37), so an event without its work comes from a load stopped halfway, not from the source | 8.2, D73 |
 | `ol_work_authors_in_ol_authors` | `ol_work_authors` | warning | Open Library can list an author record that does not exist (D35) | 8.2, D73 |
+| `ol_work_authors_in_ol_works`, `pg_book_authors_in_pg_books`, `work_book_links_in_ol_works`, `work_book_links_in_pg_books` | bridges and links | blocking | Our code writes them from the tables they point to, so a row whose work or book is gone comes from a run stopped halfway or a notebook not run again; a stale link would mark a work as on Gutenberg | review of phase 8, D73 |
 | `ol_ratings_rating_valid` | `ol_ratings` | blocking | Ratings are from 1 to 5, and `nb_silver_openlibrary` already leaves out every other value | 8.3, D75 |
 | `ol_reading_log_shelf_valid` | `ol_reading_log` | blocking | The four shelves of the source; another value is an error of the parsing | 8.3, D75 |
 | `ol_works_year_in_subset` | `ol_works` | blocking | Works outside the years of the subset in `vl_literary` mean a wrong filter | 8.3, D75 |

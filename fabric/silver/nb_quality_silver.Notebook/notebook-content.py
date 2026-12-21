@@ -41,7 +41,8 @@
 # Checks of step 8.2:
 # 
 # - keys: no null and no repeated key in the tables with a key. `ol_ratings` and `ol_reading_log` have none, so their identical rows are not an error (D3);
-# - rows without a dimension: events whose work is not in `ol_works` (blocking) and pairs whose author is not in `ol_authors` (warning, D35).
+# - rows without a dimension: events whose work is not in `ol_works` (blocking) and pairs whose author is not in `ol_authors` (warning, D35);
+# - rows that point to a record no longer in silver, added by the review of phase 8: pairs of `ol_work_authors` without their work, entries of `pg_book_authors` without their book, links of `work_book_links` without their work or book (blocking: our code writes them from the tables they point to).
 # 
 # Checks of step 8.3 (D75):
 # 
@@ -241,15 +242,17 @@ def row_change(table: str, rows: int, previous: int, accept: bool) -> dict:
 
 def openlibrary_snapshot() -> date:
     """Date of the Open Library snapshot in staging. nb_silver_openlibrary stops if the staging tables do not share one
-    snapshot (D33), so the smallest table is enough."""
+    snapshot (D33), so the smallest table is enough. If staging was loaded again and nb_silver_openlibrary has not
+    run yet, this is the date of the new snapshot, not of silver (D78)."""
     return spark.table(staging_table("ratings")).agg(F.min("snapshot")).first()[0]
 
 
-def gutenberg_snapshot() -> date:
-    """Date of the most recent Gutenberg folder in bronze, the one that nb_silver_gutenberg reads."""
+def gutenberg_snapshot(relative_path: str) -> date:
+    """Date of the most recent Gutenberg folder in bronze, the one that nb_silver_gutenberg reads. relative_path is
+    the folder of the catalogue in lh_bronze, from vl_literary."""
     workspace_id = notebookutils.runtime.context["currentWorkspaceId"]
     bronze_id = notebookutils.lakehouse.get(BRONZE_LAKEHOUSE, workspace_id)["id"]
-    folder = bronze_path(workspace_id, bronze_id, variables.bronze_gutenberg_path)
+    folder = bronze_path(workspace_id, bronze_id, relative_path)
     return date.fromisoformat(latest_date_folder(folder, "nb_bronze_gutenberg"))
 
 
@@ -321,6 +324,12 @@ CHECKS = [
     reference_check("dbo.ol_ratings", "work_key", "dbo.ol_works", BLOCKING),
     reference_check("dbo.ol_reading_log", "work_key", "dbo.ol_works", BLOCKING),
     reference_check("dbo.ol_work_authors", "author_key", "dbo.ol_authors", WARNING),
+    # Rows that point to a record no longer in silver (review of phase 8, D73): written by our own code from the
+    # tables they point to, so only a run stopped halfway or a notebook not run again can leave them.
+    reference_check("dbo.ol_work_authors", "work_key", "dbo.ol_works", BLOCKING),
+    reference_check("dbo.pg_book_authors", "ebook_id", "dbo.pg_books", BLOCKING),
+    reference_check("dbo.work_book_links", "work_key", "dbo.ol_works", BLOCKING),
+    reference_check("dbo.work_book_links", "ebook_id", "dbo.pg_books", BLOCKING),
     # Plausible values (step 8.3, D75).
     value_check("dbo.ol_ratings", "rating_valid",
                 f"rating IS NULL OR rating NOT BETWEEN {RATING_MIN} AND {RATING_MAX}", BLOCKING),
@@ -369,7 +378,8 @@ for table, rows in counts.items():
     log_result(results[-1], "rows of difference")
 
 for source, table, read_snapshot in [("openlibrary", "dbo.ol_works", openlibrary_snapshot),
-                                     ("gutenberg", "dbo.pg_books", gutenberg_snapshot)]:
+                                     ("gutenberg", "dbo.pg_books",
+                                      lambda: gutenberg_snapshot(variables.bronze_gutenberg_path))]:
     results.append(freshness(source, table, read_snapshot, checked_at.date()))
     log_result(results[-1], "days over the limit")
 

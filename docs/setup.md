@@ -169,6 +169,8 @@ The table is overwritten in full at every run (D59). A second run on the same da
 
 Optional: `nb_test_linking`, after `nb_silver_linking`, draws the matches and the works without a match to read by hand for the precision (D60) and the recall (D62). It only reads tables and writes nothing: the verdicts of the original account are in `docs/metrics.md`. The same data and the same seeds give the same sample.
 
+Optional: `nb_test_normalize` tests the text rules of the linking (`normalize_title` and `normalize_name` of `nb_silver_common`) on cases written in the notebook. It reads and writes no table, and ends with `All 22 title cases and 13 name cases passed`; a case that differs stops it with an error. Run it after every change of those rules.
+
 ## 10. Check silver and load gold
 
 The pipeline `pl_load_gold` runs the quality checks of `nb_quality_silver` and then the stored procedure `usp_load_gold`, which loads the star schema of `wh_gold` from silver (`docs/data-model.md`). Gold is loaded only if no blocking check fails (D79). Steps 8 and 9 must be complete first. The deployment has already created the pipeline, and the tables, views and procedures of the Warehouse.
@@ -201,7 +203,7 @@ WHERE run_id = (SELECT TOP 1 run_id FROM lh_silver.quality.check_results ORDER B
 
 A large change in the number of rows made on purpose, such as a larger sample, is accepted by one run with `accept_row_changes` set to `true` (D77): change the value in the parameters of the notebook activity, run the pipeline, then set it back to `false` and save, so that the pipeline is again the one of the repository. Warnings never stop the load: read them in the same table.
 
-`dim_work` and `dim_author` have one row more than their silver table, the "Unknown" row. A second run changes nothing in gold, and adds 40 rows to `quality.check_results`. Without the pipeline, `EXEC dbo.usp_load_gold;` in the SQL editor loads gold with no quality check: only an empty silver table stops it (errors 50001 to 50007).
+`dim_work` and `dim_author` have one row more than their silver table, the "Unknown" row. A second run changes nothing in gold, and adds 44 rows to `quality.check_results`. Without the pipeline, `EXEC dbo.usp_load_gold;` in the SQL editor loads gold with no quality check: only an empty silver table stops it (errors 50001 to 50007).
 
 ## Working with the repository
 
