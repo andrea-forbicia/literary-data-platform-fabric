@@ -55,3 +55,50 @@ find_replace:
     replace_value:
       _ALL_: "$workspace.$id"
     item_type: "DataPipeline"
+
+# pl_load_all (D80 to D83), exported from the development workspace. Its
+# Notebook activities store the IDs of the notebooks it runs, and its legacy
+# Invoke pipeline activity the ID of pl_load_gold. The workspace ID of its
+# activities is replaced by the DataPipeline rule above.
+
+  # nb_bronze_openlibrary.
+  - find_value: "9d4f2073-b4c8-41ef-8043-b2076f08247f"
+    replace_value:
+      _ALL_: "$items.Notebook.nb_bronze_openlibrary.$id"
+    item_type: "DataPipeline"
+
+  # nb_bronze_gutenberg.
+  - find_value: "6e9639b0-d03c-4cad-b084-4a2a7b6e6405"
+    replace_value:
+      _ALL_: "$items.Notebook.nb_bronze_gutenberg.$id"
+    item_type: "DataPipeline"
+
+  # nb_staging_openlibrary.
+  - find_value: "87c1108f-e43c-458d-af06-b4df16aa7d71"
+    replace_value:
+      _ALL_: "$items.Notebook.nb_staging_openlibrary.$id"
+    item_type: "DataPipeline"
+
+  # nb_silver_openlibrary.
+  - find_value: "169441cb-bbbb-4a8c-a0d1-058e95e9c753"
+    replace_value:
+      _ALL_: "$items.Notebook.nb_silver_openlibrary.$id"
+    item_type: "DataPipeline"
+
+  # nb_silver_gutenberg.
+  - find_value: "0052a284-a77b-4031-89cd-d6b94fcb3a7f"
+    replace_value:
+      _ALL_: "$items.Notebook.nb_silver_gutenberg.$id"
+    item_type: "DataPipeline"
+
+  # nb_silver_linking.
+  - find_value: "896a99fd-ea34-4eda-948d-0fb07dca8e53"
+    replace_value:
+      _ALL_: "$items.Notebook.nb_silver_linking.$id"
+    item_type: "DataPipeline"
+
+  # pl_load_gold, the child pipeline of the legacy Invoke pipeline activity (D83).
+  - find_value: "536f624d-f1b3-4bdf-b6cc-c078bf9e7bab"
+    replace_value:
+      _ALL_: "$items.DataPipeline.pl_load_gold.$id"
+    item_type: "DataPipeline"
