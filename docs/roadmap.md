@@ -130,7 +130,7 @@ The order is that of a real data project: first understand what is needed and wh
 - [x] 8.4 Change in the number of rows compared with the previous load; snapshot freshness.
 - [x] 8.5 Separate blocking checks from warnings, and save every result in the log table.
 - [x] 8.6 Place the checks before gold is written, so that a blocking error does not reach the report.
-- [ ] 8.7 Documentation: list of the checks with reason and severity, note in `docs/learning/phase-8.md`.
+- [x] 8.7 Documentation: list of the checks with reason and severity, note in `docs/learning/phase-8.md`.
 
 ## Phase 9 - Orchestration
 
