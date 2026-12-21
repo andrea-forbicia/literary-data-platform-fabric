@@ -1080,3 +1080,18 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - The publish order follows the dependency, in any workspace.
   - After every `fab export` of `pl_load_all`, the workspace ID in `referenceName` must be replaced again with the logical ID (`docs/setup.md`, Rules that matter).
   - Logical IDs made only of zeros are skipped by the replacement of fabric-cicd, so the zero `logicalId` of `pl_load_all` and `nb_bronze_openlibrary` does not clash.
+
+## D85. One weekly pipeline; Open Library staging and silver only for a new dump
+
+- **Status:** accepted (step 9.2, 2026-12-21)
+- **Context:** Open Library publishes its dumps once a month; the Gutenberg catalogue is declared weekly but was more than a month old on 2026-12-14 (`docs/dataset.md`). The first run of `pl_load_all` took about 23 minutes with no new file, about 8 of them in `nb_staging_openlibrary`, which rewrites `staging` at every run (D33). Linking and gold read both sources.
+- **Decision:** `pl_load_all` is the only scheduled pipeline, once a week. `nb_bronze_openlibrary` ends with `notebookutils.notebook.exit`, `true` when it downloaded at least one new dump file and `false` otherwise. An If Condition activity after `bronze_openlibrary` runs `staging_openlibrary` and `silver_openlibrary` only when the exit value is `true` or the boolean pipeline parameter `force_openlibrary` is true (default false). Gutenberg, linking, the checks and gold run every week.
+- **Alternatives considered:**
+  - *Two parent pipelines, Open Library monthly and Gutenberg weekly, each followed by linking and `pl_load_gold`.* Simple graphs and no change to the notebooks, but the tail is repeated in two pipelines, two runs that overlap would run linking and gold at the same time on the same tables, and the monthly schedule must guess the day of the dump.
+  - *Skip inside `nb_staging_openlibrary` when `staging` already holds the bronze snapshot.* Already rejected in D33: a hidden state in the notebook.
+- **Consequences:**
+  - One schedule, so no two loads overlap; a new Open Library dump is loaded at most a week after it appears in bronze.
+  - The skip is visible in the graph and in the Monitoring hub.
+  - If a run downloads a new dump and then fails in staging or silver, the next run finds the files in bronze and skips Open Library: that run is repeated with `force_openlibrary` set to true. The freshness check of D78 warns when the snapshot in staging gets old.
+  - A run with no new dump still runs silver Gutenberg, linking, the checks and gold: its duration is measured in `docs/metrics.md`.
+  - `nb_bronze_openlibrary` run by hand ends with the exit value; `exit` must stay in its last cell.
