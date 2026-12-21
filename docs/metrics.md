@@ -572,3 +572,20 @@ Development workspace, 2026-12-21, `fab deploy` from `feat/phase-9-orchestration
 | Second, with the logical ID of `pl_load_gold` in `referenceName` (D84) | `pl_load_gold` (14:10:22), then `pl_load_all` (14:10:27): dependency order | Succeeded |
 
 After the second deployment, `pl_load_all` exported from the development workspace has `referenceName` = the ID of `pl_load_gold` in that workspace (`536f624d-…`), and the six notebook IDs and the workspace ID of the development workspace: the logical ID and the rules were all replaced.
+
+### Run with no new Open Library dump (step 9.2, D85)
+
+Development workspace, 2026-12-21, `pl_load_all` with the If Condition of D85, `force_openlibrary` = false. Times in Italian time (UTC+1), read from the Output tab.
+
+| Activity | Start | Duration | Result |
+|---|---|---|---|
+| `bronze_openlibrary` | 14:44:04 | 1 min 15 s | Succeeded, exit value `"false"` (no new file) |
+| `bronze_gutenberg` | 14:44:04 | 30 s | Succeeded |
+| `silver_gutenberg` | 14:44:34 | 1 min 20 s | Succeeded |
+| `new_openlibrary_dump` (If Condition) | 14:45:19 | less than 1 s | Succeeded, False branch (empty): staging and silver of Open Library not run |
+| `silver_linking` | 14:45:54 | 4 min 36 s | Succeeded |
+| `load_gold` (`pl_load_gold`) | 14:50:30 | 2 min 4 s | Succeeded |
+
+- The whole run took about 8 min 30 s (14:44:04 to 14:52:34), against about 23 min 14 s for the first run of `pl_load_all`, which ran staging and silver of Open Library: about 63% less.
+- The critical path is now the Gutenberg branch: `silver_linking` started when `silver_gutenberg` ended (14:45:54), about 35 s after the If Condition.
+- `silver_linking` took 4 min 36 s, against 7 min 7 s in the first run, on the same input.
