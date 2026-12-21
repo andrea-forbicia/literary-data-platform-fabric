@@ -531,7 +531,7 @@ The experiment settles the contradiction between the code of `nb_silver_openlibr
 
 ### First run of `pl_load_all` (step 9.1)
 
-Development workspace, 2026-12-21, same snapshots and 5% sample as phase 8. Parent pipeline built in the interface (D80 to D83), all activities with the default policy (no retry, timeout 12 hours). Start times as shown in the Output tab of the pipeline, in the local time of the browser; durations include the start of each Spark session (D82).
+Development workspace, 2026-12-21, same snapshots and 5% sample as phase 8. Parent pipeline built in the interface (D80 to D83), all activities with the default policy (no retry, timeout 12 hours). Start times as shown in the Output tab of the pipeline, in Italian time (UTC+1: the activity output of `silver_openlibrary` gives `runStartTime` 12:18:30 UTC); durations include the start of each Spark session (D82).
 
 | Activity | Notebook or pipeline | Start | Duration | Result |
 |---|---|---|---|---|
@@ -547,3 +547,17 @@ Development workspace, 2026-12-21, same snapshots and 5% sample as phase 8. Pare
 - Each activity started about one second after the end of the one before it: the wait between activities is negligible next to the notebooks.
 - `staging_openlibrary` is the longest activity: it rewrites the staging tables at every run, even when the bronze snapshot has not changed (D33).
 - `silver_linking` took 7 min 7 s as an activity, against about 3 min 11 s from the first to the last log line in the main workspace on 2026-12-18 (section "First run in the main workspace" of phase 6), which leaves out the start of the session: not explained yet.
+- The notebook run inside `silver_openlibrary` lasted 258 s (`executionDuration` of the activity output) out of 4 min 20 s for the activity, and 61 s out of 1 min 3 s for `silver_gutenberg`: the pipeline adds about 2 s per activity. `highConcurrencyModeStatus` is null: no shared session (D82).
+
+Idempotence of the run, read from the `_delta_log` folders of `lh_silver` with `fab ls` (the notebook snapshot did not open from the Output tab):
+
+| Table | Load | Last commit | New version from the run |
+|---|---|---|---|
+| `dbo.ol_works`, `dbo.ol_authors`, `dbo.ol_work_authors` | MERGE | version 3, 2026-12-18 | no |
+| `dbo.pg_books` | MERGE | version 2, 2026-12-16 | no |
+| `dbo.pg_book_authors` | MERGE | version 0, 2026-12-16 | no |
+| `dbo.ol_ratings` | overwrite (D3) | version 13, 12:22 UTC | yes, as expected |
+| `dbo.ol_reading_log` | overwrite (D3) | version 15, 12:22 UTC | yes, as expected |
+| `dbo.work_book_links` | overwrite (D59) | version 8, 12:29 UTC | yes, as expected |
+
+The MERGE tables got no new version, so the run changed no row in them: rerunning the whole flow on the same snapshots creates no duplicates. The overwritten tables get a new version at every run by design.
