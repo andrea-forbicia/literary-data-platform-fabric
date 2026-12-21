@@ -561,3 +561,14 @@ Idempotence of the run, read from the `_delta_log` folders of `lh_silver` with `
 | `dbo.work_book_links` | overwrite (D59) | version 8, 12:29 UTC | yes, as expected |
 
 The MERGE tables got no new version, so the run changed no row in them: rerunning the whole flow on the same snapshots creates no duplicates. The overwritten tables get a new version at every run by design.
+
+### Deployment of `pl_load_all` (step 9.1, D84)
+
+Development workspace, 2026-12-21, `fab deploy` from `feat/phase-9-orchestration`.
+
+| Deployment | Pipeline order in the log | Result |
+|---|---|---|
+| First, with a rule for the ID of `pl_load_gold` | `pl_load_all` (14:04:15), then `pl_load_gold` (14:04:19): alphabetical | Succeeded, only because `pl_load_gold` already existed |
+| Second, with the logical ID of `pl_load_gold` in `referenceName` (D84) | `pl_load_gold` (14:10:22), then `pl_load_all` (14:10:27): dependency order | Succeeded |
+
+After the second deployment, `pl_load_all` exported from the development workspace has `referenceName` = the ID of `pl_load_gold` in that workspace (`536f624d-…`), and the six notebook IDs and the workspace ID of the development workspace: the logical ID and the rules were all replaced.
