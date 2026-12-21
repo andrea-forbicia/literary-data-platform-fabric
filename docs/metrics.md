@@ -477,3 +477,14 @@ Rows saved in `quality.row_counts`, the first reference:
 | `work_book_links` | 202 |
 
 Age of the snapshots: Open Library 18 days (2026-11-30), Gutenberg 40 days (2026-11-08). The first run took about 62 seconds, in a session just started.
+
+### Gate before gold (step 8.6)
+
+`pl_load_gold` (D79), development workspace, 2026-12-21, after a `fab deploy` from the feature branch with the ID rules of the pipeline in `deploy/parameter.yml`.
+
+| Run | `quality_silver` (notebook) | `load_gold` (stored procedure) |
+|---|---|---|
+| Normal | Succeeded | Succeeded |
+| With a temporary last cell that raises an error | Failed | Not run |
+
+The temporary cell, added in the Fabric interface, is not in the repository: a new deployment removes it. Durations not recorded.
