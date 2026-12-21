@@ -6,7 +6,7 @@
                 "type": "TridentNotebook",
                 "dependsOn": [],
                 "policy": {
-                    "timeout": "0.12:00:00",
+                    "timeout": "0.02:00:00",
                     "retry": 0,
                     "retryIntervalInSeconds": 30,
                     "secureOutput": false,
@@ -22,9 +22,9 @@
                 "type": "TridentNotebook",
                 "dependsOn": [],
                 "policy": {
-                    "timeout": "0.12:00:00",
-                    "retry": 0,
-                    "retryIntervalInSeconds": 30,
+                    "timeout": "0.00:15:00",
+                    "retry": 1,
+                    "retryIntervalInSeconds": 300,
                     "secureOutput": false,
                     "secureInput": false
                 },
@@ -45,9 +45,9 @@
                     }
                 ],
                 "policy": {
-                    "timeout": "0.12:00:00",
-                    "retry": 0,
-                    "retryIntervalInSeconds": 30,
+                    "timeout": "0.00:15:00",
+                    "retry": 1,
+                    "retryIntervalInSeconds": 300,
                     "secureOutput": false,
                     "secureInput": false
                 },
@@ -74,9 +74,9 @@
                     }
                 ],
                 "policy": {
-                    "timeout": "0.12:00:00",
-                    "retry": 0,
-                    "retryIntervalInSeconds": 30,
+                    "timeout": "0.00:30:00",
+                    "retry": 1,
+                    "retryIntervalInSeconds": 300,
                     "secureOutput": false,
                     "secureInput": false
                 },
@@ -105,7 +105,12 @@
                         "type": "PipelineReference"
                     },
                     "waitOnCompletion": true,
-                    "parameters": {}
+                    "parameters": {
+                        "accept_row_changes": {
+                            "value": "@pipeline().parameters.accept_row_changes",
+                            "type": "Expression"
+                        }
+                    }
                 }
             },
             {
@@ -131,9 +136,9 @@
                             "type": "TridentNotebook",
                             "dependsOn": [],
                             "policy": {
-                                "timeout": "0.12:00:00",
-                                "retry": 0,
-                                "retryIntervalInSeconds": 30,
+                                "timeout": "0.00:30:00",
+                                "retry": 1,
+                                "retryIntervalInSeconds": 300,
                                 "secureOutput": false,
                                 "secureInput": false
                             },
@@ -154,9 +159,9 @@
                                 }
                             ],
                             "policy": {
-                                "timeout": "0.12:00:00",
-                                "retry": 0,
-                                "retryIntervalInSeconds": 30,
+                                "timeout": "0.00:20:00",
+                                "retry": 1,
+                                "retryIntervalInSeconds": 300,
                                 "secureOutput": false,
                                 "secureInput": false
                             },
@@ -171,6 +176,10 @@
         ],
         "parameters": {
             "force_openlibrary": {
+                "type": "bool",
+                "defaultValue": false
+            },
+            "accept_row_changes": {
                 "type": "bool",
                 "defaultValue": false
             }

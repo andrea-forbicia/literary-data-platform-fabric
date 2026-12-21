@@ -6,7 +6,7 @@
                 "type": "TridentNotebook",
                 "dependsOn": [],
                 "policy": {
-                    "timeout": "0.12:00:00",
+                    "timeout": "0.00:15:00",
                     "retry": 0,
                     "retryIntervalInSeconds": 30,
                     "secureOutput": false,
@@ -17,15 +17,18 @@
                     "workspaceId": "16835d1c-c0af-4ac3-acbd-8338d6304cf7",
                     "parameters": {
                         "accept_row_changes": {
-                            "value": false,
+                            "value": {
+                                "value": "@pipeline().parameters.accept_row_changes",
+                                "type": "Expression"
+                            },
                             "type": "bool"
                         }
                     }
                 }
             },
             {
-                "name": "load_gold",
-                "type": "SqlServerStoredProcedure",
+                "name": "refresh_silver_endpoint",
+                "type": "TridentNotebook",
                 "dependsOn": [
                     {
                         "activity": "quality_silver",
@@ -35,7 +38,30 @@
                     }
                 ],
                 "policy": {
-                    "timeout": "0.12:00:00",
+                    "timeout": "0.00:15:00",
+                    "retry": 1,
+                    "retryIntervalInSeconds": 300,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "typeProperties": {
+                    "notebookId": "3eff8b5e-121c-418c-be26-7bb90d2c8688",
+                    "workspaceId": "16835d1c-c0af-4ac3-acbd-8338d6304cf7"
+                }
+            },
+            {
+                "name": "load_gold",
+                "type": "SqlServerStoredProcedure",
+                "dependsOn": [
+                    {
+                        "activity": "refresh_silver_endpoint",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "timeout": "0.00:15:00",
                     "retry": 0,
                     "retryIntervalInSeconds": 30,
                     "secureOutput": false,
@@ -57,6 +83,12 @@
                     }
                 }
             }
-        ]
+        ],
+        "parameters": {
+            "accept_row_changes": {
+                "type": "bool",
+                "defaultValue": false
+            }
+        }
     }
 }

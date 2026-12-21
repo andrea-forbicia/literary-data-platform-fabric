@@ -1136,3 +1136,15 @@ Technical and scope decisions, one record per decision: context, decision, alter
 - **Consequences:**
   - A stuck activity stops in minutes instead of hours.
   - The values hold for the 5% sample: they are measured again with the full subset in phase 11, where a healthy run could otherwise hit a timeout.
+
+## D88. `accept_row_changes` is a parameter of both pipelines
+
+- **Status:** accepted (step 9.3, 2026-12-21)
+- **Context:** `nb_quality_silver` has the parameter `accept_row_changes` (D77): with `True` a large change in the number of rows is only a warning, for a change made on purpose such as a larger sample. In `pl_load_gold` it was a fixed `false` in the Notebook activity, so a change made on purpose stopped the run and the value could be changed only by editing the pipeline.
+- **Decision:** `accept_row_changes` is a boolean parameter, default `false`, of `pl_load_all` and of `pl_load_gold`. The legacy Invoke pipeline activity of `pl_load_all` passes it to `pl_load_gold`, and `pl_load_gold` passes it to `quality_silver` with the expression `@pipeline().parameters.accept_row_changes`.
+- **Alternatives considered:**
+  - *A parameter only in `pl_load_gold`.* Simpler, and the weekly run can never accept a change by mistake, but after a change made on purpose the run of `pl_load_all` stops at the checks and `pl_load_gold` must be run by hand: two procedures, one for the normal case and one for the exception.
+- **Consequences:**
+  - After a change made on purpose, the whole chain is run once from `pl_load_all` with `accept_row_changes` = true; the value is shown in the input of the run in the Monitoring hub.
+  - The schedule (step 9.5) keeps the default `false`.
+  - `nb_quality_silver` already refuses a value that is not a boolean, such as the text `"False"`: the type of the parameter must stay `bool` in both pipelines.
