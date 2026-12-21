@@ -589,3 +589,23 @@ Development workspace, 2026-12-21, `pl_load_all` with the If Condition of D85, `
 - The whole run took about 8 min 30 s (14:44:04 to 14:52:34), against about 23 min 14 s for the first run of `pl_load_all`, which ran staging and silver of Open Library: about 63% less.
 - The critical path is now the Gutenberg branch: `silver_linking` started when `silver_gutenberg` ended (14:45:54), about 35 s after the If Condition.
 - `silver_linking` took 4 min 36 s, against 7 min 7 s in the first run, on the same input.
+
+### Run forced with `force_openlibrary` = true (step 9.2, D85)
+
+Development workspace, 2026-12-21, same pipeline, `force_openlibrary` = true. Times in Italian time (UTC+1), read from the Output tab.
+
+| Activity | Start | Duration | Result |
+|---|---|---|---|
+| `bronze_openlibrary` | 14:56:46 | 1 min 13 s | Succeeded, exit value `"false"` (no new file) |
+| `bronze_gutenberg` | 14:56:46 | 28 s | Succeeded |
+| `silver_gutenberg` | 14:57:14 | 1 min 4 s | Succeeded |
+| `new_openlibrary_dump` (If Condition) | 14:58:00 | 15 min 15 s | Succeeded, True branch run because of the parameter |
+| ↳ `staging_openlibrary` | 14:58:00 | 9 min 6 s | Succeeded |
+| ↳ `silver_openlibrary` | 15:07:07 | 6 min 7 s | Succeeded |
+| `silver_linking` | 15:13:15 | 4 min 21 s | Succeeded |
+| `load_gold` (`pl_load_gold`) | 15:17:36 | 2 min 3 s | Succeeded |
+
+- The whole run took about 22 min 53 s (14:56:46 to 15:19:39), close to the 23 min 14 s of the first run: the If Condition adds no measurable time.
+- The duration of the If Condition is the sum of its branch.
+- `ol_works`, `ol_authors` and `ol_work_authors` still end at version 3 of 2026-12-18 (`fab ls` of `_delta_log`): the forced reload of the same snapshot changed no row.
+- `silver_openlibrary` took 6 min 7 s, against 4 min 20 s in the first run, on the same input.

@@ -135,7 +135,7 @@ The order is that of a real data project: first understand what is needed and wh
 ## Phase 9 - Orchestration
 
 - [x] 9.1 Build the pipeline: bronze → silver → integration → checks → gold.
-- [ ] 9.2 Choose the schedule per source (monthly for Open Library, weekly for Gutenberg) and decide whether one or two pipelines are needed.
+- [x] 9.2 Choose the schedule per source (monthly for Open Library, weekly for Gutenberg) and decide whether one or two pipelines are needed.
 - [ ] 9.3 Dependencies, parameters, retries and timeouts; refresh of the SQL analytics endpoint of `lh_silver` before gold is loaded (D6).
 - [ ] 9.4 Stop on blocking checks and send an alert on failure.
 - [ ] 9.5 Turn the schedule on, verify it, and turn it off when not needed to save capacity.
