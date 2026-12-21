@@ -609,3 +609,18 @@ Development workspace, 2026-12-21, same pipeline, `force_openlibrary` = true. Ti
 - The duration of the If Condition is the sum of its branch.
 - `ol_works`, `ol_authors` and `ol_work_authors` still end at version 3 of 2026-12-18 (`fab ls` of `_delta_log`): the forced reload of the same snapshot changed no row.
 - `silver_openlibrary` took 6 min 7 s, against 4 min 20 s in the first run, on the same input.
+
+### First run of `nb_refresh_silver_endpoint` (step 9.3, D86)
+
+Development workspace, 2026-12-21, after `fab deploy` from the branch; notebook run by hand, not from the pipeline. Times as logged by the session (UTC).
+
+| Measure | Value |
+|---|---|
+| Tables in the response | 15 (`dbo` 8, `staging` 5, `quality` 2) |
+| Status | `Success` for all 15 |
+| Duration of the refresh call | 5.4 s (from the POST to the response) |
+| From the first log line to the last | about 6 s (14:43:33 to 14:43:39) |
+
+- The call answered with the result at once: no `Refresh operation` line in the log, so the branch for a long-running operation (HTTP 202) was not exercised in this run.
+- The response lists every Delta table of `lh_silver`, also `staging` and `quality`, which gold does not read.
+- The context keys `currentWorkspaceId` and `defaultLakehouseId` and semantic link work in a Python notebook.
