@@ -1107,3 +1107,32 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - No connection and no credential outside the repository: the project stays reproducible with `fab deploy` alone.
   - One more Notebook activity, with the start of its session, in every run of `pl_load_gold`.
   - The notebook can fail the run when a table does not sync, instead of letting gold load an old version.
+
+## D87. Timeout and retry set per activity
+
+- **Status:** accepted (step 9.3, 2026-12-21)
+- **Context:** every activity of `pl_load_all` and `pl_load_gold` had the default policy: timeout 12 hours, no retry. A stuck notebook would use the capacity for half a day. A retry runs the whole activity again, so it is safe only for an idempotent activity, and useful only for an error that can go away (a Spark session that does not start, a network error). A timeout counts as a failure, so an activity with one retry can last up to twice its timeout. The durations measured in the development workspace on the 5% sample are in `docs/metrics.md` (step 9.1 and 9.2 runs).
+- **Decision:** timeout of about three times the longest measured duration, rounded up, at least 15 minutes; one retry after 300 seconds where the error can be transient and the activity is idempotent.
+
+  | Activity | Longest measured | Timeout | Retry |
+  |---|---|---|---|
+  | `bronze_openlibrary` | 1 min 15 s, no new dump | 2 h | 0 |
+  | `bronze_gutenberg` | 30 s | 15 min | 1 |
+  | `staging_openlibrary` | 9 min 6 s | 30 min | 1 |
+  | `silver_openlibrary` | 6 min 7 s | 20 min | 1 |
+  | `silver_gutenberg` | 1 min 20 s | 15 min | 1 |
+  | `silver_linking` | 7 min 7 s | 30 min | 1 |
+  | `quality_silver` | 1 min 37 s | 15 min | 0 |
+  | refresh of the SQL analytics endpoint (D86) | not measured yet | 15 min | 1 |
+  | `load_gold` (stored procedure) | about 2 min, the child pipeline | 15 min | 0 |
+
+  The legacy Invoke pipeline activity has no policy of its own: the child is bounded by the timeouts of its activities.
+- **Reasons for the exceptions:**
+  - `bronze_openlibrary`: the download of a new dump inside the pipeline has not been measured, so its timeout stays wide. No retry: if a run downloads every new file and then fails, a retry finds the files in bronze and returns `false`, so the run succeeds and skips Open Library with no error (the case of D85). Without retry the failure stays visible and the run is repeated with `force_openlibrary`. Network errors are already retried inside the notebook (`with_retries` in `nb_bronze_common`, 3 attempts).
+  - `quality_silver`: a blocking check fails again on the same data; a retry only delays the failure.
+  - `load_gold`: `usp_load_gold` rolls back the whole load on error (D67), so a retry is safe, but its errors (such as 50007) come from the data and repeat.
+- **Alternatives considered:**
+  - *One rule for all: timeout 1 hour, one retry only on the two bronze notebooks.* Fewer numbers to keep, and no false timeout with the full subset, but a stuck activity still uses up to an hour of capacity, and a transient Spark error in silver is not retried.
+- **Consequences:**
+  - A stuck activity stops in minutes instead of hours.
+  - The values hold for the 5% sample: they are measured again with the full subset in phase 11, where a healthy run could otherwise hit a timeout.
