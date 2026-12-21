@@ -1055,3 +1055,15 @@ Technical and scope decisions, one record per decision: context, decision, alter
 - **Consequences:**
   - Each notebook runs in a clean session, as it does when run by hand.
   - The start-up time of each session is measured in `docs/metrics.md`; the shared session can be measured against it in phase 11, with the full subset.
+
+## D83. The child pipeline is called with the legacy Invoke pipeline activity
+
+- **Status:** accepted (step 9.1, 2026-12-21)
+- **Context:** Fabric has two activities to call a pipeline from another (D80). The page "Invoke pipeline activity" of Microsoft Learn (updated 2026-05-07) describes them: *Invoke pipeline (Legacy)* calls only Fabric pipelines of the same workspace and is monitored only in the parent; *Invoke pipeline* also calls pipelines of other workspaces, of Azure Data Factory and of Synapse, monitors the child, and needs a connection stored in the Fabric credentials store, with an organizational account, a service principal or a workspace identity.
+- **Decision:** the parent pipeline calls `pl_load_gold` with *Invoke pipeline (Legacy)*, waiting for the child to finish. Parent and child are always in the same workspace.
+- **Alternatives considered:**
+  - *Invoke pipeline, with a connection.* The current activity, with the child monitored from the parent. The connection is not an item of the workspace, so it is not in the repository: it must be created by hand on every account and documented in `docs/setup.md`, and its ID differs between workspaces. With an organizational account the pipeline runs with the token of one user; a workspace identity needs the tenant setting "Service principals can call Fabric public APIs", which may not be allowed on a company tenant.
+- **Consequences:**
+  - No manual step and no credential outside the repository: the project stays reproducible on another account with `fab deploy` alone.
+  - The run of the child is opened from the Monitoring hub, not from the activity of the parent.
+  - The page does not say that the legacy activity is deprecated. If it is retired, or if a pipeline of another workspace must be called, the parent moves to the new activity with a connection.
