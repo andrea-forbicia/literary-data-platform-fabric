@@ -1127,6 +1127,8 @@ Technical and scope decisions, one record per decision: context, decision, alter
   | `load_gold` (stored procedure) | about 2 min, the child pipeline | 15 min | 0 |
 
   The legacy Invoke pipeline activity has no policy of its own: the child is bounded by the timeouts of its activities.
+
+  The interface refuses a timeout below 10 minutes or above 7 days (format `D.HH:MM:SS`, seen on 2026-12-21): every value above is within the limits, and a revision in phase 11 cannot go below 10 minutes.
 - **Reasons for the exceptions:**
   - `bronze_openlibrary`: the download of a new dump inside the pipeline has not been measured, so its timeout stays wide. No retry: if a run downloads every new file and then fails, a retry finds the files in bronze and returns `false`, so the run succeeds and skips Open Library with no error (the case of D85). Without retry the failure stays visible and the run is repeated with `force_openlibrary`. Network errors are already retried inside the notebook (`with_retries` in `nb_bronze_common`, 3 attempts).
   - `quality_silver`: a blocking check fails again on the same data; a retry only delays the failure.

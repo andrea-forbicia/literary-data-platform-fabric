@@ -646,3 +646,21 @@ Development workspace, 2026-12-21, after `fab deploy` from the branch, default p
 - `silver_linking` took 484 s (8 min 4 s), the longest so far on the same input (between 4 min 21 s and 7 min 7 s as activity in the runs of steps 9.1 and 9.2): still within the 30 min timeout of D87, and one more point for the variance to be looked at in phase 11.
 - `quality_silver` ran with the expression of D88: its log line `Run e38384757a9b42f9bcd39c9f97a6d1dc, accept_row_changes = False` (14:57:54 UTC) shows the default of `pl_load_all` passed through `pl_load_gold` to the notebook, as a boolean (`nb_quality_silver` refuses any other type).
 - The ID of `nb_refresh_silver_endpoint` in the development workspace is `f5be0e9b-6b0e-40e0-86c9-de7943a7ea5a` (from the monitoring URL): the `find_value` of its rule after the next `fab export` of `pl_load_gold`.
+
+### First test of the failure alert (step 9.4, D89)
+
+Development workspace, 2026-12-21. Activator `act_load_all_failure`, source: job events of `pl_load_all`, event type `ItemJobFailed` only; rule with an email action, started. Failure made on purpose with a temporary Fail activity `test_failure` (message `Test of the failure alert`, code 500), added in the interface and not connected to any other activity; not in the repository. A timeout of 30 s or 1 min on `bronze_openlibrary` was refused by the interface: the minimum timeout of an activity is 10 minutes.
+
+| Moment | Time (UTC) | Source |
+|---|---|---|
+| Start of the run (manual) | 16:12:20 | job event, start time |
+| `test_failure` failed | 16:12:29 | Monitoring hub, less than 1 s |
+| `ItemJobFailed` emitted | 16:25:24 | Feed live of the Activator |
+| Event received by the Activator | 16:25:30 | Feed live of the Activator |
+| Email received | about 16:25 | Outlook, minutes only (17:25 Italian time) |
+
+- The event came about 13 minutes after the failure of `test_failure`: the other activities, which do not depend on it, ran to the end, and `ItemJobFailed` is emitted for the run, when it ends.
+- From the event to the email: under a minute, within the precision of Outlook.
+- The event carries the error message of the run (`Operation on target test_failure failed: Test of the failure alert`), the run ID (`jobInstanceId`), `jobInvokeType` = `Manual`, item name and kind, and the workspace.
+- Before the first event, the Feed live was empty and the context columns of the email action could not be chosen.
+- In the built-in browser of the Claude app, the identity check of Fabric could only be closed, not completed: reading worked, but saving the rule failed ("impossibile applicare la regola") with HTTP 400 in the console. Saved and started from the user's own browser.
