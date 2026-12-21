@@ -1161,3 +1161,15 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - fabric-cicd 1.5.0 publishes Activator items (item type `Reflex`, `_items/_activator.py`) and `fab export` (CLI 1.9.0) supports them (`command_support.yaml`): the item is built in the interface, exported to `fabric/orchestration/` and deployed like the others. Whether the subscription to the job events is part of its definition is checked after the first export.
   - Activator uses some capacity also when no run fails: to be measured in `docs/metrics.md`.
   - The text of the message is less flexible than in a pipeline activity.
+
+## D90. The alert recipient comes from an environment variable at deployment
+
+- **Status:** accepted (step 9.4, 2026-12-21)
+- **Context:** the definition of the Activator of D89 stores the email address of the recipient. The repository is public and holds no personal data; every item must still be in the repository and be published by `fab deploy`. fabric-cicd 1.5.0 can take a `replace_value` of `deploy/parameter.yml` from an environment variable, written `$ENV:<name>`, when the feature flag `enable_environment_variable_replacement` is on (`_parameter/_utils.py`).
+- **Decision:** in the exported definition the address is replaced by the placeholder `alert-recipient@example.invalid`. A rule of `deploy/parameter.yml` replaces the placeholder with `$ENV:LDP_ALERT_EMAIL`, set in the terminal before `fab deploy`; the feature flag is added to `deploy/config.yml`.
+- **Alternatives considered:**
+  - *The Activator outside the repository, built by hand in every workspace from `docs/setup.md`.* Simpler, but `fab deploy` alone no longer rebuilds the project, and the alerts of the two workspaces can drift apart.
+- **Consequences:**
+  - No address in the repository; whoever rebuilds the project sets their own.
+  - When the variable is not set, fabric-cicd keeps the text `$ENV:LDP_ALERT_EMAIL` and the deployment succeeds: the alert would go to no one, with no error. `docs/setup.md` lists setting the variable as a step of every deployment, and a new alert is tested with a failing run.
+  - After every `fab export` of the Activator, the real address must be replaced again with the placeholder before the commit.
