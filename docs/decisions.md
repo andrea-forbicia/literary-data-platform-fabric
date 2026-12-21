@@ -1003,3 +1003,16 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - The limits follow the sources: a monthly dump with two weeks of margin, and a catalogue declared weekly that has already stayed the same for more than a month (`docs/dataset.md`).
   - The age is that of the data, not of the download (D20).
   - For Gutenberg the date is that of the last folder of bronze: if bronze has a new file and `nb_silver_gutenberg` has not run yet, the check sees the new date.
+
+## D79. The gate before gold is a dependency of the pipeline
+
+- **Status:** accepted (step 8.6, 2026-12-21)
+- **Context:** `nb_quality_silver` already stops with an error when a blocking check fails (D73), but nothing yet keeps `usp_load_gold` from running after that error.
+- **Decision:** a pipeline runs `nb_quality_silver` with a Notebook activity and `usp_load_gold` with a Stored procedure activity, joined by an *on success* dependency: when the notebook fails, the procedure is not run. Phase 8 builds only these two activities; phase 9 adds bronze, silver and linking before them (step 9.1).
+- **Alternatives considered:**
+  - *The gate inside `usp_load_gold`.* The procedure would read the last run from `lh_silver.quality.check_results` and stop with `THROW`, so the gate would hold however the procedure is called. It ties gold to the format of the log table, the SQL analytics endpoint of `lh_silver` can return a run that is not the last one (D6), and the dependency between activities is the usual pattern of Data Factory and of the DP-700 exam.
+- **Consequences:**
+  - A call of `usp_load_gold` by hand, outside the pipeline, is not checked: gold is loaded only by the pipeline.
+  - A warning does not make the notebook fail, so it does not stop gold; it is read in `quality.check_results`.
+  - A notebook that fails for any other reason, such as a lost Spark session, also stops gold: the safe side.
+  - The refresh of the SQL analytics endpoint of `lh_silver` before gold (D6) is added between the two activities in step 9.3.
