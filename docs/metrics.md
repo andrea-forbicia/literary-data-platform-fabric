@@ -737,3 +737,22 @@ Main workspace, 2026-12-22, after the merge of phase 9 and `fab deploy` from `ma
 ### Schedule in the main workspace
 
 `python deploy/schedule.py --env main --enable`, 2026-12-22: schedule `08f2a8a9-57d4-4a76-a6a1-3eabb5e28cf9` created, enabled, Weekly, Monday `03:00` UTC, start `2026-12-22T10:25:00`, end `2027-02-06T00:00:00`. First scheduled run expected on Monday 2026-12-28 at 03:00 UTC.
+
+## Phase 10 - Semantic model and report
+
+### `sm_literary` in the development workspace (step 10.1, D92 to D95)
+
+Built in the web editor on 2026-12-22 (6 tables, 6 relationships, 10 measures), exported with `fab export` and deployed with `fab deploy` from the branch: the model was published after `wh_gold` and moved to the workspace folder `report`. A DAX query in the DAX query view of the deployed model, against the answers of the views recorded after the review of phase 7:
+
+| Measure | DAX | SQL (phase 7) |
+| --- | --- | --- |
+| `Read entries` | 244 | 244 "Already Read" entries |
+| `Works read` | 81 | - |
+| `Ratings` | 154 | 154 |
+| `Average rating` | 3.77 | - |
+| `Works` | 506 | 506 |
+| `Share on Gutenberg` | 0.36 | 36.2% (183 of 506) |
+| `Average reads per work` | 0.48 | - |
+| `Median reads per work` | 0 | - |
+
+Top 5 authors by `Read entries`: Emma Orczy 43, Elizabeth von Arnim 18, George MacDonald 17, Thomas Hardy 14, Thomas Love Peacock 10, the same authors and numbers as `vw_q1_reads_by_author`. Different numbers by author show that the filter crosses `bridge_work_author` (D95). Query duration 6.6 s, the first one after the deployment. The full comparison with the views is step 10.4.
