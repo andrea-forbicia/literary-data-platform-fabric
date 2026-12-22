@@ -1126,6 +1126,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
   | `quality_silver` | 1 min 37 s | 15 min | 0 |
   | refresh of the SQL analytics endpoint (D86) | not measured yet | 15 min | 1 |
   | `load_gold` (stored procedure) | about 2 min, the child pipeline | 15 min | 0 |
+  | refresh of `sm_literary` (D97, added in step 10.2) | not measured yet | 15 min | 1 |
 
   The legacy Invoke pipeline activity has no policy of its own: the child is bounded by the timeouts of its activities.
 
@@ -1259,3 +1260,16 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - The pages read do not say whether the setting is stored in the model definition (TMDL) or can be set through an API: after the change it is looked for in a new `fab export`; if it is not there, turning it off is a manual step in `docs/setup.md` for every new account.
   - After every framing the first queries of the report reload the columns from OneLake, so they are slower: measured in step 10.3.
   - A gold loaded by hand (the stored procedure run alone) is not shown in the report until a refresh.
+
+## D97. `sm_literary` is refreshed by a notebook with semantic link
+
+- **Status:** accepted (step 10.2, 2026-12-22)
+- **Context:** D96 puts the refresh of `sm_literary` at the end of `pl_load_gold`. Data Factory has a *Semantic model refresh* activity; the page of Microsoft Learn (updated 2026-04-29) shows it needs a connection with credentials, chosen or created in its Settings tab. Semantic link (`sempy.fabric`) has `refresh_dataset`, which asks for a refresh of a semantic model with the identity the notebook runs with and returns the ID of the refresh request, and `get_refresh_execution_details`, which reads the state of that request.
+- **Decision:** a Python notebook, `nb_refresh_semantic_model`, calls `refresh_dataset` on `sm_literary` in the workspace of the run, polls `get_refresh_execution_details` until the request ends, logs its duration and fails when it does not end as completed. It is the last activity of `pl_load_gold`, after `load_gold` on success.
+- **Alternatives considered:**
+  - *The Semantic model refresh activity.* Native to Data Factory, with tables and partitions to choose, *Wait on completion* on by default, and the activity most likely asked about in DP-700; but it needs a connection, the same problem as in D83 and D86: not an item of the workspace, so not in the repository, created by hand on every account, with an ID that differs between workspaces.
+- **Consequences:**
+  - No connection and no credential outside the repository: the project stays reproducible with `fab deploy` alone, as for D86.
+  - One more Notebook activity, with the start of its session, in every run of `pl_load_gold`.
+  - The pages read do not say which refresh type does the framing of a Direct Lake model; the notebook asks for `full`, and the duration of the first run shows whether only metadata was refreshed (seconds, not minutes).
+  - The pages read do not list the status values of a refresh request. The notebook follows the enhanced refresh API of Power BI, where `Unknown` means still running and `Completed` success; checked on the first run.
