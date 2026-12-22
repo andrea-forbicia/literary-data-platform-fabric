@@ -93,10 +93,12 @@ table check_result
 		sourceProviderType: bigint
 		lineageTag: 5d33f197-2471-4e1a-a927-f4b7d08e8dee
 		sourceLineageTag: wrong_rows
-		summarizeBy: sum
+		summarizeBy: none
 		sourceColumn: wrong_rows
 
-		annotation SummarizationSetBy = Automatic
+		changedProperty = SummarizeBy
+
+		annotation SummarizationSetBy = User
 
 	column error
 		dataType: string
