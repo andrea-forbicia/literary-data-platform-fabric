@@ -1232,3 +1232,16 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - Every query of the report stays in Direct Lake.
   - Step 10.4 compares two independent implementations, DAX on the model and SQL in the views: a difference shows an error in one of them.
   - The many-to-many relation between works and authors through `bridge_work_author` must be handled in the model (a bidirectional filter on the bridge or a measure that applies it); the choice is made in step 10.1.
+
+## D95. The relationship between `dim_work` and `bridge_work_author` filters in both directions
+
+- **Status:** accepted (step 10.1, 2026-12-22)
+- **Context:** in `sm_literary` (D94) all relationships are many-to-one and filter from the one side to the many side. A filter on `dim_author` reaches `bridge_work_author`, but to reach the fact tables it must go from the bridge up to `dim_work`, against that direction.
+- **Decision:** the relationship `bridge_work_author[work_sk]` (many) to `dim_work[work_sk]` (one) has the cross-filter direction set to both. All the other relationships filter in one direction.
+- **Alternatives considered:**
+  - *Every relationship in one direction, and `CROSSFILTER(bridge_work_author[work_sk], dim_work[work_sk], BOTH)` inside `CALCULATE` in the measures by author.* Follows the Microsoft guidance to limit bidirectional relationships and makes the crossing explicit, but a measure that forgets it shows the same number, the total, for every author, without any error.
+- **Consequences:**
+  - Every measure, also the ones added later, is filtered by the author with no extra code.
+  - The rules of `docs/data-model.md` for works with several authors hold by themselves: by author, the events of a work count for each of its authors; the total row has no author filter and counts every event once.
+  - There is one bidirectional path and `dim_date` does not touch the bridge, so the model has no ambiguous path. A second bidirectional relationship must be checked against this one.
+  - A bidirectional relationship costs some query performance: not measurable on the sample, to be looked at in phase 11 if needed.
