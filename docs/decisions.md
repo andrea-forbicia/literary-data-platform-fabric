@@ -1177,3 +1177,18 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - After every `fab export` of the Activator, the real address must be replaced again with the placeholder before the commit.
   - The first export (2026-12-21) showed that the definition (`ReflexEntities.json`) holds the event source too: tenant ID, workspace ID and ID of `pl_load_all`, with the event type. fabric-cicd has no variable for the tenant, so the tenant ID gets the same treatment as the address: placeholder `tenant-id-placeholder`, replaced with `$ENV:LDP_TENANT_ID`. The workspace and the pipeline are replaced by rules with `$workspace.$id` and `$items.DataPipeline.pl_load_all.$id`; fabric-cicd publishes pipelines before Activators, so the pipeline exists when its ID is looked up.
   - The text of the email does not name the workspace (`A run of pl_load_all failed`): the same definition is deployed to both workspaces.
+
+## D91. The schedule is a JSON file in the repository, applied by an idempotent script
+
+- **Status:** accepted (step 9.5, 2026-12-22)
+- **Context:** `pl_load_all` runs once a week (D85). In Fabric a schedule is not part of the item definition: it is an object of the job scheduler attached to the item, with its own ID. fabric-cicd 1.5.0 does not publish schedules, so `fab deploy` cannot create it. The Fabric CLI 1.9.0 has `fab job run-sch` (create), `run-update --id` (change), `run-rm` and `run-list --schedule`, but a second `run-sch` on the same item fails, and a change needs the schedule ID. The Job Scheduler REST API states that a start time in the past triggers a job immediately.
+- **Decision:** the schedule of every scheduled item is described in `deploy/schedules.json` (type, days, times, time zone, end date). `deploy/schedule.py` applies it to the workspace of one environment of `deploy/config.yml`: it lists the schedules of the item with the CLI, creates one when there is none and updates it by its ID when there is one; `--enable` or `--disable` is required, so the state is always a choice. The start time is set by the script a few minutes after the moment it runs, never in the past. The time zone is UTC, like the notebook logs. `--test-minutes N` puts the next run N minutes ahead, to verify the schedule; the script is then run again without it.
+- **Alternatives considered:**
+  - *The JSON file and the `fab` commands written in `docs/setup.md`, with no script.* No code to maintain and only the official CLI, but a second `run-sch` fails, the ID is copied by hand at every change, and a start date copied from the document runs the pipeline at once as soon as it is in the past.
+  - *The schedule set by hand in the interface and described in `docs/setup.md`.* What the DP-700 exam shows, but the schedule would be the only part of the project not in the repository.
+- **Consequences:**
+  - The script can be run any number of times: the item keeps one schedule with the configuration of the file. It refuses to choose when an item has more than one schedule (the API allows up to 20).
+  - A schedule runs the pipeline with the default values of its parameters, so `force_openlibrary` and `accept_row_changes` stay `false` (D85, D88).
+  - The schedule is a step after every deployment to a new workspace, and on another account the end date in `deploy/schedules.json` follows its own trial.
+  - Runs start with the identity of whoever created the schedule.
+  - With UTC the local time of the run moves by an hour with daylight saving time: harmless for a weekly batch.
