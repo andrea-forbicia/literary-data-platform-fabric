@@ -29,13 +29,22 @@ find_replace:
     item_type: "Notebook"
 
 # pl_load_gold (D79), exported from the development workspace. Its activities
-# store the IDs of the notebook, of the Warehouse and of the workspace, and the
-# SQL endpoint of the Warehouse, which is different in every workspace.
+# store the IDs of the two notebooks, of the Warehouse and of the workspace, and
+# the SQL endpoint of the Warehouse, which is different in every workspace.
+# nb_refresh_silver_endpoint (D86) was added by hand with its logical ID, which
+# fabric-cicd replaces on its own; its rule below takes effect from the next
+# `fab export`, which writes the ID of the development workspace instead.
 
   # nb_quality_silver, run by the Notebook activity.
   - find_value: "4ed1dcd2-745d-4502-b338-48a413ba76da"
     replace_value:
       _ALL_: "$items.Notebook.nb_quality_silver.$id"
+    item_type: "DataPipeline"
+
+  # nb_refresh_silver_endpoint, run by the second Notebook activity (D86).
+  - find_value: "f5be0e9b-6b0e-40e0-86c9-de7943a7ea5a"
+    replace_value:
+      _ALL_: "$items.Notebook.nb_refresh_silver_endpoint.$id"
     item_type: "DataPipeline"
 
   # wh_gold, the Warehouse of the Stored procedure activity.

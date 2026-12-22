@@ -226,7 +226,7 @@ A large change in the number of rows made on purpose, such as a larger sample, i
    python deploy/schedule.py --env main --enable
    ```
 
-   The script creates the schedule, or updates the one that exists by its ID, and prints what Fabric stored. Running it again changes nothing and says `updated` with the same ID. It sets the start time five minutes after the moment it runs, because a start time in the past runs the pipeline at once.
+   The script creates the schedule, or updates the one that exists by its ID, and prints what Fabric stored. Running it again changes nothing and says `updated` with the same ID. It sets the start time five minutes after the moment it runs, because a start time in the past runs the pipeline at once: run on Monday between 02:55 and 03:00 UTC, the first run is the following Monday.
 
    To check that the schedule starts the pipeline, put the next run a few minutes ahead (at least 6), then put the file configuration back:
 
@@ -273,7 +273,7 @@ The repository is the only source. Changes made in the Fabric portal come back t
 - **A pipeline that invokes another refers to it by the logical ID of the child, not by a rule.** `fab export` writes the ID of the child in the source workspace in `referenceName`: after every export of `pl_load_all`, put back the `logicalId` of `pl_load_gold.DataPipeline/.platform`. The deployment then publishes the child first and replaces the logical ID with the ID of the child in the target workspace (D84).
 - **A destructive change to a Warehouse table that holds rows stops the deployment.** Adding a nullable column works; dropping a column or changing its type fails with `data loss might occur` until the table is emptied (D14).
 - **An object removed from the Warehouse project stays in the Warehouse.** The deployment does not drop it: use `DROP` in the SQL editor of each workspace (D14).
-- **A notebook added to a pipeline needs its ID rule too.** After the next `fab export` of `pl_load_gold`, add a rule to `deploy/parameter.yml` for the ID of `nb_refresh_silver_endpoint` in the source workspace, like the other notebooks.
+- **A notebook added to a pipeline needs its ID rule too.** Every notebook run by a pipeline has a `DataPipeline` rule in `deploy/parameter.yml` for its ID in the source workspace, also when the pipeline still refers to it by its logical ID: the next `fab export` writes the real ID.
 - **`fab deploy` does not publish schedules.** Run `deploy/schedule.py` after the deployment to a new workspace (D91).
 - **Queries on the Warehouse run in the Fabric SQL editor.** The Fabric CLI cannot get a token for the SQL endpoint (`AADSTS65002`).
 
