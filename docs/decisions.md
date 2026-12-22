@@ -1194,3 +1194,16 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - Runs start with the identity of whoever created the schedule.
   - With UTC the local time of the run moves by an hour with daylight saving time: harmless for a weekly batch.
   - Run on Monday between 02:55 and 03:00 UTC, the script sets the start after that day's 03:00, so the first run is the following Monday (review of phase 9).
+
+## D92. The semantic model uses Direct Lake on the SQL endpoint of `wh_gold`
+
+- **Status:** accepted (phase 10, before step 10.1, 2026-12-22)
+- **Context:** `sm_literary` reads the star schema of `wh_gold` in Direct Lake (stack in `CLAUDE.md`). Fabric offers two variants of Direct Lake: on the SQL endpoint of a lakehouse or warehouse, and on OneLake. Both read the Delta files of the tables directly; they differ in the path to the tables and in what happens when a query cannot be served in Direct Lake. All of gold is in one item, and the answers to Q1-Q4 are views (D69).
+- **Decision:** Direct Lake on the SQL endpoint of `wh_gold`. The model takes the list of tables and the permissions from the endpoint and reads the Delta files from OneLake.
+- **Alternatives considered:**
+  - *Direct Lake on OneLake.* The newer variant: it does not depend on the SQL endpoint, it can combine tables of several lakehouses and warehouses, and also Import tables, in one model, and it has no hidden fallback (a query that Direct Lake cannot serve fails). Its main advantage, several sources, does not apply to one warehouse; views are not supported, so Q1-Q4 could only be DAX measures; and its general availability was not verified when the choice was made.
+- **Consequences:**
+  - A query that Direct Lake cannot serve, for example on a view or beyond a guardrail of the capacity, falls back to DirectQuery on the endpoint: the result stays right but slower, without a message. How the model behaves (the *DirectLakeBehavior* property) and whether fallback happens are checked in step 10.1.
+  - The model can still use the views of Q1-Q4, or not: the choice between views and DAX measures stays open.
+  - The model refers to `wh_gold` with an expression in its TMDL definition; the IDs it contains are replaced at deployment by rules of `deploy/parameter.yml` (D13), written after the first `fab export`.
+  - One model reads from one item: enough while gold stays in `wh_gold`.
