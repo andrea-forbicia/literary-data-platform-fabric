@@ -1207,3 +1207,16 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - The model can still use the views of Q1-Q4, or not: the choice between views and DAX measures stays open.
   - The model refers to `wh_gold` with an expression in its TMDL definition; the IDs it contains are replaced at deployment by rules of `deploy/parameter.yml` (D13), written after the first `fab export`.
   - One model reads from one item: enough while gold stays in `wh_gold`.
+
+## D93. The semantic model and the report are built in the Fabric web editor and exported
+
+- **Status:** accepted (phase 10, before step 10.1, 2026-12-22)
+- **Context:** `sm_literary` (D92) and the report must be in the repository and be published by `fab deploy` (D11). They can be built in the Fabric web interface, or in Power BI Desktop saved as a Power BI project (PBIP), whose folders hold the TMDL definition of the model and the PBIR definition of the report. The laptop is a company laptop where heavy tools cannot be installed (`CLAUDE.md`).
+- **Decision:** both items are built in the Fabric web interface, from the user's own browser: the model from `wh_gold` with relationships and DAX measures written in the web editor, the report in the browser. They are exported with `fab export` to `fabric/report/` and committed, as for the pipelines and the Activator.
+- **Alternatives considered:**
+  - *Power BI Desktop with a PBIP project.* The tool most job postings name for Power BI, with the files written straight into the repository (no export) and a richer DAX editor; but it must be installed on the company laptop, it is closer to the PL-300 exam than to DP-700, and whether `fab deploy` publishes its folders unchanged was not checked.
+- **Consequences:**
+  - Nothing to install; the same flow as the rest of the project (interface, `fab export`, commit, `fab deploy`).
+  - Every change made in the interface needs a new export before the commit; the exported files are not edited by hand except for the rules of `deploy/parameter.yml`.
+  - Some modelling features may be missing from the web editor: what is missing is recorded when it is met in step 10.1.
+  - Whether `fab export` (CLI 1.9.0) and fabric-cicd 1.5.0 support the two item types is checked before the first export.
