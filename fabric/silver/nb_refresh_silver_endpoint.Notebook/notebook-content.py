@@ -28,7 +28,7 @@
 # Refreshes the metadata of the SQL analytics endpoint of the default lakehouse, `lh_silver`, so that `usp_load_gold` reads the last version of every silver table (D86). The endpoint syncs the Delta tables asynchronously: without this step, gold could load a version written before the last run of the silver notebooks, with no error.
 # 
 # - **Input:** the default lakehouse of the notebook, `lh_silver`, and its SQL analytics endpoint, found with the Fabric REST API.
-# - **Output:** no table. The REST call refreshes the endpoint; the notebook logs the result of every table and fails when a table did not sync.
+# - **Output:** no table. The REST call refreshes the endpoint; the notebook logs the result of every table and fails when a table did not sync or when no table is returned.
 # 
 # How it works:
 # 
@@ -128,7 +128,9 @@ for table in tables:
 logger.info("Refresh done in %.1f s, tables by status: %s", seconds, dict(Counter(t.get("status") for t in tables)))
 
 if not tables:
-    logger.warning("The refresh returned no table")
+    # lh_silver always has tables: an empty list means the sync of the endpoint cannot be confirmed,
+    # and gold must not load from a stale endpoint (D86, review of phase 9).
+    raise RuntimeError("The refresh of the SQL analytics endpoint returned no table")
 failed = [t for t in tables if t.get("status") == "Failure"]
 if failed:
     raise RuntimeError(f"{len(failed)} tables did not sync: {[(t.get('tableName'), t.get('error')) for t in failed]}")
