@@ -756,3 +756,21 @@ Built in the web editor on 2026-12-22 (6 tables, 6 relationships, 10 measures), 
 | `Median reads per work` | 0 | - |
 
 Top 5 authors by `Read entries`: Emma Orczy 43, Elizabeth von Arnim 18, George MacDonald 17, Thomas Hardy 14, Thomas Love Peacock 10, the same authors and numbers as `vw_q1_reads_by_author`. Different numbers by author show that the filter crosses `bridge_work_author` (D95). Query duration 6.6 s, the first one after the deployment. The full comparison with the views is step 10.4.
+
+### First run of `nb_refresh_semantic_model` (step 10.2, D96, D97)
+
+Development workspace, 2026-12-22, activity `refresh_semantic_model` of `pl_load_gold`, after automatic updates of `sm_literary` were turned off in the model settings (D96):
+
+| What | Value |
+| --- | --- |
+| Activity run (start to end) | 13:22:22 to 13:22:51, 29 s (33 s execution duration) |
+| Call of `refresh_dataset` until the request ID | 4.9 s |
+| Refresh in the engine (start to end of the request) | 13:22:39.863 to 13:22:45.197, 5.3 s |
+| Notebook, from the call to the last poll | 15.6 s |
+| Statuses read | `Unknown` (`NotStarted`), then `Completed` (`Completed`), 1 attempt |
+
+- Refresh type `full`: the engine took about 5 s, so for Direct Lake it only reframed the model and copied no data (D97).
+- The status values follow the enhanced refresh API of Power BI, as assumed in the notebook: `Unknown` while the request runs, `Completed` at the end.
+- The 15.6 s of the notebook include the request and the 5 s polling interval: the refresh itself is about a third of it.
+- Automatic updates were turned off before the deployment from the branch and were still off after it: a `fab deploy` of the model does not turn them back on.
+- The notebook ID in the monitoring link, `3f64522c-b8ce-4c07-a9c0-a417674b848b`, is the ID of `nb_refresh_semantic_model` in the development workspace: its rule is in `deploy/parameter.yml`.

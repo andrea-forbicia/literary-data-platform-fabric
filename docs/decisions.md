@@ -1257,7 +1257,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
 - **Consequences:**
   - The report always shows a gold that passed the checks and loaded in full: when a blocking check or the load fails, the refresh does not run and the report keeps the last good frame.
   - The refresh is visible in the run of the pipeline and a failure fails `pl_load_all`, so the alert of D89 covers it.
-  - The pages read do not say whether the setting is stored in the model definition (TMDL) or can be set through an API: after the change it is looked for in a new `fab export`; if it is not there, turning it off is a manual step in `docs/setup.md` for every new account.
+  - The pages read do not say whether the setting is stored in the model definition (TMDL) or can be set through an API: after the change it is looked for in a new `fab export`; if it is not there, turning it off is a manual step in `docs/setup.md` for every new account. A `fab deploy` of the model keeps the setting as it is in the workspace (checked on 2026-12-22).
   - After every framing the first queries of the report reload the columns from OneLake, so they are slower: measured in step 10.3.
   - A gold loaded by hand (the stored procedure run alone) is not shown in the report until a refresh.
 
@@ -1271,5 +1271,5 @@ Technical and scope decisions, one record per decision: context, decision, alter
 - **Consequences:**
   - No connection and no credential outside the repository: the project stays reproducible with `fab deploy` alone, as for D86.
   - One more Notebook activity, with the start of its session, in every run of `pl_load_gold`.
-  - The pages read do not say which refresh type does the framing of a Direct Lake model; the notebook asks for `full`, and the duration of the first run shows whether only metadata was refreshed (seconds, not minutes).
-  - The pages read do not list the status values of a refresh request. The notebook follows the enhanced refresh API of Power BI, where `Unknown` means still running and `Completed` success; checked on the first run.
+  - The pages read do not say which refresh type does the framing of a Direct Lake model; the notebook asks for `full`. On the first run (2026-12-22) the engine took about 5 s, so only metadata was refreshed (`docs/metrics.md`).
+  - The pages read do not list the status values of a refresh request. The notebook follows the enhanced refresh API of Power BI, where `Unknown` means still running and `Completed` success; the first run read `Unknown` (`NotStarted`) and then `Completed`.
