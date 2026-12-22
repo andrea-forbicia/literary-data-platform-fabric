@@ -675,3 +675,25 @@ Development workspace, 2026-12-21, `fab deploy` from the branch with `LDP_ALERT_
 - rule settings `shouldRun: true`: the rule runs after the deployment, with no manual start.
 
 The same deployment published `pl_load_all` from the repository: the temporary `test_failure` is no longer in the pipeline (checked in the interface). The alert has not yet been tested again after the deployment, and its capacity use has not been measured.
+
+### Test of the weekly schedule (step 9.5, D91)
+
+Development workspace, 2026-12-22, `python deploy/schedule.py` with the Fabric CLI 1.9.0. Schedule of `pl_load_all`: ID `03160497-ea63-429b-9574-f7ef16ff2958`.
+
+| Command | Result |
+|---|---|
+| `--env dev --enable --test-minutes 15` | `created` |
+| same command again | `updated`, same ID: one schedule, no error |
+| `--env dev --enable --test-minutes 6` (at 08:50 UTC) | `updated`, same ID, `times` = `08:56` |
+| `--env dev --disable` | `updated`, same ID, `enabled = False`, Weekly, Monday, `03:00`, UTC, start `2026-12-22T09:16:00`, end `2027-02-06T00:00:00` |
+
+Run started by the schedule (`fab job run-list`):
+
+| Invoke type | Status | Start (UTC) | End (UTC) | Duration |
+|---|---|---|---|---|
+| `Schedule` | Completed | 2026-12-22 08:56:02 | 2026-12-22 09:08:03 | about 12 min 1 s |
+
+- The run started 2 s after the time of the schedule. The runs started by hand show `Manual` in the same column.
+- No new Open Library dump: the run skipped Open Library (D85), and its duration is in line with the run of step 9.3 (about 12 min 20 s).
+- No run started when the schedule was created or updated: the start time set by the script is always in the future (D91).
+- The schedule is left turned off in the development workspace. Not checked yet: whether a `fab deploy` of `pl_load_all` keeps the schedule.
