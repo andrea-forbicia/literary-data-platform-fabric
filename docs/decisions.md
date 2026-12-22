@@ -1273,3 +1273,17 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - One more Notebook activity, with the start of its session, in every run of `pl_load_gold`.
   - The pages read do not say which refresh type does the framing of a Direct Lake model; the notebook asks for `full`. On the first run (2026-12-22) the engine took about 5 s, so only metadata was refreshed (`docs/metrics.md`).
   - The pages read do not list the status values of a refresh request. The notebook follows the enhanced refresh API of Power BI, where `Unknown` means still running and `Completed` success; the first run read `Unknown` (`NotStarted`) and then `Completed`.
+
+## D98. The data for the quality page of the report are copied into `wh_gold`
+
+- **Status:** accepted (step 10.3, 2026-12-22)
+- **Context:** the report of step 10.3 has a page on data and matching quality. Its data are in silver: the results of the checks in `lh_silver.quality.check_results` (D74) and the matched pairs, with their score and rule, in `lh_silver.dbo.work_book_links` (D59). `sm_literary` reads only `wh_gold` (D92), and a Power BI report is bound to one semantic model.
+- **Decision:** `usp_load_gold` also loads two tables of `wh_gold`, in the same transaction as the star schema (D67): `dbo.check_result`, the results of the last run of the checks, and `dbo.work_book_link`, one row per matched pair with the surrogate key of its work. Both are emptied and filled again at every load, like the facts. `sm_literary` adds them: `work_book_link` is related to `dim_work`, `check_result` stands alone. Precision and recall of the matching are estimates read by hand (D60, D62), not data: on the page they are text, with the values of `docs/metrics.md`.
+- **Alternatives considered:**
+  - *A second semantic model on the SQL endpoint of `lh_silver`, with a report of its own.* Gold stays a pure star schema and the page would also see the runs that blocked the load; but a report is bound to one model, so two models and two reports instead of one page, more deployment rules, and the roadmap asks for one report.
+  - *The whole history of the checks in gold instead of the last run.* It would show the trend over runs, but it needs DAX to pick the latest run in every visual, and on the sample there are only a few runs to compare.
+- **Consequences:**
+  - One model and one report, all in Direct Lake. The copy uses the cross-database queries of the Warehouse, already used to read silver.
+  - Gold holds two operational tables beside the star schema; the log of the checks exists in two places, silver being the reference.
+  - The page shows the checks of the run before the last successful load: a run stopped by a blocking check never reaches gold, so the failures are seen in the log of silver and in the alert of D89, not in the report. A load run by hand after a blocked run would show the failures of that run.
+  - The last run is the one with the latest `checked_at`, which in `pl_load_gold` is the run of `quality_silver` just before `load_gold`.
