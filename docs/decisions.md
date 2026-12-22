@@ -1220,3 +1220,15 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - Every change made in the interface needs a new export before the commit; the exported files are not edited by hand except for the rules of `deploy/parameter.yml`.
   - Some modelling features may be missing from the web editor: what is missing is recorded when it is met in step 10.1.
   - Whether `fab export` (CLI 1.9.0) and fabric-cicd 1.5.0 support the two item types is checked before the first export.
+
+## D94. The semantic model holds only the star schema; Q1-Q4 are DAX measures
+
+- **Status:** accepted (phase 10, before step 10.1, 2026-12-22)
+- **Context:** the answers to Q1-Q4 are six views of `wh_gold` (D69), each already aggregated by one dimension. `sm_literary` reads `wh_gold` in Direct Lake on the SQL endpoint (D92), where a query on a view falls back to DirectQuery.
+- **Decision:** the model holds the dimensions, the fact tables and `bridge_work_author`, not the views. The answers are DAX measures (reads, average rating, share available on Gutenberg and so on) that the report slices by author, decade or availability. The views stay in the Warehouse as the SQL reference of step 10.4.
+- **Alternatives considered:**
+  - *The six views as tables of the model.* Ready and verified numbers with almost no DAX, but every query on them falls back to DirectQuery, they are isolated tables that the dimensions do not filter, every new question needs a new view, and step 10.4 would compare a view with itself.
+- **Consequences:**
+  - Every query of the report stays in Direct Lake.
+  - Step 10.4 compares two independent implementations, DAX on the model and SQL in the views: a difference shows an error in one of them.
+  - The many-to-many relation between works and authors through `bridge_work_author` must be handled in the model (a bidirectional filter on the bridge or a measure that applies it); the choice is made in step 10.1.
