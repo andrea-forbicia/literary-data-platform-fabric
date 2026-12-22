@@ -14,7 +14,7 @@ table dim_work
 
 		changedProperty = Name
 
-	measure 'Share on Gutenberg' = DIVIDE ( [Works on Gutenberg], [Works] )
+	measure 'Share on Gutenberg' = DIVIDE ( COALESCE ( [Works on Gutenberg], 0 ), [Works] )
 		formatString: 0.0%;-0.0%;0.0%
 		lineageTag: a66b6422-5238-4905-8e93-55fb9f1d60bf
 
