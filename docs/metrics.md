@@ -775,3 +775,12 @@ Development workspace, 2026-12-22, activity `refresh_semantic_model` of `pl_load
 - Automatic updates were turned off before the deployment from the branch and were still off after it: a `fab deploy` of the model does not turn them back on.
 - `fab export` of `sm_literary` after the setting was turned off: `definition.pbism` still has empty `settings`, and the only change in the model files is the host of the SQL endpoint in `expressions.tmdl`, now in lower case (the deployed model got it from `$items.Warehouse.wh_gold.$sqlendpoint`). The setting is not in the definition (D96).
 - The notebook ID in the monitoring link, `3f64522c-b8ce-4c07-a9c0-a417674b848b`, is the ID of `nb_refresh_semantic_model` in the development workspace: its rule is in `deploy/parameter.yml`.
+
+### Quality tables in gold (step 10.3, D98)
+
+Development workspace, 2026-12-22: deployment from the branch with `check_result`, `work_book_link` and their procedures, then a run of `pl_load_gold`. Rows read in the SQL editor of `wh_gold`:
+
+| Table | Rows | Expected |
+| --- | --- | --- |
+| `check_result` | 44 | 44 results per run (phase 8) |
+| `work_book_link` | 202 | 202 pairs after D70 (phase 7) |
