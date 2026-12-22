@@ -713,3 +713,27 @@ Run of `pl_load_gold` after the deployment, default parameters (Notebook activit
 - The refresh synced 15 tables, all `Success`, in 1.8 s (`tables by status: {'Success': 15}`): 6 tables of `dbo` read by gold plus `pg_books`, `pg_book_authors`, `work_book_links`, 5 tables of `staging` and 2 of `quality`. The notebook now fails on an empty list: not triggered.
 - `pl_load_gold` still refers to `nb_refresh_silver_endpoint` by its logical ID, so the new rule of `deploy/parameter.yml` replaced nothing yet.
 - The deployment kept the schedule of `pl_load_all`: `deploy/schedule.py --env dev --disable` after it said `updated` with the same ID `03160497-ea63-429b-9574-f7ef16ff2958` (start `2026-12-22T09:50:00`, Monday `03:00` UTC, turned off).
+
+### First run of `pl_load_all` in the main workspace
+
+Main workspace, 2026-12-22, after the merge of phase 9 and `fab deploy` from `main`. Run started by hand, default parameters (Notebook activity outputs and logs, times UTC):
+
+| Activity | Start | End | Duration |
+|---|---|---|---|
+| `bronze_openlibrary` | 09:55:56 | 09:56:21 | 33 s, exit value `false` |
+| `bronze_gutenberg` | 09:55:56 | 09:56:09 | 18 s |
+| `new_openlibrary_dump` | | | false branch, output `{}` |
+| `silver_gutenberg` | 09:56:17 | 09:57:16 | 62 s |
+| `silver_linking` | 09:57:22 | 10:05:35 | 514 s |
+| `pl_load_gold`: `quality_silver` | 10:06:03 | 10:07:23 | 92 s |
+| `pl_load_gold`: `refresh_silver_endpoint` | 10:07:39 | 10:07:56 | 32 s |
+| `pl_load_gold`: `load_gold` | | | 10 s |
+
+- Whole run: about 12 minutes, as in the development workspace with no new Open Library dump.
+- The notebook IDs in the monitoring links are those of the main workspace, not of the development one: the rules of `deploy/parameter.yml` and the logical ID of `nb_refresh_silver_endpoint` were replaced.
+- Checks: `accept_row_changes = False` passed from the parent; 44 results, 43 passed, 1 warning (`ol_work_authors_born_before_work`, 2 rows), 0 in error. Rows equal to the last good run of 2026-12-21: 506 works, 469 authors, 557 work-author pairs, 154 ratings, 2059 reading log rows, 78518 books, 109121 book-author pairs, 202 links, the same as in the development workspace. Open Library snapshot 22 days old (limit 45), Gutenberg 44 days (limit 90).
+- Refresh: workspace `literary-data-platform-prod`, 15 tables `Success` in 2.8 s.
+
+### Schedule in the main workspace
+
+`python deploy/schedule.py --env main --enable`, 2026-12-22: schedule `08f2a8a9-57d4-4a76-a6a1-3eabb5e28cf9` created, enabled, Weekly, Monday `03:00` UTC, start `2026-12-22T10:25:00`, end `2027-02-06T00:00:00`. First scheduled run expected on Monday 2026-12-28 at 03:00 UTC.
