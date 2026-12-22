@@ -34,6 +34,8 @@ find_replace:
 # nb_refresh_silver_endpoint (D86) was added by hand with its logical ID, which
 # fabric-cicd replaces on its own; its rule below takes effect from the next
 # `fab export`, which writes the ID of the development workspace instead.
+# nb_refresh_semantic_model (D97, step 10.2) was also added by hand with its
+# logical ID; its rule is added once its ID in the development workspace is known.
 
   # nb_quality_silver, run by the Notebook activity.
   - find_value: "4ed1dcd2-745d-4502-b338-48a413ba76da"

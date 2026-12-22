@@ -82,6 +82,29 @@
                         }
                     }
                 }
+            },
+            {
+                "name": "refresh_semantic_model",
+                "type": "TridentNotebook",
+                "dependsOn": [
+                    {
+                        "activity": "load_gold",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "timeout": "0.00:15:00",
+                    "retry": 1,
+                    "retryIntervalInSeconds": 300,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "typeProperties": {
+                    "notebookId": "78ea535a-f0e0-402a-92ae-f17c7c130d69",
+                    "workspaceId": "16835d1c-c0af-4ac3-acbd-8338d6304cf7"
+                }
             }
         ],
         "parameters": {
