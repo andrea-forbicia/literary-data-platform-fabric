@@ -84,7 +84,7 @@ flowchart LR
     end
 
     subgraph GOLDP["pl_load_gold"]
-        QS["quality_silver"] --> REF["refresh_silver_endpoint (D86)"] --> SP["load_gold<br/>usp_load_gold"]
+        QS["quality_silver"] --> REF["refresh_silver_endpoint (D86)"] --> SP["load_gold<br/>usp_load_gold"] --> SMR["refresh_semantic_model (D96, D97)"]
     end
 
     INV -->|"waits; passes accept_row_changes (D88)"| QS
@@ -113,7 +113,7 @@ The repository is the only source of the Fabric items (D11). `fab deploy` (Fabri
 | Variable library | `fab export` (the output folder must exist) | The variables and the value sets; the active one is the set named like the target environment (`dev`, `main`), otherwise the default set (D15) | The active value set is not in the definition. A pure Python notebook reads it with `notebookutils.variableLibrary`. Tried in step 3.7. |
 | Data pipeline | `fab export` | The activities; pipelines that call other pipelines are published in dependency order. The IDs of the notebooks, of the Warehouse and of the workspace, and the SQL endpoint of the Warehouse, are replaced by `deploy/parameter.yml` | The export writes `logicalId` as all zeros: give it a new GUID. Tried in step 8.6 with `pl_load_gold`. A child pipeline is referred to by its logical ID (D84), tried in step 9.1. The schedule is not published: `deploy/schedule.py` applies it (D91). |
 | Activator | `fab export` | The rule and its event source; recipient and tenant ID come from environment variables, workspace and pipeline IDs from `deploy/parameter.yml` (D90) | After an export, put the placeholders back in place of the real address and tenant ID. Tried in step 9.4. |
-| Semantic model | `fab export` | The model definition, without data | Connections can be bound per environment in `deploy/parameter.yml`. Not tried yet (phase 10). |
+| Semantic model | `fab export` | The model definition (TMDL), without data; the SQL endpoint and the ID of `wh_gold` in its expression are replaced by `deploy/parameter.yml` | The export writes the endpoint host in upper or lower case: one rule for each. The setting of automatic updates is not in the definition: turned off by hand (D96). Tried in steps 10.1 and 10.2. |
 | Report | `fab export` | The report; a reference to a model of the repository is rewritten to the model of the target workspace | Not tried yet (phase 10). |
 
 What a deployment never does: copy data, remove items that are not in the repository (`unpublish.skip: true`), or run anything. Publish order: variable library, Warehouse, lakehouses, notebooks, semantic model, report, pipelines, Activator.

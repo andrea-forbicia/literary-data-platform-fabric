@@ -773,4 +773,5 @@ Development workspace, 2026-12-22, activity `refresh_semantic_model` of `pl_load
 - The status values follow the enhanced refresh API of Power BI, as assumed in the notebook: `Unknown` while the request runs, `Completed` at the end.
 - The 15.6 s of the notebook include the request and the 5 s polling interval: the refresh itself is about a third of it.
 - Automatic updates were turned off before the deployment from the branch and were still off after it: a `fab deploy` of the model does not turn them back on.
+- `fab export` of `sm_literary` after the setting was turned off: `definition.pbism` still has empty `settings`, and the only change in the model files is the host of the SQL endpoint in `expressions.tmdl`, now in lower case (the deployed model got it from `$items.Warehouse.wh_gold.$sqlendpoint`). The setting is not in the definition (D96).
 - The notebook ID in the monitoring link, `3f64522c-b8ce-4c07-a9c0-a417674b848b`, is the ID of `nb_refresh_semantic_model` in the development workspace: its rule is in `deploy/parameter.yml`.

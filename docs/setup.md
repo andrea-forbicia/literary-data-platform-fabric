@@ -186,13 +186,15 @@ Optional: `nb_test_normalize` tests the text rules of the linking (`normalize_ti
 
 ## 10. Check silver and load gold
 
-The pipeline `pl_load_gold` runs the quality checks of `nb_quality_silver`, refreshes the SQL analytics endpoint of `lh_silver` with `nb_refresh_silver_endpoint` (D86), because the endpoint can lag behind a Spark write, and then runs the stored procedure `usp_load_gold`, which loads the star schema of `wh_gold` from silver (`docs/data-model.md`). Gold is loaded only if no blocking check fails (D79). Steps 8 and 9 must be complete first. The deployment has already created the pipeline, and the tables, views and procedures of the Warehouse.
+The pipeline `pl_load_gold` runs the quality checks of `nb_quality_silver`, refreshes the SQL analytics endpoint of `lh_silver` with `nb_refresh_silver_endpoint` (D86), because the endpoint can lag behind a Spark write, then runs the stored procedure `usp_load_gold`, which loads the star schema of `wh_gold` from silver (`docs/data-model.md`), and at the end refreshes the Direct Lake semantic model `sm_literary` with `nb_refresh_semantic_model` (D96, D97). Gold is loaded only if no blocking check fails (D79). Steps 8 and 9 must be complete first. The deployment has already created the pipeline, and the tables, views and procedures of the Warehouse.
 
-1. Open the folder `orchestration` and run `pl_load_gold` with the default parameter `accept_row_changes = false`. All three activities must end as succeeded. The first run of the checks has nothing to compare the rows with, and passes; its counts become the reference of the next runs.
+1. Turn off the automatic updates of the semantic model, once per workspace: in the folder `report`, open the settings of `sm_literary` (the `...` menu of the item, then Settings), section Refresh, and turn off **Keep your Direct Lake data up to date** (D96). The setting is not part of the model definition, so the deployment cannot set it; a later `fab deploy` leaves it off (tried on 2026-12-22). With the setting on, the model could be reframed in the middle of a load of gold.
 
-2. Read the answers, for example `SELECT * FROM dbo.vw_q3_reads_by_availability;`. The counts of the original account are in `docs/metrics.md`.
+2. Open the folder `orchestration` and run `pl_load_gold` with the default parameter `accept_row_changes = false`. All four activities must end as succeeded; the last one, `refresh_semantic_model`, logs `Refresh ended with status Completed`. The first run of the checks has nothing to compare the rows with, and passes; its counts become the reference of the next runs.
 
-If the checks fail, the refresh and the procedure are not run and gold keeps the data of the last good load. The reason is in the log of the notebook and in `lh_silver.quality.check_results`:
+3. Read the answers, for example `SELECT * FROM dbo.vw_q3_reads_by_availability;`. The counts of the original account are in `docs/metrics.md`.
+
+If the checks fail, the two refreshes and the procedure are not run: gold keeps the data of the last good load, and the report shows it. The reason is in the log of the notebook and in `lh_silver.quality.check_results`:
 
 ```sql
 SELECT check_name, table_name, severity, status, wrong_rows, error

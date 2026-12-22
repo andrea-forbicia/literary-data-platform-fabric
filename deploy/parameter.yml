@@ -150,10 +150,18 @@ find_replace:
 # DatabaseQuery expression points Direct Lake to wh_gold with
 # Sql.Database("<SQL endpoint>", "<Warehouse ID>"). The export writes the host
 # of the endpoint in upper case: the replacement is case-sensitive, so the rule
-# of the pipelines above (lower case) would not match it.
+# of the pipelines above (lower case) would not match it. An export of the
+# deployed model writes it in lower case instead (step 10.2): one rule per case,
+# both limited to the semantic model.
 
   # SQL endpoint of wh_gold, as written by the export of the semantic model.
   - find_value: "XE5MPVXTGKVEFLEMTSTEW5QCPM-DROYGFVPYDBUVLF5QM4NMMCM64.datawarehouse.fabric.microsoft.com"
+    replace_value:
+      _ALL_: "$items.Warehouse.wh_gold.$sqlendpoint"
+    item_type: "SemanticModel"
+
+  # SQL endpoint of wh_gold, as written by the export of the deployed semantic model.
+  - find_value: "xe5mpvxtgkveflemtstew5qcpm-droygfvpydbuvlf5qm4nmmcm64.datawarehouse.fabric.microsoft.com"
     replace_value:
       _ALL_: "$items.Warehouse.wh_gold.$sqlendpoint"
     item_type: "SemanticModel"

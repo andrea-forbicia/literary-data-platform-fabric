@@ -144,7 +144,7 @@ The order is that of a real data project: first understand what is needed and wh
 ## Phase 10 - Semantic model and report
 
 - [x] 10.1 `sm_literary` semantic model in Direct Lake: relationships and DAX measures.
-- [ ] 10.2 Decide how the model is refreshed at the end of the pipeline.
+- [x] 10.2 Decide how the model is refreshed at the end of the pipeline.
 - [ ] 10.3 Report with two or three pages that answer the questions of step 1.1, plus one on data and matching quality.
 - [ ] 10.4 Compare the numbers in the report with the SQL queries of step 7.7.
 - [ ] 10.5 Documentation: list of the measures, screenshots and note in `docs/learning/phase-10.md`.
