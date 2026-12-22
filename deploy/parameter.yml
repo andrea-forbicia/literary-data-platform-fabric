@@ -111,8 +111,8 @@ find_replace:
 # event source stores the workspace, the tenant and the ID of pl_load_all; its
 # email action stores the recipient. The tenant and the recipient are not in the
 # repository: placeholders, replaced from environment variables set before
-# `fab deploy` (docs/setup.md). An unset variable is not an error: fabric-cicd
-# keeps the text $ENV:..., so check that both are set.
+# `fab deploy` (docs/setup.md). An unset variable stops the deployment before
+# anything is published (validation of the parameter file in fabric-cicd 1.5.0).
 
   # pl_load_all, the pipeline whose failed runs raise the alert.
   - find_value: "9ec052fd-9cc6-4378-ac5a-5aeaa7c64ca1"

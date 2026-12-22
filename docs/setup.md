@@ -74,7 +74,7 @@ $env:LDP_ALERT_EMAIL = "<address that receives the failure alert>"
 $env:LDP_TENANT_ID = "<ID of your Microsoft Entra tenant>"
 ```
 
-`fab auth status` shows the tenant ID of the account you signed in with. An unset variable does not stop the deployment: the alert is published with the text `$ENV:LDP_ALERT_EMAIL` or `$ENV:LDP_TENANT_ID` and never reaches anyone. Check both before deploying:
+`fab auth status` shows the tenant ID of the account you signed in with. An unset variable stops the deployment before anything is published, with the error `Environment variable reference '$ENV:...' could not be resolved`. The variables live only in the terminal where they are set: set them again in every new terminal. Check both before deploying:
 
 ```powershell
 $env:LDP_ALERT_EMAIL; $env:LDP_TENANT_ID
