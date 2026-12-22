@@ -1,0 +1,72 @@
+table fact_rating
+	lineageTag: 2636a074-ffda-4987-9e44-8c21dfde1bfa
+	sourceLineageTag: [dbo].[fact_rating]
+
+	measure Ratings = COUNTROWS ( fact_rating )
+		formatString: 0
+		lineageTag: f1df26a1-cae5-46a1-ada0-3a74dd95db18
+
+		changedProperty = Name
+
+	measure 'Rated works' = DISTINCTCOUNT ( fact_rating[work_sk] )
+		formatString: 0
+		lineageTag: 87832240-c4e2-451e-a0d5-273c3c6cf3d0
+
+		changedProperty = Name
+
+	measure 'Average rating' = AVERAGE ( fact_rating[rating] )
+		formatString: 0.00
+		lineageTag: 6223c8a0-6bc1-4841-9475-07eb4998cdb9
+
+		changedProperty = Name
+
+		changedProperty = FormatString
+
+	column work_sk
+		dataType: int64
+		isHidden
+		formatString: 0
+		sourceProviderType: bigint
+		lineageTag: 76b66877-892f-451b-8adf-89a1251d3fac
+		sourceLineageTag: work_sk
+		summarizeBy: none
+		sourceColumn: work_sk
+
+		changedProperty = IsHidden
+
+		annotation SummarizationSetBy = Automatic
+
+	column date_sk
+		dataType: int64
+		isHidden
+		formatString: 0
+		sourceProviderType: int
+		lineageTag: f9b394b7-c844-4453-9544-3a540da96416
+		sourceLineageTag: date_sk
+		summarizeBy: none
+		sourceColumn: date_sk
+
+		changedProperty = IsHidden
+
+		annotation SummarizationSetBy = Automatic
+
+	column rating
+		dataType: int64
+		formatString: 0
+		sourceProviderType: int
+		lineageTag: f094e92a-6554-4845-ba3e-d6766a73bc85
+		sourceLineageTag: rating
+		summarizeBy: sum
+		sourceColumn: rating
+
+		annotation SummarizationSetBy = Automatic
+
+	partition fact_rating = entity
+		mode: directLake
+		source
+			entityName: fact_rating
+			schemaName: dbo
+			expressionSource: DatabaseQuery
+
+	annotation PBI_ResultType = Table
+

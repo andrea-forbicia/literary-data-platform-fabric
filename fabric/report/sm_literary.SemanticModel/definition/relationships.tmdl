@@ -1,0 +1,25 @@
+relationship f86c9f25-0439-4719-0740-5ecb1855bc3e
+	fromColumn: fact_reading_log.work_sk
+	toColumn: dim_work.work_sk
+
+relationship 4c91ad9b-d152-d9fd-aa1e-b5833a63e53d
+	fromColumn: fact_reading_log.date_sk
+	toColumn: dim_date.date_sk
+
+relationship 96bda304-acd7-cdad-e4fa-bb5ae67d8ce6
+	fromColumn: fact_rating.work_sk
+	toColumn: dim_work.work_sk
+
+relationship f15ac607-9382-b789-c7da-3a2ef5dc91d0
+	fromColumn: fact_rating.date_sk
+	toColumn: dim_date.date_sk
+
+relationship a85179e0-2c63-927d-26ae-fb86a859f6e9
+	fromColumn: bridge_work_author.author_sk
+	toColumn: dim_author.author_sk
+
+relationship 2a713f31-515e-e92a-9263-635b92e6759c
+	crossFilteringBehavior: bothDirections
+	fromColumn: bridge_work_author.work_sk
+	toColumn: dim_work.work_sk
+

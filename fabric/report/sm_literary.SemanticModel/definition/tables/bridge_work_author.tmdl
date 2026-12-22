@@ -1,0 +1,44 @@
+table bridge_work_author
+	isHidden
+	lineageTag: 8f11df73-f5c5-420e-bce7-7b57c35c5b02
+	sourceLineageTag: [dbo].[bridge_work_author]
+
+	column work_sk
+		dataType: int64
+		isHidden
+		formatString: 0
+		sourceProviderType: bigint
+		lineageTag: 75664b9e-a2df-45ee-923f-99ddb08c8acb
+		sourceLineageTag: work_sk
+		summarizeBy: none
+		sourceColumn: work_sk
+
+		changedProperty = IsHidden
+
+		annotation SummarizationSetBy = Automatic
+
+	column author_sk
+		dataType: int64
+		isHidden
+		formatString: 0
+		sourceProviderType: bigint
+		lineageTag: 0ee75c3a-c6f2-4903-ab23-1770f2d30451
+		sourceLineageTag: author_sk
+		summarizeBy: none
+		sourceColumn: author_sk
+
+		changedProperty = IsHidden
+
+		annotation SummarizationSetBy = Automatic
+
+	partition bridge_work_author = entity
+		mode: directLake
+		source
+			entityName: bridge_work_author
+			schemaName: dbo
+			expressionSource: DatabaseQuery
+
+	changedProperty = IsHidden
+
+	annotation PBI_ResultType = Table
+

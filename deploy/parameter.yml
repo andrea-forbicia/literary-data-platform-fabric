@@ -137,3 +137,21 @@ find_replace:
     replace_value:
       _ALL_: "$ENV:LDP_ALERT_EMAIL"
     item_type: "Reflex"
+
+# sm_literary (D92 to D95), exported from the development workspace. Its
+# DatabaseQuery expression points Direct Lake to wh_gold with
+# Sql.Database("<SQL endpoint>", "<Warehouse ID>"). The export writes the host
+# of the endpoint in upper case: the replacement is case-sensitive, so the rule
+# of the pipelines above (lower case) would not match it.
+
+  # SQL endpoint of wh_gold, as written by the export of the semantic model.
+  - find_value: "XE5MPVXTGKVEFLEMTSTEW5QCPM-DROYGFVPYDBUVLF5QM4NMMCM64.datawarehouse.fabric.microsoft.com"
+    replace_value:
+      _ALL_: "$items.Warehouse.wh_gold.$sqlendpoint"
+    item_type: "SemanticModel"
+
+  # wh_gold, the database of the expression.
+  - find_value: "6e5c1f49-b46f-441c-8303-80811deb54fe"
+    replace_value:
+      _ALL_: "$items.Warehouse.wh_gold.$id"
+    item_type: "SemanticModel"

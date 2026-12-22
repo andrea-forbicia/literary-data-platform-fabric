@@ -1,0 +1,78 @@
+table fact_reading_log
+	lineageTag: 0e340cf4-dc77-4c70-a4ee-25e5b624aa82
+	sourceLineageTag: [dbo].[fact_reading_log]
+
+	measure 'Read entries' = CALCULATE ( COUNTROWS ( fact_reading_log ), fact_reading_log[shelf] = "Already Read" )
+		formatString: 0
+		lineageTag: edf61ca8-0ed0-4b66-9246-1f1d295a7b82
+
+		changedProperty = Name
+
+	measure 'Works read' = CALCULATE ( DISTINCTCOUNT ( fact_reading_log[work_sk] ), fact_reading_log[shelf] = "Already Read" )
+		formatString: 0
+		lineageTag: cd18e9be-3399-440e-8ca9-301e277fb064
+
+		changedProperty = Name
+
+	measure 'Average reads per work' = AVERAGEX ( FILTER ( VALUES ( dim_work[work_sk] ), dim_work[work_sk] <> -1 ), COALESCE ( [Read entries], 0 ) )
+		formatString: 0.00
+		lineageTag: d674ed1c-8e2d-40a9-afcc-e97dbf85889a
+
+		changedProperty = Name
+
+		changedProperty = FormatString
+
+	measure 'Median reads per work' = MEDIANX ( FILTER ( VALUES ( dim_work[work_sk] ), dim_work[work_sk] <> -1 ), COALESCE ( [Read entries], 0 ) )
+		lineageTag: 8f77b347-9eec-4e0c-846e-2b38e9675eb5
+
+		changedProperty = Name
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column work_sk
+		dataType: int64
+		isHidden
+		formatString: 0
+		sourceProviderType: bigint
+		lineageTag: e3a47844-b87e-43cf-ac57-db8a83017660
+		sourceLineageTag: work_sk
+		summarizeBy: none
+		sourceColumn: work_sk
+
+		changedProperty = IsHidden
+
+		annotation SummarizationSetBy = Automatic
+
+	column date_sk
+		dataType: int64
+		isHidden
+		formatString: 0
+		sourceProviderType: int
+		lineageTag: 825aad3e-8a3f-41df-b8f3-be800efb6724
+		sourceLineageTag: date_sk
+		summarizeBy: none
+		sourceColumn: date_sk
+
+		changedProperty = IsHidden
+
+		annotation SummarizationSetBy = Automatic
+
+	column shelf
+		dataType: string
+		sourceProviderType: varchar(50)
+		lineageTag: 5a968514-1722-4749-a8bd-5e65db7e0f16
+		sourceLineageTag: shelf
+		summarizeBy: none
+		sourceColumn: shelf
+
+		annotation SummarizationSetBy = Automatic
+
+	partition fact_reading_log = entity
+		mode: directLake
+		source
+			entityName: fact_reading_log
+			schemaName: dbo
+			expressionSource: DatabaseQuery
+
+	annotation PBI_ResultType = Table
+
