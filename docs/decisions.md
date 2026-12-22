@@ -1245,3 +1245,17 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - The rules of `docs/data-model.md` for works with several authors hold by themselves: by author, the events of a work count for each of its authors; the total row has no author filter and counts every event once.
   - There is one bidirectional path and `dim_date` does not touch the bridge, so the model has no ambiguous path. A second bidirectional relationship must be checked against this one.
   - A bidirectional relationship costs some query performance: not measurable on the sample, to be looked at in phase 11 if needed.
+
+## D96. `sm_literary` is reframed explicitly at the end of `pl_load_gold`, with automatic updates off
+
+- **Status:** accepted (step 10.2, 2026-12-22)
+- **Context:** a refresh of a Direct Lake model copies only metadata (framing): it points every table of the model to the latest version of its Delta table, and queries then see the data as of that framing. The model setting "Keep your Direct Lake data up to date" (automatic updates, on by default, Refresh section of the model settings) reframes the model whenever Delta changes are detected, table by table. `usp_load_gold` loads all of gold in one transaction (D67), but the Delta logs of the Warehouse tables reach OneLake table by table, so an automatic framing during the load may see some tables new and others old. The page "Direct Lake overview" of Microsoft Learn (updated 2026-12-17) recommends leaving automatic updates on in general, and names disabling them to let an ETL process complete "before exposing any new data".
+- **Decision:** automatic updates of `sm_literary` are turned off, and `pl_load_gold` reframes the model as its last step, only after `load_gold` succeeded. How the refresh is called (pipeline activity or notebook) is decided in D97.
+- **Alternatives considered:**
+  - *Automatic updates on (the default).* Nothing to build and the model follows gold by itself, but the moment of the framing is not controlled, a failure of the framing is not in the pipeline nor covered by the alert of D89, and after a non-recoverable error automatic updates stay suspended until an on-demand refresh.
+- **Consequences:**
+  - The report always shows a gold that passed the checks and loaded in full: when a blocking check or the load fails, the refresh does not run and the report keeps the last good frame.
+  - The refresh is visible in the run of the pipeline and a failure fails `pl_load_all`, so the alert of D89 covers it.
+  - The pages read do not say whether the setting is stored in the model definition (TMDL) or can be set through an API: after the change it is looked for in a new `fab export`; if it is not there, turning it off is a manual step in `docs/setup.md` for every new account.
+  - After every framing the first queries of the report reload the columns from OneLake, so they are slower: measured in step 10.3.
+  - A gold loaded by hand (the stored procedure run alone) is not shown in the report until a refresh.
