@@ -19,4 +19,6 @@ ref table dim_work
 ref table bridge_work_author
 ref table fact_rating
 ref table fact_reading_log
+ref table check_result
+ref table work_book_link
 

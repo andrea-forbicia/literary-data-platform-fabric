@@ -1,6 +1,6 @@
 expression DatabaseQuery =
 		let
-		    database = Sql.Database("xe5mpvxtgkveflemtstew5qcpm-droygfvpydbuvlf5qm4nmmcm64.datawarehouse.fabric.microsoft.com", "6e5c1f49-b46f-441c-8303-80811deb54fe")
+		    database = Sql.Database("XE5MPVXTGKVEFLEMTSTEW5QCPM-DROYGFVPYDBUVLF5QM4NMMCM64.datawarehouse.fabric.microsoft.com", "6e5c1f49-b46f-441c-8303-80811deb54fe")
 		in
 		    database
 	lineageTag: 044d0280-7281-4dae-bbb8-5b1059996ca5

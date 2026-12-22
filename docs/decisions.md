@@ -1284,6 +1284,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - *The whole history of the checks in gold instead of the last run.* It would show the trend over runs, but it needs DAX to pick the latest run in every visual, and on the sample there are only a few runs to compare.
 - **Consequences:**
   - One model and one report, all in Direct Lake. The copy uses the cross-database queries of the Warehouse, already used to read silver.
+  - In `sm_literary` (2026-12-22): relationship `work_book_link[work_sk]` to `dim_work[work_sk]`, many-to-one in one direction, so a filter on a decade or an author reaches the pairs through `dim_work` (and through the bridge of D95). Six measures: `Checks`, `Checks passed`, `Checks not passed`, `Last check run` on `check_result`; `Matched pairs`, `Average match score` on `work_book_link`.
   - Gold holds two operational tables beside the star schema; the log of the checks exists in two places, silver being the reference.
   - The page shows the checks of the run before the last successful load: a run stopped by a blocking check never reaches gold, so the failures are seen in the log of silver and in the alert of D89, not in the report. A load run by hand after a blocked run would show the failures of that run.
   - The last run is the one with the latest `checked_at`, which in `pl_load_gold` is the run of `quality_silver` just before `load_gold`.

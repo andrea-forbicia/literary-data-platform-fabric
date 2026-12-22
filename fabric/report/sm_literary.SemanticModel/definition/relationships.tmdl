@@ -23,3 +23,7 @@ relationship 2a713f31-515e-e92a-9263-635b92e6759c
 	fromColumn: bridge_work_author.work_sk
 	toColumn: dim_work.work_sk
 
+relationship 77bc6d49-bed7-77e4-1db7-c8afe234fa2c
+	fromColumn: work_book_link.work_sk
+	toColumn: dim_work.work_sk
+

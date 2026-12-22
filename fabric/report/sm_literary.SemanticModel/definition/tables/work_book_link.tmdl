@@ -1,0 +1,73 @@
+table work_book_link
+	lineageTag: 625902c2-a03f-4313-831d-c7bff0f04383
+	sourceLineageTag: [dbo].[work_book_link]
+
+	measure 'Matched pairs' = COUNTROWS ( work_book_link )
+		formatString: 0
+		lineageTag: dafab36a-e9ac-4fc0-9bad-e731ea67ac45
+
+		changedProperty = Name
+
+	measure 'Average match score' = AVERAGE ( work_book_link[score] )
+		lineageTag: ac4f6151-ccb6-4862-8ad2-10d98d13ef3b
+
+		changedProperty = Name
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column work_sk
+		dataType: int64
+		isHidden
+		formatString: 0
+		sourceProviderType: bigint
+		lineageTag: a6604574-ca0a-4fe1-9503-722c5d1bb53a
+		sourceLineageTag: work_sk
+		summarizeBy: none
+		sourceColumn: work_sk
+
+		changedProperty = IsHidden
+
+		annotation SummarizationSetBy = Automatic
+
+	column ebook_id
+		dataType: int64
+		formatString: 0
+		sourceProviderType: int
+		lineageTag: 977d6ba1-08e8-41a8-96e5-8a651efca434
+		sourceLineageTag: ebook_id
+		summarizeBy: sum
+		sourceColumn: ebook_id
+
+		annotation SummarizationSetBy = Automatic
+
+	column score
+		dataType: double
+		sourceProviderType: float
+		lineageTag: 75463c95-0e20-4f26-9ddf-4f1265d10cef
+		sourceLineageTag: score
+		summarizeBy: sum
+		sourceColumn: score
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column match_rule
+		dataType: string
+		sourceProviderType: varchar(200)
+		lineageTag: 4cc52d3e-03d7-4c85-91d2-6fc1a3771b7b
+		sourceLineageTag: match_rule
+		summarizeBy: none
+		sourceColumn: match_rule
+
+		annotation SummarizationSetBy = Automatic
+
+	partition work_book_link = entity
+		mode: directLake
+		source
+			entityName: work_book_link
+			schemaName: dbo
+			expressionSource: DatabaseQuery
+
+	annotation PBI_ResultType = Table
+

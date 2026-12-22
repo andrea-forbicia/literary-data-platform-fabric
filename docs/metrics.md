@@ -784,3 +784,14 @@ Development workspace, 2026-12-22: deployment from the branch with `check_result
 | --- | --- | --- |
 | `check_result` | 44 | 44 results per run (phase 8) |
 | `work_book_link` | 202 | 202 pairs after D70 (phase 7) |
+
+Measures of the quality page in `sm_literary` after the two tables, their relationship and six measures were added in the web editor (2026-12-22, DAX query with the REST API `executeQueries`, development workspace):
+
+| Measure | Value | Check |
+| --- | --- | --- |
+| `Checks` | 44 | as `check_result` |
+| `Checks passed` / `Checks not passed` | 43 / 1 | the known warning of phase 8 (2 pairs whose author is born after the work) |
+| `Last check run` | 2026-12-22 13:57:48 UTC | run of `quality_silver` before the load |
+| `Matched pairs` | 202 | as `work_book_link` |
+| `Average match score` | 0.987 | - |
+| `Works on Gutenberg` | 183 | 202 pairs link 183 works, as `Share on Gutenberg` in step 10.1 |
