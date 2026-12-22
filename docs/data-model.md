@@ -126,6 +126,7 @@ erDiagram
     dim_date ||--o{ fact_reading_log : "on"
     dim_work ||--o{ bridge_work_author : "has"
     dim_author ||--o{ bridge_work_author : "writes"
+    dim_work ||--o{ work_book_link : "matched in"
 
     dim_work {
         bigint work_sk PK
@@ -162,7 +163,15 @@ erDiagram
         int date_sk FK
         string shelf
     }
+    work_book_link {
+        bigint work_sk FK
+        int ebook_id
+        float score
+        string match_rule
+    }
 ```
+
+Beside the star schema, gold holds two tables for the quality page of the report (D98): `work_book_link`, one row per pair matched in phase 6 with the surrogate key of its work, and `check_result`, the results of the last run of the checks (the columns of `lh_silver.quality.check_results`, see Quality checks), which has no relationship.
 
 ### Grain
 
@@ -191,6 +200,7 @@ The grain is the single event, not a daily count (D4 in `docs/decisions.md`). Th
 | `dim_work`, `dim_author` | MERGE on the source key, deleting the rows no longer in silver, except the "Unknown" row (D65 to D67) | The surrogate keys must not change between runs |
 | `dim_date` | Insert of the missing days, for the whole years of the events (D68) | A date never changes |
 | `bridge_work_author`, `fact_rating`, `fact_reading_log` | Emptied and reloaded from silver | The events have no key, and silver always holds all of them |
+| `work_book_link`, `check_result` | Emptied and reloaded from silver: all the pairs, and the results of the last run of the checks (D98) | Silver rewrites the pairs at every run (D59), and only the last run is shown |
 
 The views `vw_q1_...` to `vw_q4_...` hold the answers to the questions in SQL (D69).
 
@@ -270,4 +280,4 @@ The severity follows the cause (D73). **Blocking**: only an error of ours can pr
 
 ### Second line in gold
 
-The procedures of `wh_gold` do not rely on the checks: each one stops with an error from 50001 to 50007 when the silver table it reads is empty, and `usp_load_gold` rolls back the whole load (D67). This also protects gold when the procedure is run outside the pipeline.
+The procedures of `wh_gold` do not rely on the checks: each one stops with an error from 50001 to 50009 when the silver table it reads is empty, and `usp_load_gold` rolls back the whole load (D67). This also protects gold when the procedure is run outside the pipeline.
