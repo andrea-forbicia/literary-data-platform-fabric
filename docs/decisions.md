@@ -1107,6 +1107,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - No connection and no credential outside the repository: the project stays reproducible with `fab deploy` alone.
   - One more Notebook activity, with the start of its session, in every run of `pl_load_gold`.
   - The notebook can fail the run when a table does not sync, instead of letting gold load an old version.
+  - An empty list of tables also fails the run: the sync cannot be confirmed (review of phase 9; it was a warning before).
 
 ## D87. Timeout and retry set per activity
 
@@ -1192,3 +1193,4 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - The schedule is a step after every deployment to a new workspace, and on another account the end date in `deploy/schedules.json` follows its own trial.
   - Runs start with the identity of whoever created the schedule.
   - With UTC the local time of the run moves by an hour with daylight saving time: harmless for a weekly batch.
+  - Run on Monday between 02:55 and 03:00 UTC, the script sets the start after that day's 03:00, so the first run is the following Monday (review of phase 9).
