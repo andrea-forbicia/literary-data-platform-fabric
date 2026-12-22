@@ -697,3 +697,19 @@ Run started by the schedule (`fab job run-list`):
 - No new Open Library dump: the run skipped Open Library (D85), and its duration is in line with the run of step 9.3 (about 12 min 20 s).
 - No run started when the schedule was created or updated: the start time set by the script is always in the future (D91).
 - The schedule is left turned off in the development workspace. Not checked yet: whether a `fab deploy` of `pl_load_all` keeps the schedule.
+
+### Fixes of the review of phase 9
+
+Development workspace, 2026-12-22. The first `fab deploy` from the branch, in a terminal without `LDP_ALERT_EMAIL` and `LDP_TENANT_ID`, stopped at the validation of `deploy/parameter.yml` with `Environment variable reference '$ENV:LDP_TENANT_ID' could not be resolved` (and the same for `LDP_ALERT_EMAIL`), before publishing anything (D90 corrected). With both variables set, the deployment succeeded.
+
+Run of `pl_load_gold` after the deployment, default parameters (Notebook activity outputs, times UTC):
+
+| Activity | Start | End | Duration |
+|---|---|---|---|
+| `quality_silver` | 09:39:22 | 09:40:37 | 78 s |
+| `refresh_silver_endpoint` | 09:40:43 | 09:40:57 | 16 s |
+| `load_gold` | | | 8 s |
+
+- The refresh synced 15 tables, all `Success`, in 1.8 s (`tables by status: {'Success': 15}`): 6 tables of `dbo` read by gold plus `pg_books`, `pg_book_authors`, `work_book_links`, 5 tables of `staging` and 2 of `quality`. The notebook now fails on an empty list: not triggered.
+- `pl_load_gold` still refers to `nb_refresh_silver_endpoint` by its logical ID, so the new rule of `deploy/parameter.yml` replaced nothing yet.
+- The deployment kept the schedule of `pl_load_all`: `deploy/schedule.py --env dev --disable` after it said `updated` with the same ID `03160497-ea63-429b-9574-f7ef16ff2958` (start `2026-12-22T09:50:00`, Monday `03:00` UTC, turned off).

@@ -226,7 +226,7 @@ A large change in the number of rows made on purpose, such as a larger sample, i
    python deploy/schedule.py --env main --enable
    ```
 
-   The script creates the schedule, or updates the one that exists by its ID, and prints what Fabric stored. Running it again changes nothing and says `updated` with the same ID. It sets the start time five minutes after the moment it runs, because a start time in the past runs the pipeline at once: run on Monday between 02:55 and 03:00 UTC, the first run is the following Monday.
+   The script creates the schedule, or updates the one that exists by its ID, and prints what Fabric stored. A later `fab deploy` keeps the schedule (tried on 2026-12-22). Running it again changes nothing and says `updated` with the same ID. It sets the start time five minutes after the moment it runs, because a start time in the past runs the pipeline at once: run on Monday between 02:55 and 03:00 UTC, the first run is the following Monday.
 
    To check that the schedule starts the pipeline, put the next run a few minutes ahead (at least 6), then put the file configuration back:
 
@@ -281,5 +281,4 @@ The repository is the only source. Changes made in the Fabric portal come back t
 
 - A deployment of the **whole current repository to an empty workspace**. The main workspace was filled in two deployments: the lakehouses and the notebook first, when it was empty, then the variable library and the Warehouse table (2026-12-15, about 76 s). Both deployments worked and all four checks passed in both workspaces (value set `main` in the main one), but no single deployment has created everything at once. The stored procedures of `wh_gold` read `lh_silver`, and the Warehouse is published before the lakehouses: in an empty workspace `lh_silver` does not exist yet at that point, and it is not known whether the deployment accepts it (D64).
 - A deployment to a workspace of **another account**. The configuration has no account-specific value except the workspace names, but this path has only been tried with two workspaces of the same account.
-- Whether a **`fab deploy` of `pl_load_all` keeps its schedule**. The schedule was created after the last deployment to the development workspace (2026-12-22); to be checked at the first deployment that follows.
 - The **failure alert after a deployment**: the deployed `act_load_all_failure` was checked on an export, but no failed run has been sent through it since.

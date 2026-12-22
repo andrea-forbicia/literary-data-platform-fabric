@@ -1190,7 +1190,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
 - **Consequences:**
   - The script can be run any number of times: the item keeps one schedule with the configuration of the file. It refuses to choose when an item has more than one schedule (the API allows up to 20).
   - A schedule runs the pipeline with the default values of its parameters, so `force_openlibrary` and `accept_row_changes` stay `false` (D85, D88).
-  - The schedule is a step after every deployment to a new workspace, and on another account the end date in `deploy/schedules.json` follows its own trial.
+  - The schedule is a step after every deployment to a new workspace, and on another account the end date in `deploy/schedules.json` follows its own trial. A later `fab deploy` of the pipeline keeps the schedule (tried on 2026-12-22).
   - Runs start with the identity of whoever created the schedule.
   - With UTC the local time of the run moves by an hour with daylight saving time: harmless for a weekly batch.
   - Run on Monday between 02:55 and 03:00 UTC, the script sets the start after that day's 03:00, so the first run is the following Monday (review of phase 9).
