@@ -1,0 +1,9 @@
+{
+  "pl_load_all.DataPipeline": {
+    "type": "Weekly",
+    "weekdays": ["Monday"],
+    "times": ["03:00"],
+    "localTimeZoneId": "UTC",
+    "endDateTime": "2027-02-06T00:00:00"
+  }
+}

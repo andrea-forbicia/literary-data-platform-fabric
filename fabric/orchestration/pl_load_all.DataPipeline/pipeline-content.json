@@ -1,0 +1,188 @@
+{
+    "properties": {
+        "activities": [
+            {
+                "name": "bronze_openlibrary",
+                "type": "TridentNotebook",
+                "dependsOn": [],
+                "policy": {
+                    "timeout": "0.02:00:00",
+                    "retry": 0,
+                    "retryIntervalInSeconds": 30,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "typeProperties": {
+                    "notebookId": "9d4f2073-b4c8-41ef-8043-b2076f08247f",
+                    "workspaceId": "16835d1c-c0af-4ac3-acbd-8338d6304cf7"
+                }
+            },
+            {
+                "name": "bronze_gutenberg",
+                "type": "TridentNotebook",
+                "dependsOn": [],
+                "policy": {
+                    "timeout": "0.00:15:00",
+                    "retry": 1,
+                    "retryIntervalInSeconds": 300,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "typeProperties": {
+                    "notebookId": "6e9639b0-d03c-4cad-b084-4a2a7b6e6405",
+                    "workspaceId": "16835d1c-c0af-4ac3-acbd-8338d6304cf7"
+                }
+            },
+            {
+                "name": "silver_gutenberg",
+                "type": "TridentNotebook",
+                "dependsOn": [
+                    {
+                        "activity": "bronze_gutenberg",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "timeout": "0.00:15:00",
+                    "retry": 1,
+                    "retryIntervalInSeconds": 300,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "typeProperties": {
+                    "notebookId": "0052a284-a77b-4031-89cd-d6b94fcb3a7f",
+                    "workspaceId": "16835d1c-c0af-4ac3-acbd-8338d6304cf7"
+                }
+            },
+            {
+                "name": "silver_linking",
+                "type": "TridentNotebook",
+                "dependsOn": [
+                    {
+                        "activity": "new_openlibrary_dump",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    },
+                    {
+                        "activity": "silver_gutenberg",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "timeout": "0.00:30:00",
+                    "retry": 1,
+                    "retryIntervalInSeconds": 300,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "typeProperties": {
+                    "notebookId": "896a99fd-ea34-4eda-948d-0fb07dca8e53",
+                    "workspaceId": "16835d1c-c0af-4ac3-acbd-8338d6304cf7"
+                }
+            },
+            {
+                "name": "load_gold",
+                "type": "ExecutePipeline",
+                "dependsOn": [
+                    {
+                        "activity": "silver_linking",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "secureInput": false
+                },
+                "typeProperties": {
+                    "pipeline": {
+                        "referenceName": "0e8f7d7c-dbc5-428d-9216-077692fb140a",
+                        "type": "PipelineReference"
+                    },
+                    "waitOnCompletion": true,
+                    "parameters": {
+                        "accept_row_changes": {
+                            "value": "@pipeline().parameters.accept_row_changes",
+                            "type": "Expression"
+                        }
+                    }
+                }
+            },
+            {
+                "name": "new_openlibrary_dump",
+                "type": "IfCondition",
+                "dependsOn": [
+                    {
+                        "activity": "bronze_openlibrary",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "typeProperties": {
+                    "expression": {
+                        "value": "@or(equals(activity('bronze_openlibrary').output.result.exitValue, 'true'), pipeline().parameters.force_openlibrary)",
+                        "type": "Expression"
+                    },
+                    "ifFalseActivities": [],
+                    "ifTrueActivities": [
+                        {
+                            "name": "staging_openlibrary",
+                            "type": "TridentNotebook",
+                            "dependsOn": [],
+                            "policy": {
+                                "timeout": "0.00:30:00",
+                                "retry": 1,
+                                "retryIntervalInSeconds": 300,
+                                "secureOutput": false,
+                                "secureInput": false
+                            },
+                            "typeProperties": {
+                                "notebookId": "87c1108f-e43c-458d-af06-b4df16aa7d71",
+                                "workspaceId": "16835d1c-c0af-4ac3-acbd-8338d6304cf7"
+                            }
+                        },
+                        {
+                            "name": "silver_openlibrary",
+                            "type": "TridentNotebook",
+                            "dependsOn": [
+                                {
+                                    "activity": "staging_openlibrary",
+                                    "dependencyConditions": [
+                                        "Succeeded"
+                                    ]
+                                }
+                            ],
+                            "policy": {
+                                "timeout": "0.00:20:00",
+                                "retry": 1,
+                                "retryIntervalInSeconds": 300,
+                                "secureOutput": false,
+                                "secureInput": false
+                            },
+                            "typeProperties": {
+                                "notebookId": "169441cb-bbbb-4a8c-a0d1-058e95e9c753",
+                                "workspaceId": "16835d1c-c0af-4ac3-acbd-8338d6304cf7"
+                            }
+                        }
+                    ]
+                }
+            }
+        ],
+        "parameters": {
+            "force_openlibrary": {
+                "type": "bool",
+                "defaultValue": false
+            },
+            "accept_row_changes": {
+                "type": "bool",
+                "defaultValue": false
+            }
+        }
+    }
+}

@@ -11,6 +11,8 @@ core:
 # Without this flag the Warehouse is published as an empty shell.
 features:
   - enable_warehouse_definition_publish
+  # $ENV:<name> in deploy/parameter.yml takes the value of an environment variable (D90).
+  - enable_environment_variable_replacement
 
 # Never remove from a workspace the items that are not in the repository:
 # a lakehouse removed by mistake takes its data with it.

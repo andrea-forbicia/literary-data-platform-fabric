@@ -1018,3 +1018,179 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - A warning does not make the notebook fail, so it does not stop gold; it is read in `quality.check_results`.
   - A notebook that fails for any other reason, such as a lost Spark session, also stops gold: the safe side.
   - The refresh of the SQL analytics endpoint of `lh_silver` before gold (D6) is added between the two activities in step 9.3.
+
+## D80. A parent pipeline invokes `pl_load_gold` as a child
+
+- **Status:** accepted (step 9.1, 2026-12-21)
+- **Context:** `pl_load_gold` runs the quality checks and the gold load behind the gate of D79. Phase 9 must run the whole flow, bronze → silver → linking → checks → gold, and step 9.2 may give the two sources different schedules.
+- **Decision:** a new parent pipeline runs the bronze, silver and linking notebooks, then calls `pl_load_gold` with an *Invoke pipeline* activity that waits for the child to finish. `pl_load_gold` stays as it is, with the checks and the gold load.
+- **Alternatives considered:**
+  - *One flat pipeline.* The bronze, silver and linking activities would be added inside `pl_load_gold`. One graph is simpler to monitor and draw, and no parameter passes between pipelines, but gold could no longer be reloaded alone, and two schedules (step 9.2) would need the activities of gold to be repeated in two pipelines.
+- **Consequences:**
+  - Gold can still be reloaded alone by running `pl_load_gold`, with the gate of D79 unchanged.
+  - Two parent pipelines, one per source, can share the same child if step 9.2 chooses two schedules.
+  - Parameters such as `accept_row_changes` (step 9.3) pass from the parent to the child as pipeline parameters.
+  - A run is monitored on two levels: the parent and, inside it, the run of the child.
+  - The Invoke pipeline activity refers to the child by its ID, which may need a new rule in `deploy/parameter.yml`; checked at the first deployment.
+
+## D81. One Notebook activity per notebook
+
+- **Status:** accepted (step 9.1, 2026-12-21)
+- **Context:** the parent pipeline of D80 must run two Python notebooks for bronze (`nb_bronze_openlibrary`, `nb_bronze_gutenberg`) and four PySpark notebooks for silver and linking (`nb_staging_openlibrary`, `nb_silver_openlibrary`, `nb_silver_gutenberg`, `nb_silver_linking`), in the order of their inputs.
+- **Decision:** every notebook is a Notebook activity of the parent pipeline, and the order is given by the dependencies between the activities. Each activity has its own retry and timeout (step 9.3).
+- **Alternatives considered:**
+  - *An orchestrator notebook with `notebookutils.notebook.runMultiple`.* The pipeline would run one notebook, which runs the others as a DAG written as a Python dictionary, in one Spark session: faster to start and cheaper in capacity, and close to an Airflow DAG. The pipeline would show a single activity, so the state and duration of each step would be read only in the log of the orchestrator, retries and timeouts would be written in the dictionary, and it is not known whether it can run the Python notebooks of bronze together with the PySpark ones.
+- **Consequences:**
+  - The Monitoring hub shows the state and the duration of every notebook, and a failure names the notebook that failed.
+  - Each PySpark activity may start its own Spark session: the start-up time is measured in `docs/metrics.md`.
+  - The notebooks are referred to by their IDs in the pipeline, which may need new rules in `deploy/parameter.yml`, as for `pl_load_gold` (step 8.6).
+
+## D82. Each PySpark activity starts its own Spark session
+
+- **Status:** accepted (step 9.1, 2026-12-21)
+- **Context:** the parent pipeline of D80 runs four PySpark notebooks one after the other (D81). By default every Notebook activity starts its own Spark session; a pipeline can also let activities with the same session tag share one session, with high concurrency.
+- **Decision:** the activities keep the default: one Spark session each. No Spark setting of the workspace changes.
+- **Alternatives considered:**
+  - *One shared session (high concurrency for pipelines).* Only one start-up for the whole chain, so faster and cheaper, and a topic of the DP-700 exam. It probably needs a Spark setting of the workspace turned on, to be documented in `docs/setup.md`, and the notebooks share the memory of the session, so the DataFrames that `nb_silver_openlibrary` keeps cached would stay there for the next notebook.
+- **Consequences:**
+  - Each notebook runs in a clean session, as it does when run by hand.
+  - The start-up time of each session is measured in `docs/metrics.md`; the shared session can be measured against it in phase 11, with the full subset.
+
+## D83. The child pipeline is called with the legacy Invoke pipeline activity
+
+- **Status:** accepted (step 9.1, 2026-12-21)
+- **Context:** Fabric has two activities to call a pipeline from another (D80). The page "Invoke pipeline activity" of Microsoft Learn (updated 2026-05-07) describes them: *Invoke pipeline (Legacy)* calls only Fabric pipelines of the same workspace and is monitored only in the parent; *Invoke pipeline* also calls pipelines of other workspaces, of Azure Data Factory and of Synapse, monitors the child, and needs a connection stored in the Fabric credentials store, with an organizational account, a service principal or a workspace identity.
+- **Decision:** the parent pipeline calls `pl_load_gold` with *Invoke pipeline (Legacy)*, waiting for the child to finish. Parent and child are always in the same workspace.
+- **Alternatives considered:**
+  - *Invoke pipeline, with a connection.* The current activity, with the child monitored from the parent. The connection is not an item of the workspace, so it is not in the repository: it must be created by hand on every account and documented in `docs/setup.md`, and its ID differs between workspaces. With an organizational account the pipeline runs with the token of one user; a workspace identity needs the tenant setting "Service principals can call Fabric public APIs", which may not be allowed on a company tenant.
+- **Consequences:**
+  - No manual step and no credential outside the repository: the project stays reproducible on another account with `fab deploy` alone.
+  - The run of the child is opened from the Monitoring hub, not from the activity of the parent.
+  - The page does not say that the legacy activity is deprecated. If it is retired, or if a pipeline of another workspace must be called, the parent moves to the new activity with a connection.
+
+## D84. The parent pipeline refers to the child by its logical ID
+
+- **Status:** accepted (step 9.1, 2026-12-21)
+- **Context:** the first deployment of `pl_load_all` from the feature branch (2026-12-21) worked, but published `pl_load_all` before `pl_load_gold`. The exported Invoke pipeline activity stores the ID of `pl_load_gold` in the development workspace (`referenceName`), and a rule of `deploy/parameter.yml` replaced it with `$items.DataPipeline.pl_load_gold.$id`. fabric-cicd 1.5.0 orders the pipelines by their references only when `referenceName` holds the logical ID of a pipeline of the repository (`find_referenced_datapipelines` in `_datapipeline.py`); with a workspace ID it finds no reference and publishes in alphabetical order. In the development workspace `pl_load_gold` already existed, so the rule found its ID; in an empty workspace the child would not exist yet when the parent is published.
+- **Decision:** `referenceName` holds the logical ID of `pl_load_gold`, from its `.platform` file, and the rule for its ID is removed from `deploy/parameter.yml`. fabric-cicd publishes the child first and replaces the logical ID with the ID of the child in the target workspace, as it does for every logical ID of the repository.
+- **Alternatives considered:**
+  - *Keep the rule and rename the pipelines so that the child comes first in alphabetical order.* It works only by chance of the names and hides the dependency.
+  - *Keep the rule and deploy twice in a new workspace.* A manual step for every new account, against the README rule of one deployment.
+- **Consequences:**
+  - The publish order follows the dependency, in any workspace.
+  - After every `fab export` of `pl_load_all`, the workspace ID in `referenceName` must be replaced again with the logical ID (`docs/setup.md`, Rules that matter).
+  - Logical IDs made only of zeros are skipped by the replacement of fabric-cicd, so the zero `logicalId` of `pl_load_all` and `nb_bronze_openlibrary` does not clash.
+
+## D85. One weekly pipeline; Open Library staging and silver only for a new dump
+
+- **Status:** accepted (step 9.2, 2026-12-21)
+- **Context:** Open Library publishes its dumps once a month; the Gutenberg catalogue is declared weekly but was more than a month old on 2026-12-14 (`docs/dataset.md`). The first run of `pl_load_all` took about 23 minutes with no new file, about 8 of them in `nb_staging_openlibrary`, which rewrites `staging` at every run (D33). Linking and gold read both sources.
+- **Decision:** `pl_load_all` is the only scheduled pipeline, once a week. `nb_bronze_openlibrary` ends with `notebookutils.notebook.exit`, `true` when it downloaded at least one new dump file and `false` otherwise. An If Condition activity after `bronze_openlibrary` runs `staging_openlibrary` and `silver_openlibrary` only when the exit value is `true` or the boolean pipeline parameter `force_openlibrary` is true (default false). Gutenberg, linking, the checks and gold run every week.
+- **Alternatives considered:**
+  - *Two parent pipelines, Open Library monthly and Gutenberg weekly, each followed by linking and `pl_load_gold`.* Simple graphs and no change to the notebooks, but the tail is repeated in two pipelines, two runs that overlap would run linking and gold at the same time on the same tables, and the monthly schedule must guess the day of the dump.
+  - *Skip inside `nb_staging_openlibrary` when `staging` already holds the bronze snapshot.* Already rejected in D33: a hidden state in the notebook.
+- **Consequences:**
+  - One schedule, so no two loads overlap; a new Open Library dump is loaded at most a week after it appears in bronze.
+  - The skip is visible in the graph and in the Monitoring hub.
+  - If a run downloads a new dump and then fails in staging or silver, the next run finds the files in bronze and skips Open Library: that run is repeated with `force_openlibrary` set to true. The freshness check of D78 warns when the snapshot in staging gets old.
+  - A run with no new dump still runs silver Gutenberg, linking, the checks and gold: its duration is measured in `docs/metrics.md`.
+  - `nb_bronze_openlibrary` run by hand ends with the exit value; `exit` must stay in its last cell.
+
+## D86. The SQL analytics endpoint of `lh_silver` is refreshed by a notebook before gold
+
+- **Status:** accepted (step 9.3, 2026-12-21)
+- **Context:** `usp_load_gold` reads `lh_silver` through its SQL analytics endpoint (D6). The endpoint syncs the metadata of the Delta tables asynchronously, so right after the silver notebooks and the checks it may still see the previous version of a table, with no error. The Fabric REST API has a call that refreshes the metadata of a SQL analytics endpoint on demand.
+- **Decision:** a small Python notebook calls the refresh API for the SQL analytics endpoint of `lh_silver`, with the identity the notebook runs with, waits for the result and logs it. It runs in `pl_load_gold` before `load_gold`.
+- **Alternatives considered:**
+  - *A Web activity in the pipeline that calls the REST API.* The approach native to Data Factory, with no Spark session to start, but it needs a connection with credentials: the same problem as the new Invoke pipeline activity in D83 (a manual step on every account, an ID that differs between workspaces, and a tenant setting that a company tenant may not allow).
+- **Consequences:**
+  - No connection and no credential outside the repository: the project stays reproducible with `fab deploy` alone.
+  - One more Notebook activity, with the start of its session, in every run of `pl_load_gold`.
+  - The notebook can fail the run when a table does not sync, instead of letting gold load an old version.
+  - An empty list of tables also fails the run: the sync cannot be confirmed (review of phase 9; it was a warning before).
+
+## D87. Timeout and retry set per activity
+
+- **Status:** accepted (step 9.3, 2026-12-21)
+- **Context:** every activity of `pl_load_all` and `pl_load_gold` had the default policy: timeout 12 hours, no retry. A stuck notebook would use the capacity for half a day. A retry runs the whole activity again, so it is safe only for an idempotent activity, and useful only for an error that can go away (a Spark session that does not start, a network error). A timeout counts as a failure, so an activity with one retry can last up to twice its timeout. The durations measured in the development workspace on the 5% sample are in `docs/metrics.md` (step 9.1 and 9.2 runs).
+- **Decision:** timeout of about three times the longest measured duration, rounded up, at least 15 minutes; one retry after 300 seconds where the error can be transient and the activity is idempotent.
+
+  | Activity | Longest measured | Timeout | Retry |
+  |---|---|---|---|
+  | `bronze_openlibrary` | 1 min 15 s, no new dump | 2 h | 0 |
+  | `bronze_gutenberg` | 30 s | 15 min | 1 |
+  | `staging_openlibrary` | 9 min 6 s | 30 min | 1 |
+  | `silver_openlibrary` | 6 min 7 s | 20 min | 1 |
+  | `silver_gutenberg` | 1 min 20 s | 15 min | 1 |
+  | `silver_linking` | 7 min 7 s | 30 min | 1 |
+  | `quality_silver` | 1 min 37 s | 15 min | 0 |
+  | refresh of the SQL analytics endpoint (D86) | not measured yet | 15 min | 1 |
+  | `load_gold` (stored procedure) | about 2 min, the child pipeline | 15 min | 0 |
+
+  The legacy Invoke pipeline activity has no policy of its own: the child is bounded by the timeouts of its activities.
+
+  The interface refuses a timeout below 10 minutes or above 7 days (format `D.HH:MM:SS`, seen on 2026-12-21): every value above is within the limits, and a revision in phase 11 cannot go below 10 minutes.
+- **Reasons for the exceptions:**
+  - `bronze_openlibrary`: the download of a new dump inside the pipeline has not been measured, so its timeout stays wide. No retry: if a run downloads every new file and then fails, a retry finds the files in bronze and returns `false`, so the run succeeds and skips Open Library with no error (the case of D85). Without retry the failure stays visible and the run is repeated with `force_openlibrary`. Network errors are already retried inside the notebook (`with_retries` in `nb_bronze_common`, 3 attempts).
+  - `quality_silver`: a blocking check fails again on the same data; a retry only delays the failure.
+  - `load_gold`: `usp_load_gold` rolls back the whole load on error (D67), so a retry is safe, but its errors (such as 50007) come from the data and repeat.
+- **Alternatives considered:**
+  - *One rule for all: timeout 1 hour, one retry only on the two bronze notebooks.* Fewer numbers to keep, and no false timeout with the full subset, but a stuck activity still uses up to an hour of capacity, and a transient Spark error in silver is not retried.
+- **Consequences:**
+  - A stuck activity stops in minutes instead of hours.
+  - The values hold for the 5% sample: they are measured again with the full subset in phase 11, where a healthy run could otherwise hit a timeout.
+
+## D88. `accept_row_changes` is a parameter of both pipelines
+
+- **Status:** accepted (step 9.3, 2026-12-21)
+- **Context:** `nb_quality_silver` has the parameter `accept_row_changes` (D77): with `True` a large change in the number of rows is only a warning, for a change made on purpose such as a larger sample. In `pl_load_gold` it was a fixed `false` in the Notebook activity, so a change made on purpose stopped the run and the value could be changed only by editing the pipeline.
+- **Decision:** `accept_row_changes` is a boolean parameter, default `false`, of `pl_load_all` and of `pl_load_gold`. The legacy Invoke pipeline activity of `pl_load_all` passes it to `pl_load_gold`, and `pl_load_gold` passes it to `quality_silver` with the expression `@pipeline().parameters.accept_row_changes`.
+- **Alternatives considered:**
+  - *A parameter only in `pl_load_gold`.* Simpler, and the weekly run can never accept a change by mistake, but after a change made on purpose the run of `pl_load_all` stops at the checks and `pl_load_gold` must be run by hand: two procedures, one for the normal case and one for the exception.
+- **Consequences:**
+  - After a change made on purpose, the whole chain is run once from `pl_load_all` with `accept_row_changes` = true; the value is shown in the input of the run in the Monitoring hub.
+  - The schedule (step 9.5) keeps the default `false`.
+  - `nb_quality_silver` already refuses a value that is not a boolean, such as the text `"False"`: the type of the parameter must stay `bool` in both pipelines.
+
+## D89. Failure alert with Activator on the job events of `pl_load_all`
+
+- **Status:** accepted (step 9.4, 2026-12-21)
+- **Context:** a blocking check already stops the load: `nb_quality_silver` fails, the *on success* dependency skips `load_gold` (D79), the child fails and the legacy Invoke pipeline activity, which waits for it, fails the parent. Nothing tells anyone: a failed weekly run is seen only by opening the Monitoring hub.
+- **Decision:** an Activator item with one rule on the Fabric job events of `pl_load_all`: when a run ends with status Failed, it sends an email. The pipeline does not change.
+- **Alternatives considered:**
+  - *An Office 365 Outlook activity in `pl_load_all`*, run when `load_gold` is Failed or Skipped (two conditions on one activity are an OR, so one activity catches a failure anywhere upstream), followed by a Fail activity so that the run stays Failed instead of being reported as Succeeded once the failure is handled. The classic Data Factory pattern, with the run ID and the error in the message, but it needs an Outlook connection with a personal account: the problem of D83 (a manual step on every account, an ID that differs between workspaces, a tenant that may block it). It also sees only failures inside the chain of dependencies.
+- **Consequences:**
+  - No connection and no change to the pipelines; any failed run of `pl_load_all` is caught, whatever activity failed.
+  - fabric-cicd 1.5.0 publishes Activator items (item type `Reflex`, `_items/_activator.py`) and `fab export` (CLI 1.9.0) supports them (`command_support.yaml`): the item is built in the interface, exported to `fabric/orchestration/` and deployed like the others. Whether the subscription to the job events is part of its definition is checked after the first export.
+  - Activator uses some capacity also when no run fails: to be measured in `docs/metrics.md`.
+  - The text of the message is less flexible than in a pipeline activity.
+
+## D90. The alert recipient comes from an environment variable at deployment
+
+- **Status:** accepted (step 9.4, 2026-12-21)
+- **Context:** the definition of the Activator of D89 stores the email address of the recipient. The repository is public and holds no personal data; every item must still be in the repository and be published by `fab deploy`. fabric-cicd 1.5.0 can take a `replace_value` of `deploy/parameter.yml` from an environment variable, written `$ENV:<name>`, when the feature flag `enable_environment_variable_replacement` is on (`_parameter/_utils.py`).
+- **Decision:** in the exported definition the address is replaced by the placeholder `alert-recipient@example.invalid`. A rule of `deploy/parameter.yml` replaces the placeholder with `$ENV:LDP_ALERT_EMAIL`, set in the terminal before `fab deploy`; the feature flag is added to `deploy/config.yml`.
+- **Alternatives considered:**
+  - *The Activator outside the repository, built by hand in every workspace from `docs/setup.md`.* Simpler, but `fab deploy` alone no longer rebuilds the project, and the alerts of the two workspaces can drift apart.
+- **Consequences:**
+  - No address in the repository; whoever rebuilds the project sets their own.
+  - When a variable is not set, the deployment stops before publishing anything: fabric-cicd validates the parameter file and reports `Environment variable reference '$ENV:LDP_TENANT_ID' could not be resolved` (seen on 2026-12-22, in the review of phase 9; the first version of this decision said the opposite, without a test). `docs/setup.md` lists setting the variables as a step of every deployment, and a new alert is tested with a failing run.
+  - After every `fab export` of the Activator, the real address must be replaced again with the placeholder before the commit.
+  - The first export (2026-12-21) showed that the definition (`ReflexEntities.json`) holds the event source too: tenant ID, workspace ID and ID of `pl_load_all`, with the event type. fabric-cicd has no variable for the tenant, so the tenant ID gets the same treatment as the address: placeholder `tenant-id-placeholder`, replaced with `$ENV:LDP_TENANT_ID`. The workspace and the pipeline are replaced by rules with `$workspace.$id` and `$items.DataPipeline.pl_load_all.$id`; fabric-cicd publishes pipelines before Activators, so the pipeline exists when its ID is looked up.
+  - The text of the email does not name the workspace (`A run of pl_load_all failed`): the same definition is deployed to both workspaces.
+
+## D91. The schedule is a JSON file in the repository, applied by an idempotent script
+
+- **Status:** accepted (step 9.5, 2026-12-22)
+- **Context:** `pl_load_all` runs once a week (D85). In Fabric a schedule is not part of the item definition: it is an object of the job scheduler attached to the item, with its own ID. fabric-cicd 1.5.0 does not publish schedules, so `fab deploy` cannot create it. The Fabric CLI 1.9.0 has `fab job run-sch` (create), `run-update --id` (change), `run-rm` and `run-list --schedule`, but a second `run-sch` on the same item fails, and a change needs the schedule ID. The Job Scheduler REST API states that a start time in the past triggers a job immediately.
+- **Decision:** the schedule of every scheduled item is described in `deploy/schedules.json` (type, days, times, time zone, end date). `deploy/schedule.py` applies it to the workspace of one environment of `deploy/config.yml`: it lists the schedules of the item with the CLI, creates one when there is none and updates it by its ID when there is one; `--enable` or `--disable` is required, so the state is always a choice. The start time is set by the script a few minutes after the moment it runs, never in the past. The time zone is UTC, like the notebook logs. `--test-minutes N` puts the next run N minutes ahead, to verify the schedule; the script is then run again without it.
+- **Alternatives considered:**
+  - *The JSON file and the `fab` commands written in `docs/setup.md`, with no script.* No code to maintain and only the official CLI, but a second `run-sch` fails, the ID is copied by hand at every change, and a start date copied from the document runs the pipeline at once as soon as it is in the past.
+  - *The schedule set by hand in the interface and described in `docs/setup.md`.* What the DP-700 exam shows, but the schedule would be the only part of the project not in the repository.
+- **Consequences:**
+  - The script can be run any number of times: the item keeps one schedule with the configuration of the file. It refuses to choose when an item has more than one schedule (the API allows up to 20).
+  - A schedule runs the pipeline with the default values of its parameters, so `force_openlibrary` and `accept_row_changes` stay `false` (D85, D88).
+  - The schedule is a step after every deployment to a new workspace, and on another account the end date in `deploy/schedules.json` follows its own trial. A later `fab deploy` of the pipeline keeps the schedule (tried on 2026-12-22).
+  - Runs start with the identity of whoever created the schedule.
+  - With UTC the local time of the run moves by an hour with daylight saving time: harmless for a weekly batch.
+  - Run on Monday between 02:55 and 03:00 UTC, the script sets the start after that day's 03:00, so the first run is the following Monday (review of phase 9).

@@ -513,3 +513,203 @@ Development workspace, 2026-12-21, after a `fab deploy` of the fixes of the revi
 | Overwrite of an existing Delta table with `saveAsTable`, `mode("overwrite")`, no `overwriteSchema`, in a schema `test` then dropped | Type changed from `INT` to `STRING`: failed, `DELTA_FAILED_TO_MERGE_FIELDS`. Extra column: failed, `DELTA_METADATA_MISMATCH`. In both cases the history kept only version 0 (`CREATE OR REPLACE TABLE AS SELECT`): no version written |
 
 The experiment settles the contradiction between the code of `nb_silver_openlibrary` and D59: the code is right, D59 is corrected.
+
+### First run of the checks in the main workspace
+
+`pl_load_gold`, main workspace `literary-data-platform-prod`, 2026-12-21, after the merge of the pull request of phase 8 and a `fab deploy` from `main`. The exported pipeline points to the notebook `nb_quality_silver`, the Warehouse `wh_gold`, its SQL endpoint and the workspace of the main workspace: the four rules of `deploy/parameter.yml` worked.
+
+| Activity | Status | Duration |
+|---|---|---|
+| `quality_silver` (notebook) | Succeeded | 1 min 37 s (1 min 34 s in the notebook) |
+| `load_gold` (stored procedure) | Succeeded | 15 s |
+
+44 results: 43 passed, 1 warning failed (`ol_work_authors_born_before_work`, 2 rows), the same as in the development workspace. Every row change passed with "nothing to compare with", because this was the first run of the checks there; its counts (506 works, 469 authors, 557 pairs, 154 ratings, 2,059 reading log entries, 78,518 books, 109,121 book authors, 202 links) are now the reference. Snapshots: Open Library 2026-11-30 (21 days), Gutenberg 2026-11-08 (43 days).
+
+`nb_test_normalize` in the main workspace, the same day: all 22 title cases and 13 name cases passed, with the same outputs as in the development workspace.
+
+## Orchestration (phase 9)
+
+### First run of `pl_load_all` (step 9.1)
+
+Development workspace, 2026-12-21, same snapshots and 5% sample as phase 8. Parent pipeline built in the interface (D80 to D83), all activities with the default policy (no retry, timeout 12 hours). Start times as shown in the Output tab of the pipeline, in Italian time (UTC+1: the activity output of `silver_openlibrary` gives `runStartTime` 12:18:30 UTC); durations include the start of each Spark session (D82).
+
+| Activity | Notebook or pipeline | Start | Duration | Result |
+|---|---|---|---|---|
+| `bronze_openlibrary` | `nb_bronze_openlibrary` | 13:08:41 | 1 min 10 s | Succeeded |
+| `bronze_gutenberg` | `nb_bronze_gutenberg` | 13:08:41 | 25 s | Succeeded |
+| `silver_gutenberg` | `nb_silver_gutenberg` | 13:09:06 | 1 min 3 s | Succeeded |
+| `staging_openlibrary` | `nb_staging_openlibrary` | 13:09:51 | 8 min 36 s | Succeeded |
+| `silver_openlibrary` | `nb_silver_openlibrary` | 13:18:27 | 4 min 20 s | Succeeded |
+| `silver_linking` | `nb_silver_linking` | 13:22:48 | 7 min 7 s | Succeeded |
+| `load_gold` | `pl_load_gold` (legacy Invoke pipeline, wait on completion) | 13:29:56 | 1 min 59 s | Succeeded |
+
+- The whole run took about 23 min 14 s (13:08:41 to 13:31:55). The critical path is the Open Library branch: bronze → staging → silver → linking → gold. The Gutenberg branch ended at about 13:10:09 and waited about 12.5 minutes for it.
+- Each activity started about one second after the end of the one before it: the wait between activities is negligible next to the notebooks.
+- `staging_openlibrary` is the longest activity: it rewrites the staging tables at every run, even when the bronze snapshot has not changed (D33).
+- `silver_linking` took 7 min 7 s as an activity, against about 3 min 11 s from the first to the last log line in the main workspace on 2026-12-18 (section "First run in the main workspace" of phase 6), which leaves out the start of the session: not explained yet.
+- The notebook run inside `silver_openlibrary` lasted 258 s (`executionDuration` of the activity output) out of 4 min 20 s for the activity, and 61 s out of 1 min 3 s for `silver_gutenberg`: the pipeline adds about 2 s per activity. `highConcurrencyModeStatus` is null: no shared session (D82).
+
+Idempotence of the run, read from the `_delta_log` folders of `lh_silver` with `fab ls` (the notebook snapshot did not open from the Output tab):
+
+| Table | Load | Last commit | New version from the run |
+|---|---|---|---|
+| `dbo.ol_works`, `dbo.ol_authors`, `dbo.ol_work_authors` | MERGE | version 3, 2026-12-18 | no |
+| `dbo.pg_books` | MERGE | version 2, 2026-12-16 | no |
+| `dbo.pg_book_authors` | MERGE | version 0, 2026-12-16 | no |
+| `dbo.ol_ratings` | overwrite (D3) | version 13, 12:22 UTC | yes, as expected |
+| `dbo.ol_reading_log` | overwrite (D3) | version 15, 12:22 UTC | yes, as expected |
+| `dbo.work_book_links` | overwrite (D59) | version 8, 12:29 UTC | yes, as expected |
+
+The MERGE tables got no new version, so the run changed no row in them: rerunning the whole flow on the same snapshots creates no duplicates. The overwritten tables get a new version at every run by design.
+
+### Deployment of `pl_load_all` (step 9.1, D84)
+
+Development workspace, 2026-12-21, `fab deploy` from `feat/phase-9-orchestration`.
+
+| Deployment | Pipeline order in the log | Result |
+|---|---|---|
+| First, with a rule for the ID of `pl_load_gold` | `pl_load_all` (14:04:15), then `pl_load_gold` (14:04:19): alphabetical | Succeeded, only because `pl_load_gold` already existed |
+| Second, with the logical ID of `pl_load_gold` in `referenceName` (D84) | `pl_load_gold` (14:10:22), then `pl_load_all` (14:10:27): dependency order | Succeeded |
+
+After the second deployment, `pl_load_all` exported from the development workspace has `referenceName` = the ID of `pl_load_gold` in that workspace (`536f624d-…`), and the six notebook IDs and the workspace ID of the development workspace: the logical ID and the rules were all replaced.
+
+### Run with no new Open Library dump (step 9.2, D85)
+
+Development workspace, 2026-12-21, `pl_load_all` with the If Condition of D85, `force_openlibrary` = false. Times in Italian time (UTC+1), read from the Output tab.
+
+| Activity | Start | Duration | Result |
+|---|---|---|---|
+| `bronze_openlibrary` | 14:44:04 | 1 min 15 s | Succeeded, exit value `"false"` (no new file) |
+| `bronze_gutenberg` | 14:44:04 | 30 s | Succeeded |
+| `silver_gutenberg` | 14:44:34 | 1 min 20 s | Succeeded |
+| `new_openlibrary_dump` (If Condition) | 14:45:19 | less than 1 s | Succeeded, False branch (empty): staging and silver of Open Library not run |
+| `silver_linking` | 14:45:54 | 4 min 36 s | Succeeded |
+| `load_gold` (`pl_load_gold`) | 14:50:30 | 2 min 4 s | Succeeded |
+
+- The whole run took about 8 min 30 s (14:44:04 to 14:52:34), against about 23 min 14 s for the first run of `pl_load_all`, which ran staging and silver of Open Library: about 63% less.
+- The critical path is now the Gutenberg branch: `silver_linking` started when `silver_gutenberg` ended (14:45:54), about 35 s after the If Condition.
+- `silver_linking` took 4 min 36 s, against 7 min 7 s in the first run, on the same input.
+
+### Run forced with `force_openlibrary` = true (step 9.2, D85)
+
+Development workspace, 2026-12-21, same pipeline, `force_openlibrary` = true. Times in Italian time (UTC+1), read from the Output tab.
+
+| Activity | Start | Duration | Result |
+|---|---|---|---|
+| `bronze_openlibrary` | 14:56:46 | 1 min 13 s | Succeeded, exit value `"false"` (no new file) |
+| `bronze_gutenberg` | 14:56:46 | 28 s | Succeeded |
+| `silver_gutenberg` | 14:57:14 | 1 min 4 s | Succeeded |
+| `new_openlibrary_dump` (If Condition) | 14:58:00 | 15 min 15 s | Succeeded, True branch run because of the parameter |
+| ↳ `staging_openlibrary` | 14:58:00 | 9 min 6 s | Succeeded |
+| ↳ `silver_openlibrary` | 15:07:07 | 6 min 7 s | Succeeded |
+| `silver_linking` | 15:13:15 | 4 min 21 s | Succeeded |
+| `load_gold` (`pl_load_gold`) | 15:17:36 | 2 min 3 s | Succeeded |
+
+- The whole run took about 22 min 53 s (14:56:46 to 15:19:39), close to the 23 min 14 s of the first run: the If Condition adds no measurable time.
+- The duration of the If Condition is the sum of its branch.
+- `ol_works`, `ol_authors` and `ol_work_authors` still end at version 3 of 2026-12-18 (`fab ls` of `_delta_log`): the forced reload of the same snapshot changed no row.
+- `silver_openlibrary` took 6 min 7 s, against 4 min 20 s in the first run, on the same input.
+
+### First run of `nb_refresh_silver_endpoint` (step 9.3, D86)
+
+Development workspace, 2026-12-21, after `fab deploy` from the branch; notebook run by hand, not from the pipeline. Times as logged by the session (UTC).
+
+| Measure | Value |
+|---|---|
+| Tables in the response | 15 (`dbo` 8, `staging` 5, `quality` 2) |
+| Status | `Success` for all 15 |
+| Duration of the refresh call | 5.4 s (from the POST to the response) |
+| From the first log line to the last | about 6 s (14:43:33 to 14:43:39) |
+
+- The call answered with the result at once: no `Refresh operation` line in the log, so the branch for a long-running operation (HTTP 202) was not exercised in this run.
+- The response lists every Delta table of `lh_silver`, also `staging` and `quality`, which gold does not read.
+- The context keys `currentWorkspaceId` and `defaultLakehouseId` and semantic link work in a Python notebook.
+
+### Run of `pl_load_all` with the changes of step 9.3 (D86 to D88)
+
+Development workspace, 2026-12-21, after `fab deploy` from the branch, default parameters (`force_openlibrary` = false, `accept_row_changes` = false). Times in UTC, from `runStartTime` and `runEndTime` of the activity outputs (the notebook run, without the queue of the activity); `executionDuration` as given by the output.
+
+| Pipeline | Activity | Notebook start | Notebook end | `executionDuration` | Result |
+|---|---|---|---|---|---|
+| `pl_load_all` | `bronze_gutenberg` | 14:47:34.9 | 14:47:47.4 | 18 s | Succeeded |
+| `pl_load_all` | `bronze_openlibrary` | 14:47:34.8 | 14:49:15.8 | 108 s | Succeeded, exit value `"false"` |
+| `pl_load_all` | `silver_gutenberg` | 14:47:54.3 | 14:48:49.5 | 61 s | Succeeded |
+| `pl_load_all` | `new_openlibrary_dump` | | | | Succeeded, output `{}`: False branch, Open Library skipped |
+| `pl_load_all` | `silver_linking` | 14:49:28.1 | 14:57:28.5 | 484 s | Succeeded |
+| `pl_load_gold` | `quality_silver` | 14:57:39.5 | 14:58:57.5 | 92 s | Succeeded |
+| `pl_load_gold` | `refresh_silver_endpoint` | 14:59:14.9 | 14:59:41.1 | 31 s | Succeeded |
+| `pl_load_gold` | `load_gold` (stored procedure) | | | 11 s | Succeeded |
+
+- The whole run took about 12 min 20 s, from the first notebook start (14:47:34.8) to the end of `refresh_silver_endpoint` plus the 11 s of `load_gold`; the total of the run was not read from the Monitoring hub.
+- The output of the legacy Invoke pipeline activity holds only the run ID and the name of the child (`pipelineRunId`, `pipelineName`): the activities of the child were read from its run in the Monitoring hub (D83).
+- `refresh_silver_endpoint` took 31 s as a notebook, against 5.4 s for the refresh call alone in the run by hand: most of it is the start of the Python session. It adds about 50 s to the run, with the gap between activities.
+- `silver_linking` took 484 s (8 min 4 s), the longest so far on the same input (between 4 min 21 s and 7 min 7 s as activity in the runs of steps 9.1 and 9.2): still within the 30 min timeout of D87, and one more point for the variance to be looked at in phase 11.
+- `quality_silver` ran with the expression of D88: its log line `Run e38384757a9b42f9bcd39c9f97a6d1dc, accept_row_changes = False` (14:57:54 UTC) shows the default of `pl_load_all` passed through `pl_load_gold` to the notebook, as a boolean (`nb_quality_silver` refuses any other type).
+- The ID of `nb_refresh_silver_endpoint` in the development workspace is `f5be0e9b-6b0e-40e0-86c9-de7943a7ea5a` (from the monitoring URL): the `find_value` of its rule after the next `fab export` of `pl_load_gold`.
+
+### First test of the failure alert (step 9.4, D89)
+
+Development workspace, 2026-12-21. Activator `act_load_all_failure`, source: job events of `pl_load_all`, event type `ItemJobFailed` only; rule with an email action, started. Failure made on purpose with a temporary Fail activity `test_failure` (message `Test of the failure alert`, code 500), added in the interface and not connected to any other activity; not in the repository. A timeout of 30 s or 1 min on `bronze_openlibrary` was refused by the interface: the minimum timeout of an activity is 10 minutes.
+
+| Moment | Time (UTC) | Source |
+|---|---|---|
+| Start of the run (manual) | 16:12:20 | job event, start time |
+| `test_failure` failed | 16:12:29 | Monitoring hub, less than 1 s |
+| `ItemJobFailed` emitted | 16:25:24 | Feed live of the Activator |
+| Event received by the Activator | 16:25:30 | Feed live of the Activator |
+| Email received | about 16:25 | Outlook, minutes only (17:25 Italian time) |
+
+- The event came about 13 minutes after the failure of `test_failure`: the other activities, which do not depend on it, ran to the end, and `ItemJobFailed` is emitted for the run, when it ends.
+- From the event to the email: under a minute, within the precision of Outlook.
+- The event carries the error message of the run (`Operation on target test_failure failed: Test of the failure alert`), the run ID (`jobInstanceId`), `jobInvokeType` = `Manual`, item name and kind, and the workspace.
+- Before the first event, the Feed live was empty and the context columns of the email action could not be chosen.
+- In the built-in browser of the Claude app, the identity check of Fabric could only be closed, not completed: reading worked, but saving the rule failed ("impossibile applicare la regola") with HTTP 400 in the console. Saved and started from the user's own browser.
+
+### Deployment of `act_load_all_failure` (step 9.4, D90)
+
+Development workspace, 2026-12-21, `fab deploy` from the branch with `LDP_ALERT_EMAIL` and `LDP_TENANT_ID` set: `Published Reflex 'act_load_all_failure'` (17:39:01 to 17:39:03 local time, about 2 s), deployment completed. Checked on an export of the published item to a temporary folder:
+
+- tenant: a GUID, the tenant of the Fabric URLs (`ctid`); no placeholder and no `$ENV:` text left;
+- workspace and pipeline: the IDs of the development workspace and of its `pl_load_all`;
+- event type `ItemJobFailed`, one recipient with a real address (not `example.invalid`), subject `pl_load_all failed`, headline `A run of pl_load_all failed`;
+- rule settings `shouldRun: true`: the rule runs after the deployment, with no manual start.
+
+The same deployment published `pl_load_all` from the repository: the temporary `test_failure` is no longer in the pipeline (checked in the interface). The alert has not yet been tested again after the deployment, and its capacity use has not been measured.
+
+### Test of the weekly schedule (step 9.5, D91)
+
+Development workspace, 2026-12-22, `python deploy/schedule.py` with the Fabric CLI 1.9.0. Schedule of `pl_load_all`: ID `03160497-ea63-429b-9574-f7ef16ff2958`.
+
+| Command | Result |
+|---|---|
+| `--env dev --enable --test-minutes 15` | `created` |
+| same command again | `updated`, same ID: one schedule, no error |
+| `--env dev --enable --test-minutes 6` (at 08:50 UTC) | `updated`, same ID, `times` = `08:56` |
+| `--env dev --disable` | `updated`, same ID, `enabled = False`, Weekly, Monday, `03:00`, UTC, start `2026-12-22T09:16:00`, end `2027-02-06T00:00:00` |
+
+Run started by the schedule (`fab job run-list`):
+
+| Invoke type | Status | Start (UTC) | End (UTC) | Duration |
+|---|---|---|---|---|
+| `Schedule` | Completed | 2026-12-22 08:56:02 | 2026-12-22 09:08:03 | about 12 min 1 s |
+
+- The run started 2 s after the time of the schedule. The runs started by hand show `Manual` in the same column.
+- No new Open Library dump: the run skipped Open Library (D85), and its duration is in line with the run of step 9.3 (about 12 min 20 s).
+- No run started when the schedule was created or updated: the start time set by the script is always in the future (D91).
+- The schedule is left turned off in the development workspace. Not checked yet: whether a `fab deploy` of `pl_load_all` keeps the schedule.
+
+### Fixes of the review of phase 9
+
+Development workspace, 2026-12-22. The first `fab deploy` from the branch, in a terminal without `LDP_ALERT_EMAIL` and `LDP_TENANT_ID`, stopped at the validation of `deploy/parameter.yml` with `Environment variable reference '$ENV:LDP_TENANT_ID' could not be resolved` (and the same for `LDP_ALERT_EMAIL`), before publishing anything (D90 corrected). With both variables set, the deployment succeeded.
+
+Run of `pl_load_gold` after the deployment, default parameters (Notebook activity outputs, times UTC):
+
+| Activity | Start | End | Duration |
+|---|---|---|---|
+| `quality_silver` | 09:39:22 | 09:40:37 | 78 s |
+| `refresh_silver_endpoint` | 09:40:43 | 09:40:57 | 16 s |
+| `load_gold` | | | 8 s |
+
+- The refresh synced 15 tables, all `Success`, in 1.8 s (`tables by status: {'Success': 15}`): 6 tables of `dbo` read by gold plus `pg_books`, `pg_book_authors`, `work_book_links`, 5 tables of `staging` and 2 of `quality`. The notebook now fails on an empty list: not triggered.
+- `pl_load_gold` still refers to `nb_refresh_silver_endpoint` by its logical ID, so the new rule of `deploy/parameter.yml` replaced nothing yet.
+- The deployment kept the schedule of `pl_load_all`: `deploy/schedule.py --env dev --disable` after it said `updated` with the same ID `03160497-ea63-429b-9574-f7ef16ff2958` (start `2026-12-22T09:50:00`, Monday `03:00` UTC, turned off).

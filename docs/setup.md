@@ -1,6 +1,6 @@
 # Setup
 
-How to recreate the project on another Microsoft Fabric account. First version, written at the end of phase 3: it covers the environment and the deployment. Later phases add their own steps: ingestion (step 7), cleaning (step 8), linking of the two sources (step 9) and the star schema (step 10) so far; pipeline and report later.
+How to recreate the project on another Microsoft Fabric account. First version, written at the end of phase 3: it covers the environment and the deployment. Later phases add their own steps: ingestion (step 7), cleaning (step 8), linking of the two sources (step 9), the star schema (step 10) and the weekly pipeline with its schedule and alert (step 11) so far; report later.
 
 Every step below was done on the original account on 2026-12-15, but not yet in one run from start to end: "Not tried yet" at the end lists what is missing. Menu names of the Fabric portal change often, so the steps describe what to do, not where to click.
 
@@ -66,6 +66,19 @@ fab ls
 `fab ls` must list both workspaces, with the names of `deploy/config.yml` and the suffix `.Workspace`.
 
 ## 5. Deploy
+
+Before every deployment, in the same terminal, set the two values of the failure alert (D89, D90). They are not in the repository: the address is personal, and the tenant changes with the account.
+
+```powershell
+$env:LDP_ALERT_EMAIL = "<address that receives the failure alert>"
+$env:LDP_TENANT_ID = "<ID of your Microsoft Entra tenant>"
+```
+
+`fab auth status` shows the tenant ID of the account you signed in with. An unset variable stops the deployment before anything is published, with the error `Environment variable reference '$ENV:...' could not be resolved`. The variables live only in the terminal where they are set: set them again in every new terminal. Check both before deploying:
+
+```powershell
+$env:LDP_ALERT_EMAIL; $env:LDP_TENANT_ID
+```
 
 Development workspace, from a feature branch:
 
@@ -173,26 +186,13 @@ Optional: `nb_test_normalize` tests the text rules of the linking (`normalize_ti
 
 ## 10. Check silver and load gold
 
-The pipeline `pl_load_gold` runs the quality checks of `nb_quality_silver` and then the stored procedure `usp_load_gold`, which loads the star schema of `wh_gold` from silver (`docs/data-model.md`). Gold is loaded only if no blocking check fails (D79). Steps 8 and 9 must be complete first. The deployment has already created the pipeline, and the tables, views and procedures of the Warehouse.
+The pipeline `pl_load_gold` runs the quality checks of `nb_quality_silver`, refreshes the SQL analytics endpoint of `lh_silver` with `nb_refresh_silver_endpoint` (D86), because the endpoint can lag behind a Spark write, and then runs the stored procedure `usp_load_gold`, which loads the star schema of `wh_gold` from silver (`docs/data-model.md`). Gold is loaded only if no blocking check fails (D79). Steps 8 and 9 must be complete first. The deployment has already created the pipeline, and the tables, views and procedures of the Warehouse.
 
-1. In the Fabric portal, open `wh_gold` and a new SQL query. Check that the SQL endpoint of `lh_silver` shows the last rows written by Spark in all six tables that the load reads, because it can lag behind:
+1. Open the folder `orchestration` and run `pl_load_gold` with the default parameter `accept_row_changes = false`. All three activities must end as succeeded. The first run of the checks has nothing to compare the rows with, and passes; its counts become the reference of the next runs.
 
-   ```sql
-   SELECT (SELECT COUNT(*) FROM lh_silver.dbo.ol_works) AS works,
-          (SELECT COUNT(*) FROM lh_silver.dbo.ol_authors) AS authors,
-          (SELECT COUNT(*) FROM lh_silver.dbo.ol_work_authors) AS work_authors,
-          (SELECT COUNT(*) FROM lh_silver.dbo.ol_ratings) AS ratings,
-          (SELECT COUNT(*) FROM lh_silver.dbo.ol_reading_log) AS reading_log,
-          (SELECT COUNT(*) FROM lh_silver.dbo.work_book_links) AS links;
-   ```
+2. Read the answers, for example `SELECT * FROM dbo.vw_q3_reads_by_availability;`. The counts of the original account are in `docs/metrics.md`.
 
-   The numbers must be those of the logs of steps 8 and 9. If they are older, wait a minute and run the query again. The refresh of the endpoint is to be added to the pipeline in step 9.3.
-
-2. Open the folder `orchestration` and run `pl_load_gold`. Its notebook activity passes `accept_row_changes = false` to the notebook. Both activities must end as succeeded. The first run of the checks has nothing to compare the rows with, and passes; its counts become the reference of the next runs.
-
-3. Read the answers, for example `SELECT * FROM dbo.vw_q3_reads_by_availability;`. The counts of the original account are in `docs/metrics.md`.
-
-If the notebook activity fails, the procedure is not run and gold keeps the data of the last good load. The reason is in the log of the notebook and in `lh_silver.quality.check_results`:
+If the checks fail, the refresh and the procedure are not run and gold keeps the data of the last good load. The reason is in the log of the notebook and in `lh_silver.quality.check_results`:
 
 ```sql
 SELECT check_name, table_name, severity, status, wrong_rows, error
@@ -201,9 +201,50 @@ WHERE run_id = (SELECT TOP 1 run_id FROM lh_silver.quality.check_results ORDER B
   AND status <> 'passed';
 ```
 
-A large change in the number of rows made on purpose, such as a larger sample, is accepted by one run with `accept_row_changes` set to `true` (D77): change the value in the parameters of the notebook activity, run the pipeline, then set it back to `false` and save, so that the pipeline is again the one of the repository. Warnings never stop the load: read them in the same table.
+A large change in the number of rows made on purpose, such as a larger sample, is accepted by one run with the pipeline parameter `accept_row_changes` set to `true` (D77, D88), chosen when the run starts: the pipeline itself does not change. Warnings never stop the load: read them in the same table.
 
 `dim_work` and `dim_author` have one row more than their silver table, the "Unknown" row. A second run changes nothing in gold, and adds 44 rows to `quality.check_results`. Without the pipeline, `EXEC dbo.usp_load_gold;` in the SQL editor loads gold with no quality check: only an empty silver table stops it (errors 50001 to 50007).
+
+## 11. Run the whole flow and schedule it
+
+`pl_load_all` runs steps 7 to 10 in one run: both bronze notebooks, Open Library staging and silver only when bronze downloaded a new dump (D85), Gutenberg silver, the linking, and then `pl_load_gold` as a child (D80). The diagram is in `docs/architecture.md` (Orchestration).
+
+1. Run `pl_load_all` once by hand, from the folder `orchestration`, with the default parameters. All activities must end as succeeded. On the original account it took about 23 minutes the first time and about 12 minutes when no new Open Library dump was found (`docs/metrics.md`). A second run changes no MERGE table: the notebooks are idempotent.
+
+   Two parameters, both `false` by default:
+
+   | Parameter | Set it to `true` when |
+   |---|---|
+   | `force_openlibrary` | Open Library silver must be loaded again without a new dump, for example after a change of its rules |
+   | `accept_row_changes` | the number of rows changes on purpose, for one run (D77, D88) |
+
+2. Test the failure alert, which the deployment published as `act_load_all_failure` (D89). The simplest test is a temporary Fail activity in `pl_load_all`, not connected to the others: run the pipeline and wait for the email, which comes when the whole run ends (about 13 minutes on the original account). Then deploy again, so that the pipeline is again the one of the repository. If no email comes, check the two variables of step 5.
+
+3. Schedule the weekly run. A schedule is not part of the pipeline, so `fab deploy` does not publish it: `deploy/schedule.py` applies `deploy/schedules.json` (Monday 03:00 UTC) to the workspace of one environment of `deploy/config.yml` (D91). On another account, first change `endDateTime` in `deploy/schedules.json` to the end of your own trial. In the terminal of step 4, with `.venv` active:
+
+   ```powershell
+   python deploy/schedule.py --env main --enable
+   ```
+
+   The script creates the schedule, or updates the one that exists by its ID, and prints what Fabric stored. A later `fab deploy` keeps the schedule (tried on 2026-12-22). Running it again changes nothing and says `updated` with the same ID. It sets the start time five minutes after the moment it runs, because a start time in the past runs the pipeline at once: run on Monday between 02:55 and 03:00 UTC, the first run is the following Monday.
+
+   To check that the schedule starts the pipeline, put the next run a few minutes ahead (at least 6), then put the file configuration back:
+
+   ```powershell
+   python deploy/schedule.py --env dev --enable --test-minutes 10
+   fab job run-list literary-data-platform-dev.Workspace/pl_load_all.DataPipeline
+   python deploy/schedule.py --env dev --disable
+   ```
+
+   In `fab job run-list` the run started by the schedule shows the invoke type `Schedule`, the runs started by hand `Manual`. Use your own workspace name in the path.
+
+4. Turn the schedule off when nobody needs new data, so that the trial capacity is not used:
+
+   ```powershell
+   python deploy/schedule.py --env main --disable
+   ```
+
+   On the original account the schedule is turned on only in the main workspace, and stays off in the development one.
 
 ## Working with the repository
 
@@ -214,6 +255,8 @@ The repository is the only source. Changes made in the Fabric portal come back t
 | Notebook | `fab export <workspace>.Workspace/<name>.Notebook -o fabric/<folder> --format .py -f` |
 | Variable library | `fab export <workspace>.Workspace/<name>.VariableLibrary -o fabric/<folder> -f` |
 | Data pipeline | `fab export <workspace>.Workspace/<name>.DataPipeline -o fabric/<folder> -f` |
+| Activator | `fab export <workspace>.Workspace/<name>.Reflex -o fabric/<folder> -f`, then put back `alert-recipient@example.invalid` and `tenant-id-placeholder` in place of the real address and tenant ID (D90) |
+| Schedule | Not exported: change `deploy/schedules.json` and run `deploy/schedule.py` (D91) |
 | Lakehouse | Not exportable: its definition is two small files written by hand (D12) |
 | Warehouse | Not exportable with the CLI: the SQL database project comes from the REST API `getDefinition` (D14) |
 
@@ -227,11 +270,15 @@ The repository is the only source. Changes made in the Fabric portal come back t
 - **The output folder of `fab export` must exist**, otherwise the export fails with `No such file or directory`.
 - **A notebook exported from your own workspace brings your IDs.** Add a rule for them to `deploy/parameter.yml` (one rule per lakehouse ID and one for the workspace ID), or the notebook keeps pointing to your development workspace when deployed to the main one (D13).
 - **A pipeline exported from your own workspace brings your IDs too**: notebook, Warehouse, workspace and the SQL endpoint of the Warehouse. Add a rule for each to `deploy/parameter.yml`, with `item_type: "DataPipeline"`. A new export writes `logicalId` as all zeros in `.platform`: put back the GUID of the repository.
+- **A pipeline that invokes another refers to it by the logical ID of the child, not by a rule.** `fab export` writes the ID of the child in the source workspace in `referenceName`: after every export of `pl_load_all`, put back the `logicalId` of `pl_load_gold.DataPipeline/.platform`. The deployment then publishes the child first and replaces the logical ID with the ID of the child in the target workspace (D84).
 - **A destructive change to a Warehouse table that holds rows stops the deployment.** Adding a nullable column works; dropping a column or changing its type fails with `data loss might occur` until the table is emptied (D14).
 - **An object removed from the Warehouse project stays in the Warehouse.** The deployment does not drop it: use `DROP` in the SQL editor of each workspace (D14).
+- **A notebook added to a pipeline needs its ID rule too.** Every notebook run by a pipeline has a `DataPipeline` rule in `deploy/parameter.yml` for its ID in the source workspace, also when the pipeline still refers to it by its logical ID: the next `fab export` writes the real ID.
+- **`fab deploy` does not publish schedules.** Run `deploy/schedule.py` after the deployment to a new workspace (D91).
 - **Queries on the Warehouse run in the Fabric SQL editor.** The Fabric CLI cannot get a token for the SQL endpoint (`AADSTS65002`).
 
 ## Not tried yet
 
 - A deployment of the **whole current repository to an empty workspace**. The main workspace was filled in two deployments: the lakehouses and the notebook first, when it was empty, then the variable library and the Warehouse table (2026-12-15, about 76 s). Both deployments worked and all four checks passed in both workspaces (value set `main` in the main one), but no single deployment has created everything at once. The stored procedures of `wh_gold` read `lh_silver`, and the Warehouse is published before the lakehouses: in an empty workspace `lh_silver` does not exist yet at that point, and it is not known whether the deployment accepts it (D64).
 - A deployment to a workspace of **another account**. The configuration has no account-specific value except the workspace names, but this path has only been tried with two workspaces of the same account.
+- The **failure alert after a deployment**: the deployed `act_load_all_failure` was checked on an export, but no failed run has been sent through it since.
