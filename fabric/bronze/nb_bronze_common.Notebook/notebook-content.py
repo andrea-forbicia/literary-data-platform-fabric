@@ -110,6 +110,9 @@ def with_retries(action, description: str, logger: logging.Logger):
             return action()
         except Exception as error:
             if not _is_retryable(error) or attempt == MAX_ATTEMPTS:
+                # The error alone, such as "HTTP Error 404: Not Found", does not say which URL failed.
+                logger.error("%s failed (attempt %d of %d), no new attempt: %s",
+                             description, attempt, MAX_ATTEMPTS, error)
                 raise
             wait = RETRY_WAIT_SECONDS * attempt
             logger.warning("%s failed (attempt %d of %d): %s. New attempt in %d s",

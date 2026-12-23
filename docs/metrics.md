@@ -1025,3 +1025,19 @@ Development workspace, `wh_gold`, 2026-12-23. Names and titles compared without 
 - The most read repeated title, "Plays (36)", is in position 93.
 - A first version of the query added up the entries of every key, so a work listed under three keys of the same name counted three times: Carol Della Chiesa came out ninth with 174 entries, and is not among the first 25 when each work counts once.
 - Open Library also lists translators and editors as authors (Carol Della Chiesa translated Pinocchio). None was noticed among the 25 most read names.
+
+### Failure test: source unavailable (step 11.3.1, D103)
+
+Development workspace, 2026-12-23. `gutenberg_catalog_url` changed by hand in the `dev` value set to a file that does not exist on the mirror, then `pl_load_all` run with the default parameters. Local times (UTC+1).
+
+| Activity | Start | Duration | Outcome |
+| --- | --- | --- | --- |
+| `bronze_gutenberg` | 15:29:21 | 28 s | Failed, `HTTP Error 404: Not Found` |
+| `bronze_openlibrary` | 15:29:21 | 43 s | Succeeded, no new dump |
+| `new_openlibrary_dump` | 15:30:05 | 2 s | Succeeded, staging and silver of Open Library not run |
+| `bronze_gutenberg`, retry of the pipeline | 15:34:50 | 42 s | Failed, same error |
+
+- `silver_gutenberg`, `silver_linking` and `load_gold` are not in the list of activities: they did not run, so silver and gold were not touched.
+- From the first activity to the last failure: about 6 min 10 s, 5 of them spent waiting for the retry, which cannot help with a 404. The notebook itself did not retry: a 404 is not one of the errors that can go away.
+- The email of `act_load_all_failure` arrived at 15:35 (the minute only is known), the same minute in which the second attempt ended. First test of the alert after its deployment (D90).
+- Weak point found: the log said `HTTP Error 404: Not Found` without the URL. `with_retries` in `nb_bronze_common` now logs the operation and the URL before it gives up.
