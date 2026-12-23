@@ -1303,3 +1303,15 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - After every export of the report the path must be put back, and after every export of either item its logical ID (`docs/setup.md`).
   - The order is not a problem: fabric-cicd always publishes semantic models before reports.
   - Checked on 2026-12-23 by running the functions of fabric-cicd on the repository without publishing: the path is resolved to the model. Deployed to the development workspace on the same day: an export of the deployed report shows the connection to `sm_literary` of that workspace, and the four pages show their data. The deployment to the main workspace, where the IDs differ, is still to be tried.
+
+## D100. The report groups the authors by name, not by key
+
+- **Status:** accepted (step 10.4, 2026-12-23)
+- **Context:** the views of Q1 and Q4 group by `author_key`, the report by `dim_author[name]`. In the sample four names have two keys each: for two of them the report adds up two different works in one row, for the other two it counts once a work listed under both keys (`docs/metrics.md`). Whether two keys are one person recorded twice in Open Library or two people is not known.
+- **Decision:** the report keeps the name, and the difference is a known limit. The views, grouped by key, stay the exact reference.
+- **Alternatives considered:**
+  - *Group by key, with a label such as "David Gray (OL...)".* The same rows as SQL and no risk of adding up two people, but technical codes in the report, and an author recorded twice in Open Library appears twice.
+- **Consequences:**
+  - 465 rows in the table by author against 469 authors in the sample.
+  - The full subset will hold more authors with the same name: they are counted again in phase 11, and the choice is reviewed if they reach the most read authors.
+  - The charts of the works group by title in the same way; no title is shared among the works read in the sample.
