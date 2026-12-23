@@ -1090,3 +1090,20 @@ Development workspace, 2026-12-23. The header and the first 40% of the records o
 
 - The counts mirror those of the bad load, the 2,531 updates included: the same number of books changed in both directions, which agrees with an effect of the test file. The two versions of the table were not compared row by row.
 - Quality: 42 passed, the 2 known warnings, every change in the rows 0.0%. The comparison was with the run of 13:54 UTC, the last good one, and not with the blocked run in between (D76), so `accept_row_changes` was not needed.
+
+### Failure test: interruption halfway, part A, cancelled pipeline (step 11.3.4, D103)
+
+Development workspace, 2026-12-23. `pl_load_all` run with `force_openlibrary` = true and `accept_row_changes` = false, and cancelled while `silver_openlibrary` was running. Local times (UTC+1).
+
+| Activity | Start | Duration | Outcome |
+| --- | --- | --- | --- |
+| `bronze_openlibrary` | 17:21:59 | 54 s | Succeeded |
+| `bronze_gutenberg` | 17:21:59 | 39 s | Succeeded |
+| `silver_gutenberg` | 17:22:38 | 1 min 5 s | Succeeded |
+| `new_openlibrary_dump` | 17:22:54 | 10 min 59 s | Cancelled |
+| - `staging_openlibrary` | 17:22:55 | 8 min 36 s | Succeeded |
+| - `silver_openlibrary` | 17:31:32 | 2 min 22 s | Cancelled |
+
+- The cancellation reached the notebook: its log stops at 16:32:11 UTC, after the count of the works in staging. The `dbo` tables are written only by the last cell, so they were not touched.
+- No retry of the cancelled activity, although its policy has one; `silver_linking` and `load_gold` did not run.
+- The email arrived at 17:34, right after the cancellation (about 17:33:54). It was not expected: the rule listens to `ItemJobFailed` only (D89), so a cancelled run of the pipeline appears to be reported with that event too. The event itself was not read.
