@@ -846,3 +846,15 @@ Development workspace, 2026-12-23, same data as the last load of gold. The views
 **After the fixes of the review** (2026-12-23, deployed from the branch to the development workspace, checked by the user): the page Data quality has the new titles and the same values (44 checks, 43 passed, 1 not passed, 202 pairs); the pages Most read and By decade work as before, with the decades no longer summed by default.
 
 **Axis of the decades** (2026-12-23, deployed from the branch to the development workspace, checked by the user): with the categorical axis the page By decade names all 13 decades with ratings (1800 to 1920) and all 14 decades with works (1800 to 1930, the last at 0%), in order; 1940 is no longer shown.
+
+### Phase 10 in the main workspace
+
+Main workspace, 2026-12-23, after the merge of the pull request of phase 10 (10:31 UTC), a `fab deploy` from `main` and a run of `pl_load_gold`:
+
+| What | Value |
+| --- | --- |
+| Run of `pl_load_gold` in main (`fab job run-list`) | 10:36:32 to 10:39:39 UTC, 3 min 7 s, Completed |
+| `Last check run` in the report of main | 2026-12-23 10:37 |
+| Last run of `pl_load_gold` in the development workspace | 08:59:57 to 09:03:22 UTC, whose `Last check run` is 09:00 |
+
+The time in the report can only come from the run in main: the report reads the model of its own workspace, and the model the `wh_gold` of main. This confirms the relative path (D99) and the replacement of the SQL endpoint and of the Warehouse ID in the model. The other values of the four pages were not compared with the development workspace.
