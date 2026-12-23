@@ -1315,3 +1315,16 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - 465 rows in the table by author against 469 authors in the sample.
   - The full subset will hold more authors with the same name: they are counted again in phase 11, and the choice is reviewed if they reach the most read authors.
   - The charts of the works group by title in the same way; no title is shared among the works read in the sample.
+
+## D101. The full subset is loaded in the development workspace first
+
+- **Status:** accepted (phase 11, before step 11.1, 2026-12-23). Completes D15, which planned the full subset only in the main workspace.
+- **Context:** phase 11 loads the full subset (`openlibrary_sample_percent` = 100 instead of 5), then measures and optimises. Memory, skew and timeouts at this volume are not known: every measure so far is on the 1% or 5% sample.
+- **Decision:** the `dev` value set takes `openlibrary_sample_percent` = 100 on the feature branch. The `main` value set takes the same value before the pull request, when the pipeline works on the full volume. The default value set keeps 5.
+- **Alternatives considered:**
+  - *Full subset only in the main workspace* (D15). One heavy load instead of two, and a small and fast development workspace, but the first test at full volume would run on the good data, and every optimisation would need a merge before it can be measured.
+- **Consequences:**
+  - The code is tested at full volume before the merge, as D10 asks.
+  - The heavy load runs twice and uses more of the trial capacity.
+  - The first full load needs `accept_row_changes` = true, in both workspaces: the rows grow by more than 50% (D77). With no new dump it also needs `force_openlibrary` = true (D85).
+  - Going back to the sample in the development workspace is a change of one value, but the MERGE then deletes the works outside the sample (D42), and the quality check needs `accept_row_changes` again.

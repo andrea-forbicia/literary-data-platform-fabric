@@ -5,6 +5,10 @@
         {
             "name": "environment",
             "value": "dev"
+        },
+        {
+            "name": "openlibrary_sample_percent",
+            "value": 100
         }
     ]
 }
