@@ -894,3 +894,17 @@ The times come from the log lines, so the time between two cells is counted in t
 - Finding the reasons and the examples of those 11 records took 57 s (11:02:01 minus 11:01:03): one more pass over the 42 million cached works.
 - 84 author keys named by the works are not in the authors dump (53,101 pairs, D35).
 - **Known novel left out:** The Strange Case of Dr. Jekyll and Mr. Hyde (`/works/OL24156W`) is excluded as `criticism`, the case that D37 accepted for the annotated editions. On the 1% sample the rule excluded 4 works, here 376: to be looked at.
+
+### Works excluded as criticism (step 11.1, D102)
+
+Development workspace, 2026-12-23, temporary cell in the session of the run above, before the change of the rule. Entries of the reading log:
+
+| Works of the period with a fiction subject | Works | "Already Read" | All entries |
+| --- | --- | --- | --- |
+| In the subset | 10,032 | 4,808 | 40,969 |
+| Excluded as criticism, with a subject that starts with `fiction` or `juvenile fiction` | 144 | 3,531 | 36,572 |
+| Excluded as criticism, the others | 232 | 50 | 486 |
+
+- The 376 works hold 3,581 of 8,389 "Already Read" entries (42.7%) and 37,058 of 78,027 entries (47.5%).
+- Most read among them: Pride and Prejudice (631 "Already Read"), Alice's Adventures in Wonderland (367), The Strange Case of Dr. Jekyll and Mr. Hyde (310), Crime and Punishment (292), The Art of War (270), The Scarlet Letter (233), The Wonderful Wizard of Oz (221).
+- Of the 232 others, the 25 read by eye are essays about literature, except Aesop's Fables (25 "Already Read") and a few doubtful ones; Vita nuova (5) is lost too.

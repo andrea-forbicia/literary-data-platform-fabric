@@ -469,7 +469,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
 
 ## D37. Open Library fiction subject: whole words, with exclusions, applied to works only
 
-- **Status:** accepted (step 5.2.6, 2026-12-16)
+- **Status:** accepted (step 5.2.6, 2026-12-16); the exclusion of the criticism is narrowed by D102
 - **Context:** D2 selects the works with a year from 1800 to 1930 and at least one fiction subject, and leaves the exact rule to the real values. Subjects are free text: genre values (`fiction`, `juvenile fiction`) and a long tail in the form `<topic>, fiction` or `<topic> -- fiction`. A profiling of the 1% sample (`docs/metrics.md`) with the broad pattern `fiction|novel|stories|tales|romance` caught 135 works in the period, but also false matches inside words (`regimental histories`, `cucurbitales`), subjects about writers or languages (`american novelists`, `romance literature`), and `history and criticism` as a separate subject of the same work.
 - **Decision:** a subject is a fiction subject when it contains `fiction`, `novel`, `novels`, `stories` or `tales` as a whole word (`\b` boundaries, case ignored) and does not contain `nonfiction`, `non-fiction`, `non fiction` or `novelist(s)`. A work is in the subset when its year is in the period, it has at least one fiction subject, and none of its subjects contains `history and criticism` or `criticism and interpretation`. The first rule that excludes a work is its reason, counted in the log. Authors, bridge pairs and events follow the works (`docs/dataset.md`): only the authors named by the works of the subset, the pairs and the events of those works.
 - **Alternatives considered:**
@@ -1328,3 +1328,15 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - The heavy load runs twice and uses more of the trial capacity.
   - The first full load needs `accept_row_changes` = true, in both workspaces: the rows grow by more than 50% (D77). With no new dump it also needs `force_openlibrary` = true (D85).
   - Going back to the sample in the development workspace is a change of one value, but the MERGE then deletes the works outside the sample (D42), and the quality check needs `accept_row_changes` again.
+
+## D102. A work with a criticism subject stays in the subset when its genre is fiction
+
+- **Status:** accepted (step 11.1, 2026-12-23). Narrows the exclusion of D37.
+- **Context:** D37 leaves out every work with a subject that contains `history and criticism` or `criticism and interpretation`, and accepted the loss of some annotated editions: 4 works on the 1% sample. On the full subset the rule leaves out 376 works, 3.6% of the works that pass the other rules before it, but they hold 43% of the "Already Read" entries, Pride and Prejudice and Alice's Adventures in Wonderland among them (`docs/metrics.md`). A likely reason: the subjects of a work collect those of all its editions, so the more a classic is studied, the more likely it gets a criticism subject. The error is not random: it hits the most read works, which are the answer to Q1.
+- **Decision:** a work with a criticism subject stays in the subset when another of its subjects starts with `fiction` or `juvenile fiction` and does not itself contain the criticism. A novel has its genre as a subject (`Fiction`, `Fiction, general`), an essay the topic it is about (`English fiction`, `French fiction`).
+- **Alternatives considered:**
+  - *Remove the exclusion.* The simplest rule, and no novel is lost, but about 230 more works enter, mostly essays. They are almost never read, so Q1 would hardly change, but they are out of scope and change the number of works and the share on Gutenberg (Q4).
+- **Consequences:**
+  - 144 of the 376 works have such a subject, with 98.7% of the entries lost by D37. The final number is measured by the next run.
+  - It is a heuristic. Aesop's Fables and Vita nuova are still left out, and some essays can enter (Arthur Rimbaud looks like one, not checked). The log counts the works kept by this rule, with some examples.
+  - Works that are not fiction but have the subject `Fiction` in Open Library, such as The Art of War, are in the subset: an error of the source, not corrected by hand.

@@ -65,10 +65,11 @@
 # - an event whose work is not among the readable works of the sample is kept and counted: gold links it to the "Unknown" work (step 7.4);
 # - ratings and reading log stay in memory (cached) for the next steps of 5.2.
 # 
-# Subset rules (step 5.2.6, D2, D37): fiction first published from `subset_year_from` to `subset_year_to` of `vl_literary`:
+# Subset rules (step 5.2.6, D2, D37, D102): fiction first published from `subset_year_from` to `subset_year_to` of `vl_literary`:
 # 
 # - a subject is a fiction subject when it contains `fiction`, `novel`, `novels`, `stories` or `tales` as a whole word, and not `nonfiction`, `non-fiction`, `non fiction` or `novelist(s)`: `regimental histories` and `cucurbitales` do not match;
-# - a work is in the subset when its year is in the period, it has at least one fiction subject, and none of its subjects contains `history and criticism` or `criticism and interpretation` (criticism about fiction: Open Library splits the subdivision into a subject of its own);
+# - a work is in the subset when its year is in the period, it has at least one fiction subject, and it is not criticism about fiction;
+# - a work is criticism when one of its subjects contains `history and criticism` or `criticism and interpretation` (Open Library splits the subdivision into a subject of its own) and none of its other subjects starts with `fiction` or `juvenile fiction`. A subject such as `Fiction` is the genre of a novel, also when an annotated edition added a criticism subject to the work; an essay has the topic it is about, such as `English fiction` (D102);
 # - a work whose year is not after the birth of any of its authors has a wrong year, so nothing says that it belongs to the period: it is left out (D70). The rule needs the birth year of every author of the work: with one unknown, or an author entry without a key, the year could be right;
 # - every work outside the subset is counted with the first reason that excludes it: `no_year`, `outside_period`, `no_subjects`, `no_fiction_subject`, `criticism`, `before_author_birth`;
 # - authors, bridge pairs and events follow the works: only the authors named by the works of the subset, the pairs and the events of those works. The events of works missing from the works dump are dropped too, and counted (D37 amends D36);
@@ -155,7 +156,9 @@ BEFORE_COMMON_ERA = r"(?i)\bb\.? ?c\.?(?:e\.?)?(?![a-z])"                       
 # Subset filter (step 5.2.6, D37). (?i) ignores the case; \b is a word boundary, so "tales" does not match "cucurbitales".
 FICTION_SUBJECT = r"(?i)\b(?:fiction|novels?|stories|tales)\b"
 NOT_FICTION_SUBJECT = r"(?i)\bnon[- ]?fiction\b|\bnovelists?\b"
-CRITICISM_SUBJECT = r"(?i)\bhistory and criticism\b|\bcriticism and interpretation\b"  # excludes the whole work
+CRITICISM_SUBJECT = r"(?i)\bhistory and criticism\b|\bcriticism and interpretation\b"
+# A subject that starts with the genre keeps a work with a criticism subject: "Fiction, general", not "English fiction" (D102).
+GENRE_SUBJECT = r"(?i)^(?:juvenile )?fiction\b"
 
 # Valid values of the events (docs/dataset.md, step 5.2.5).
 RATING_MIN, RATING_MAX = 1, 5
@@ -566,10 +569,12 @@ for row in reading_log.groupBy("shelf").count().orderBy(F.desc("count")).collect
 
 # CELL ********************
 
-# Step 5.2.6: subset filter on the works (D2, D37); authors, bridge pairs and events follow the works.
+# Step 5.2.6: subset filter on the works (D2, D37, D102); authors, bridge pairs and events follow the works.
 year = F.col("first_publish_year")
 has_fiction = any_subject("subjects", lambda s: s.rlike(FICTION_SUBJECT) & ~s.rlike(NOT_FICTION_SUBJECT))
 has_criticism = any_subject("subjects", lambda s: s.rlike(CRITICISM_SUBJECT))
+# "Fiction, history and criticism" starts with the genre, but it is criticism: it does not count as a genre (D102).
+has_genre = any_subject("subjects", lambda s: s.rlike(GENRE_SUBJECT) & ~s.rlike(CRITICISM_SUBJECT))
 
 # Birth year of the oldest author of each work, null when the birth year of one of its authors is not known (D70).
 # The entries without a key are not in work_authors: the rule below looks for them in author_keys.
@@ -589,7 +594,7 @@ classified = (
                 .when(~year.between(year_from, year_to), "outside_period")
                 .when(F.coalesce(F.size("subjects"), F.lit(0)) <= 0, "no_subjects")  # size of a null array: -1 or null
                 .when(~F.col("has_fiction"), "no_fiction_subject")
-                .when(has_criticism, "criticism")
+                .when(has_criticism & ~has_genre, "criticism")
                 # Last, so its count is the works that only this rule leaves out. A null birth year never matches.
                 # An author entry without a key is an author with an unknown birth year, so the rule does not apply.
                 .when((year <= F.col("oldest_birth_year")) & ~F.exists("author_keys", lambda key: key.isNull()),
@@ -614,6 +619,11 @@ criticism = [(row["work_key"], row["title"]) for row in
              classified.filter(F.col("subset_reason") == "criticism").limit(5).collect()]
 if criticism:
     logger.info("works: excluded as criticism, for example %s", criticism)
+# Works that the genre keeps in the subset although they have a criticism subject: an essay kept by mistake shows up here.
+annotated = classified.filter(F.col("subset_reason").isNull() & has_criticism)
+logger.info("works: %s in the subset with a criticism subject, kept for their genre (D102), for example %s",
+            annotated.count(),
+            [(row["work_key"], row["title"]) for row in annotated.orderBy("work_key").limit(10).collect()])
 wrong_year = [(row["work_key"], row["title"], row["first_publish_year"], row["oldest_birth_year"]) for row in
               classified.filter(F.col("subset_reason") == "before_author_birth").orderBy("work_key").limit(10).collect()]
 if wrong_year:
