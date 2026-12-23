@@ -48,7 +48,7 @@ flowchart LR
 | Bronze | Original files, unchanged, in `Files/<source>/<date>/` (D16), with a `_manifest.json` per folder (D18) | `lh_bronze`, Files area | Python notebooks `nb_bronze_openlibrary` and `nb_bronze_gutenberg`, with the shared rules of `nb_bronze_common` (D7, D17) | What the source published can always be read again, and a rerun downloads nothing twice |
 | Silver | Typed tables, deduplicated where a key exists, subset applied, links between the two sources | `lh_silver`, Delta tables | PySpark notebooks `nb_staging_openlibrary`, `nb_silver_openlibrary` and `nb_silver_gutenberg`, with the shared MERGE of `nb_silver_common` (D45), tested by `nb_test_silver_merge` (D43), the linking of the two sources in `nb_silver_linking`, whose samples for precision and recall are drawn by `nb_test_linking` (D60, D62), and whose text rules are tested by `nb_test_normalize`, and the quality checks of `nb_quality_silver`, logged in the schema `quality` (D71, D74): MERGE, or full overwrite for ratings and reading log (D3) and for the links (D59) | A rerun creates no duplicates |
 | Gold | Star schema that answers Q1-Q4 of `docs/requirements.md` | `wh_gold`, Warehouse | T-SQL stored procedures, run by `usp_load_gold` in one transaction (D64, D67) | A failed load leaves the last good data; the pipeline `pl_load_gold` loads it only after the blocking checks pass (D79) |
-| Serving | Measures and relationships, report | Semantic model in Direct Lake, Power BI report | - | Same numbers as the SQL queries on gold |
+| Serving | Relationships and DAX measures, report of four pages (`docs/data-model.md`, Semantic model and report) | `sm_literary` in Direct Lake (D92), `rpt_literary` | Built in the web editor (D93); the model is refreshed by `nb_refresh_semantic_model` (D97) | Same numbers as the SQL views on gold (step 10.4), except for authors with the same name (D100) |
 
 ## Reasons
 
@@ -61,7 +61,7 @@ flowchart LR
 - **The checks run before gold is written.** A blocking error stops the pipeline and the report keeps showing the last good data: old but correct is better than new but wrong. The gate is an *on success* dependency between the notebook of the checks and the procedure that loads gold (D79); the procedures of gold also stop on an empty source, as a second line. The list of the checks is in `docs/data-model.md`.
 - **Spark up to silver, T-SQL for gold** (D6). Raw files and JSON need Spark; the dimensional model uses identity columns, MERGE and transactions over several tables.
 - **Gold reads silver through the SQL analytics endpoint of `lh_silver`**, which can lag behind a Spark write. `pl_load_gold` refreshes it with `nb_refresh_silver_endpoint` after the checks and before loading gold (D86).
-- **Direct Lake reads the gold Delta tables from OneLake**, without copying the data into the model as Import does.
+- **Direct Lake reads the gold Delta tables from OneLake**, without copying the data into the model as Import does. A refresh only points the model to the latest version of the tables; `pl_load_gold` does it as its last step, so the report never shows a gold loaded in part (D96).
 - **Shared parameters are in a variable library** (D8): source URLs, paths, subset and sample size. Notebooks and pipeline read the same values.
 - **Git holds the definitions, not the data.** Notebooks, pipeline, semantic model and report are in the repository; the data is recreated by running the pipeline.
 

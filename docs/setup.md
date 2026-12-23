@@ -1,6 +1,6 @@
 # Setup
 
-How to recreate the project on another Microsoft Fabric account. First version, written at the end of phase 3: it covers the environment and the deployment. Later phases add their own steps: ingestion (step 7), cleaning (step 8), linking of the two sources (step 9), the star schema (step 10) and the weekly pipeline with its schedule and alert (step 11) so far; report later.
+How to recreate the project on another Microsoft Fabric account. First version, written at the end of phase 3: it covers the environment and the deployment. Later phases add their own steps: ingestion (step 7), cleaning (step 8), linking of the two sources (step 9), the star schema and the report (step 10) and the weekly pipeline with its schedule and alert (step 11).
 
 Every step below was done on the original account on 2026-12-15, but not yet in one run from start to end: "Not tried yet" at the end lists what is missing. Menu names of the Fabric portal change often, so the steps describe what to do, not where to click.
 
@@ -193,6 +193,8 @@ The pipeline `pl_load_gold` runs the quality checks of `nb_quality_silver`, refr
 2. Open the folder `orchestration` and run `pl_load_gold` with the default parameter `accept_row_changes = false`. All four activities must end as succeeded; the last one, `refresh_semantic_model`, logs `Refresh ended with status Completed`. The first run of the checks has nothing to compare the rows with, and passes; its counts become the reference of the next runs.
 
 3. Read the answers, for example `SELECT * FROM dbo.vw_q3_reads_by_availability;`. The counts of the original account are in `docs/metrics.md`.
+
+4. Open the report `rpt_literary` in the folder `report`: its four pages (Most read, By decade, Gutenberg, Data quality) must show data, and `Last check run` on Data quality must be the time, in UTC, of the run of point 2. An older time means that the model was not refreshed, or that the report is bound to the model of another workspace (D99). What every measure calculates is in `docs/data-model.md` (Semantic model and report).
 
 If the checks fail, the two refreshes and the procedure are not run: gold keeps the data of the last good load, and the report shows it. The reason is in the log of the notebook and in `lh_silver.quality.check_results`:
 

@@ -238,6 +238,58 @@ The sample has no event without a work and no pair without an author, so nothing
 - **`shelf` stays in the fact table** (degenerate dimension): it has four values and no other attribute.
 - **`dim_date` describes the day of the event.** The publication year is an attribute of the work, because only the year is known.
 
+## Semantic model and report
+
+`sm_literary` is a Direct Lake model on `wh_gold` (D92). It holds the 6 tables of the star schema and the two quality tables (D94, D98), not the views. `rpt_literary` reads only this model (D99).
+
+### Relationships
+
+All are many-to-one, from the table on the left to the one on the right.
+
+| From | To | Filter direction |
+| --- | --- | --- |
+| `fact_rating[work_sk]`, `fact_reading_log[work_sk]`, `work_book_link[work_sk]` | `dim_work[work_sk]` | One: the dimension filters the table |
+| `fact_rating[date_sk]`, `fact_reading_log[date_sk]` | `dim_date[date_sk]` | One |
+| `bridge_work_author[author_sk]` | `dim_author[author_sk]` | One |
+| `bridge_work_author[work_sk]` | `dim_work[work_sk]` | Both, so that a filter on the author reaches the facts (D95) |
+
+`check_result` has no relationship.
+
+### Measures
+
+The definitions are in `fabric/report/sm_literary.SemanticModel/definition/tables/`; a measure lives in the table it counts.
+
+| Measure | Table | What it calculates | Attention to |
+| --- | --- | --- | --- |
+| `Read entries` | `fact_reading_log` | Entries on the "Already Read" shelf (Q1) | The other shelves are never added |
+| `Works read` | `fact_reading_log` | Distinct works with at least one "Already Read" entry | Not used in the report |
+| `Average reads per work` | `fact_reading_log` | Average of `Read entries` over the works (Q3) | Goes through `dim_work`, so a work never read counts as 0; leaves out the "Unknown" work |
+| `Median reads per work` | `fact_reading_log` | Median of the same values (Q3) | As above. Not moved by a few very popular works |
+| `Ratings` | `fact_rating` | Number of ratings (Q2) | Always shown beside the average |
+| `Rated works` | `fact_rating` | Distinct works with at least one rating | Not used in the report |
+| `Average rating` | `fact_rating` | Average of the single ratings (Q2) | A work with many ratings weighs more |
+| `Works` | `dim_work` | Number of works | Leaves out the "Unknown" work |
+| `Works on Gutenberg` | `dim_work` | Works linked to at least one ebook (Q4) | 0, not blank, when there are works but none is linked |
+| `Share on Gutenberg` | `dim_work` | `Works on Gutenberg` / `Works` (Q4) | `DIVIDE` returns blank instead of an error when there are no works |
+| `Checks` | `check_result` | Results of the last run of the checks | Only the last run is in gold (D98) |
+| `Checks passed`, `Checks not passed` | `check_result` | The same, by status | "Not passed" includes the warnings |
+| `Last check run` | `check_result` | Time of the last check | UTC |
+| `Matched pairs` | `work_book_link` | Pairs of a work and an ebook | More than `Works on Gutenberg`: a work can have several ebooks |
+| `Average match score` | `work_book_link` | Average score of the pairs | Score of the accepted pairs, not the precision of the matching |
+
+### Pages of the report
+
+| Page | Question | Visuals | Filters set in the report |
+| --- | --- | --- | --- |
+| Most read | Q1 | Top 10 works, top 10 authors, total of the entries, slicer on the decade | Top 10 by `Read entries` (ties are kept); the "Unknown" author is left out |
+| By decade | Q2, Q4 | Number of ratings (columns) with the average (line); share of works on Gutenberg | - |
+| Gutenberg | Q3, Q4 | Average and median reads per work by availability; share of the works, in total and by author | The "Unknown" work is left out of the chart |
+| Data quality | - | Results of the last checks; matched pairs; precision and recall | - |
+
+- Authors are grouped by name, not by key (D100).
+- Precision and recall on the page Data quality are text written by hand, from the reading of phase 6 (D98): they do not change with a new load.
+- The numbers were compared with the views of Q1-Q4 in step 10.4 (`docs/metrics.md`).
+
 ## Quality checks
 
 `nb_quality_silver` checks the silver tables before gold is loaded (phase 8, D71 to D78). The pipeline `pl_load_gold` runs it and loads gold only when it succeeds (D79).
