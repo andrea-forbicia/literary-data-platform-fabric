@@ -1015,3 +1015,13 @@ Rows and sums of the surrogate keys in `wh_gold`, read before and after the run.
 - Silver: the three MERGE of Open Library wrote no new version; ratings and reading log were overwritten with the same number of rows; `work_book_links` has 0 pairs added, removed or changed against the version before.
 - Quality: 44 results, 42 passed and the 2 warnings on the data of the first run (79 pairs, 1 author). Every change in the number of rows is 0.0%, so the first full run is now the reference.
 - The sum of the keys needs `CAST(work_sk AS DECIMAL(38,0))`: the values of `IDENTITY` in the Warehouse are large, and the sum of 10,172 of them overflows `BIGINT`.
+
+### Names and titles held by more than one key, full subset (step 11.2, D100)
+
+Development workspace, `wh_gold`, 2026-12-23. Names and titles compared without case, "Already Read" entries, each work counted once per name, as the report does.
+
+- 121 names have more than one author key, 139 titles more than one work key.
+- **None of the 25 most read names has more than one key.** The first ten: Lewis Carroll 637, Jane Austen 635, Robert Louis Stevenson 558, Dostoevsky 410, L. Frank Baum 381, Sun Tzu 270, Nathaniel Hawthorne 241, H. G. Wells 212, Arthur Conan Doyle 161, Victor Hugo 113.
+- The most read repeated title, "Plays (36)", is in position 93.
+- A first version of the query added up the entries of every key, so a work listed under three keys of the same name counted three times: Carol Della Chiesa came out ninth with 174 entries, and is not among the first 25 when each work counts once.
+- Open Library also lists translators and editors as authors (Carol Della Chiesa translated Pinocchio). None was noticed among the 25 most read names.

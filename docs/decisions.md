@@ -1313,7 +1313,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - *Group by key, with a label such as "David Gray (OL...)".* The same rows as SQL and no risk of adding up two people, but technical codes in the report, and an author recorded twice in Open Library appears twice.
 - **Consequences:**
   - 465 rows in the table by author against 469 authors in the sample.
-  - The full subset will hold more authors with the same name: they are counted again in phase 11, and the choice is reviewed if they reach the most read authors.
+  - Counted again on the full subset (step 11.2, 2026-12-23): 121 names have more than one key, but none is among the 25 most read, so the choice is kept.
   - The charts of the works group by title in the same way; no title is shared among the works read in the sample.
 
 ## D101. The full subset is loaded in the development workspace first
