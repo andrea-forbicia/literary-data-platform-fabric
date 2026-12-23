@@ -1053,3 +1053,29 @@ Development workspace, 2026-12-23. The first half of the original catalogue (2,8
 - The check of the header passed, because it reads only the start of the file. The record count of D23 was not reached, and would not have been compared: it applies only to the snapshot 2026-11-08.
 - The error of Spark is the only protection: the SHA-256 of the manifest is not compared with the file before it is read.
 - A new run of the ingestion does not repair such a file, because a file with its final name is never downloaded again: it must be removed by hand first.
+
+### Failure test: bad data (step 11.3.3, D103)
+
+Development workspace, 2026-12-23. The header and the first 40% of the records of the original catalogue (31,907 of 79,769) written as a valid file to `Files/gutenberg/2099-01-02/pg_catalog.csv.gz`, then `pl_load_all` run with the default parameters. Local times (UTC+1).
+
+| Activity | Start | Duration | Outcome |
+| --- | --- | --- | --- |
+| `bronze_openlibrary` | 16:09:56 | 44 s | Succeeded, no new dump |
+| `bronze_gutenberg` | 16:09:56 | 29 s | Succeeded |
+| `silver_gutenberg` | 16:10:26 | 1 min 5 s | Succeeded |
+| `new_openlibrary_dump` | 16:10:40 | 2 s | Succeeded |
+| `silver_linking` | 16:11:32 | 8 min 6 s | Succeeded; the longest run measured so far |
+| `load_gold` (child pipeline) | 16:19:39 | 1 min 43 s | Failed in `quality_silver` |
+
+| Table | Last good run | This run | Change | Check |
+| --- | --- | --- | --- | --- |
+| `pg_books` | 78,518 | 30,670 | -60.9% | blocking |
+| `pg_book_authors` | 109,121 | 40,294 | -63.1% | blocking |
+| `work_book_links` | 4,055 | 2,523 | -37.8% | warning |
+
+- 44 results: 39 passed, 5 failed (2 blocking, 3 warnings, 2 of them the known ones on the data). Every check on single rows and on references passed: only the comparison with the last good run saw the problem (D76, D77).
+- The activities after `quality_silver` in `pl_load_gold` depend on its success, so gold was not loaded. The email arrived at 16:21, the minute in which the run ended.
+- Silver was changed before the checks: the MERGE deleted 47,848 books and 68,827 author entries (D42). The gate protects gold, not silver.
+- The MERGE also updated 2,531 books, which was not expected. Likely an artefact of the test: the file was written again by Python with `\n` at the end of the records, and titles now show `\r\n` inside, a line break that Spark may have read differently in the original file. Not verified; the repair run should update the same 2,531 books back.
+- `gutenberg_freshness` passed with an age of -26,308 days: a snapshot dated in the future is not reported.
+- A first attempt at 15:59 failed in `bronze_gutenberg`, most likely because the temporary cell that writes the test file was still saved in the notebook: Fabric saves a notebook on its own, and a pipeline runs every cell in it.

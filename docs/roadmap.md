@@ -156,7 +156,7 @@ The order is that of a real data project: first understand what is needed and wh
 - [ ] 11.3 Test the failures, caused for real in the development workspace (D103):
   - [x] 11.3.1 Source unavailable.
   - [x] 11.3.2 Corrupted file.
-  - [ ] 11.3.3 Bad data.
+  - [x] 11.3.3 Bad data.
   - [ ] 11.3.4 Interruption halfway, and the restart after it (D85).
 - [ ] 11.4 Read runs, durations and consumption in the monitoring hub and find the slowest step.
 - [ ] 11.5 Optimise only where needed: partitions, joins, small files (`OPTIMIZE`, V-Order), measuring before and after.
