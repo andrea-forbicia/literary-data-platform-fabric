@@ -1,0 +1,211 @@
+{
+    "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.17.0/schema.json",
+    "name": "fbd7b70c372a9cb51c80",
+    "position": {
+        "x": 20,
+        "y": 20,
+        "z": 0,
+        "height": 500,
+        "width": 930,
+        "tabOrder": 0
+    },
+    "visual": {
+        "visualType": "clusteredColumnChart",
+        "query": {
+            "queryState": {
+                "Category": {
+                    "projections": [
+                        {
+                            "field": {
+                                "Column": {
+                                    "Expression": {
+                                        "SourceRef": {
+                                            "Entity": "dim_work"
+                                        }
+                                    },
+                                    "Property": "is_on_gutenberg"
+                                }
+                            },
+                            "queryRef": "dim_work.is_on_gutenberg",
+                            "nativeQueryRef": "is_on_gutenberg",
+                            "active": true
+                        }
+                    ]
+                },
+                "Y": {
+                    "projections": [
+                        {
+                            "field": {
+                                "Measure": {
+                                    "Expression": {
+                                        "SourceRef": {
+                                            "Entity": "fact_reading_log"
+                                        }
+                                    },
+                                    "Property": "Average reads per work"
+                                }
+                            },
+                            "queryRef": "fact_reading_log.Average reads per work",
+                            "nativeQueryRef": "Average reads per work"
+                        },
+                        {
+                            "field": {
+                                "Measure": {
+                                    "Expression": {
+                                        "SourceRef": {
+                                            "Entity": "fact_reading_log"
+                                        }
+                                    },
+                                    "Property": "Median reads per work"
+                                }
+                            },
+                            "queryRef": "fact_reading_log.Median reads per work",
+                            "nativeQueryRef": "Median reads per work"
+                        }
+                    ]
+                }
+            },
+            "sortDefinition": {
+                "sort": [
+                    {
+                        "field": {
+                            "Measure": {
+                                "Expression": {
+                                    "SourceRef": {
+                                        "Entity": "fact_reading_log"
+                                    }
+                                },
+                                "Property": "Average reads per work"
+                            }
+                        },
+                        "direction": "Descending"
+                    }
+                ],
+                "isDefaultSort": true
+            }
+        },
+        "visualContainerObjects": {
+            "title": [
+                {
+                    "properties": {
+                        "text": {
+                            "expr": {
+                                "Literal": {
+                                    "Value": "'Reads per work by availability on Gutenberg'"
+                                }
+                            }
+                        }
+                    }
+                }
+            ],
+            "subTitle": [
+                {
+                    "properties": {
+                        "show": {
+                            "expr": {
+                                "Literal": {
+                                    "Value": "false"
+                                }
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "drillFilterOtherVisuals": true
+    },
+    "filterConfig": {
+        "filters": [
+            {
+                "name": "521f2cb3bc7eeba09e8c",
+                "field": {
+                    "Column": {
+                        "Expression": {
+                            "SourceRef": {
+                                "Entity": "dim_work"
+                            }
+                        },
+                        "Property": "is_on_gutenberg"
+                    }
+                },
+                "type": "Categorical"
+            },
+            {
+                "name": "9a60001f6ee1c79304a7",
+                "field": {
+                    "Measure": {
+                        "Expression": {
+                            "SourceRef": {
+                                "Entity": "fact_reading_log"
+                            }
+                        },
+                        "Property": "Average reads per work"
+                    }
+                },
+                "type": "Advanced"
+            },
+            {
+                "name": "22326407078000b94434",
+                "field": {
+                    "Measure": {
+                        "Expression": {
+                            "SourceRef": {
+                                "Entity": "fact_reading_log"
+                            }
+                        },
+                        "Property": "Median reads per work"
+                    }
+                },
+                "type": "Advanced"
+            },
+            {
+                "name": "12517a428cb94433b090",
+                "field": {
+                    "Column": {
+                        "Expression": {
+                            "SourceRef": {
+                                "Entity": "dim_work"
+                            }
+                        },
+                        "Property": "work_key"
+                    }
+                },
+                "type": "Advanced",
+                "filter": {
+                    "Version": 2,
+                    "From": [
+                        {
+                            "Name": "d",
+                            "Entity": "dim_work",
+                            "Type": 0
+                        }
+                    ],
+                    "Where": [
+                        {
+                            "Condition": {
+                                "StartsWith": {
+                                    "Left": {
+                                        "Column": {
+                                            "Expression": {
+                                                "SourceRef": {
+                                                    "Source": "d"
+                                                }
+                                            },
+                                            "Property": "work_key"
+                                        }
+                                    },
+                                    "Right": {
+                                        "Literal": {
+                                            "Value": "'/works/'"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    ]
+                },
+                "howCreated": "User"
+            }
+        ]
+    }
+}

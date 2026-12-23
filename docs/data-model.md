@@ -126,6 +126,7 @@ erDiagram
     dim_date ||--o{ fact_reading_log : "on"
     dim_work ||--o{ bridge_work_author : "has"
     dim_author ||--o{ bridge_work_author : "writes"
+    dim_work ||--o{ work_book_link : "matched in"
 
     dim_work {
         bigint work_sk PK
@@ -162,7 +163,15 @@ erDiagram
         int date_sk FK
         string shelf
     }
+    work_book_link {
+        bigint work_sk FK
+        int ebook_id
+        float score
+        string match_rule
+    }
 ```
+
+Beside the star schema, gold holds two tables for the quality page of the report (D98): `work_book_link`, one row per pair matched in phase 6 with the surrogate key of its work, and `check_result`, the results of the last run of the checks (the columns of `lh_silver.quality.check_results`, see Quality checks), which has no relationship.
 
 ### Grain
 
@@ -191,6 +200,7 @@ The grain is the single event, not a daily count (D4 in `docs/decisions.md`). Th
 | `dim_work`, `dim_author` | MERGE on the source key, deleting the rows no longer in silver, except the "Unknown" row (D65 to D67) | The surrogate keys must not change between runs |
 | `dim_date` | Insert of the missing days, for the whole years of the events (D68) | A date never changes |
 | `bridge_work_author`, `fact_rating`, `fact_reading_log` | Emptied and reloaded from silver | The events have no key, and silver always holds all of them |
+| `work_book_link`, `check_result` | Emptied and reloaded from silver: all the pairs, and the results of the last run of the checks (D98) | Silver rewrites the pairs at every run (D59), and only the last run is shown |
 
 The views `vw_q1_...` to `vw_q4_...` hold the answers to the questions in SQL (D69).
 
@@ -227,6 +237,77 @@ The sample has no event without a work and no pair without an author, so nothing
 - **`is_on_gutenberg` is an attribute of the work**, computed from the links in silver. The single ebooks are not in gold because no question needs them.
 - **`shelf` stays in the fact table** (degenerate dimension): it has four values and no other attribute.
 - **`dim_date` describes the day of the event.** The publication year is an attribute of the work, because only the year is known.
+
+## Semantic model and report
+
+`sm_literary` is a Direct Lake model on `wh_gold` (D92). It holds the 6 tables of the star schema and the two quality tables (D94, D98), not the views. `rpt_literary` reads only this model (D99).
+
+### Relationships
+
+All are many-to-one, from the table on the left to the one on the right.
+
+| From | To | Filter direction |
+| --- | --- | --- |
+| `fact_rating[work_sk]`, `fact_reading_log[work_sk]`, `work_book_link[work_sk]` | `dim_work[work_sk]` | One: the dimension filters the table |
+| `fact_rating[date_sk]`, `fact_reading_log[date_sk]` | `dim_date[date_sk]` | One |
+| `bridge_work_author[author_sk]` | `dim_author[author_sk]` | One |
+| `bridge_work_author[work_sk]` | `dim_work[work_sk]` | Both, so that a filter on the author reaches the facts (D95) |
+
+`check_result` has no relationship.
+
+### Measures
+
+The definitions are in `fabric/report/sm_literary.SemanticModel/definition/tables/`; a measure lives in the table it counts.
+
+| Measure | Table | What it calculates | Attention to |
+| --- | --- | --- | --- |
+| `Read entries` | `fact_reading_log` | Entries on the "Already Read" shelf (Q1) | The other shelves are never added |
+| `Works read` | `fact_reading_log` | Distinct works with at least one "Already Read" entry | Not used in the report |
+| `Average reads per work` | `fact_reading_log` | Average of `Read entries` over the works (Q3) | Goes through `dim_work`, so a work never read counts as 0; leaves out the "Unknown" work |
+| `Median reads per work` | `fact_reading_log` | Median of the same values (Q3) | As above. Not moved by a few very popular works |
+| `Ratings` | `fact_rating` | Number of ratings (Q2) | Always shown beside the average |
+| `Rated works` | `fact_rating` | Distinct works with at least one rating | Not used in the report |
+| `Average rating` | `fact_rating` | Average of the single ratings (Q2) | A work with many ratings weighs more |
+| `Works` | `dim_work` | Number of works | Leaves out the "Unknown" work |
+| `Works on Gutenberg` | `dim_work` | Works linked to at least one ebook (Q4) | 0, not blank, when there are works but none is linked |
+| `Share on Gutenberg` | `dim_work` | `Works on Gutenberg` / `Works` (Q4) | `DIVIDE` returns blank instead of an error when there are no works |
+| `Checks` | `check_result` | Results of the checks of the last successful load | A run stopped by a blocking check never reaches gold (D98) |
+| `Checks passed`, `Checks not passed` | `check_result` | The same, by status | "Not passed" includes the warnings. 0, not blank, when no check has that status |
+| `Last check run` | `check_result` | Time of the last check | UTC |
+| `Matched pairs` | `work_book_link` | Pairs of a work and an ebook | More than `Works on Gutenberg`: a work can have several ebooks |
+| `Average match score` | `work_book_link` | Average score of the pairs | Score of the accepted pairs, not the precision of the matching |
+
+### Pages of the report
+
+| Page | Question | Visuals | Filters set in the report |
+| --- | --- | --- | --- |
+| Most read | Q1 | Top 10 works, top 10 authors, total of the entries, slicer on the decade | Top 10 by `Read entries` (ties are kept); the "Unknown" author is left out |
+| By decade | Q2, Q4 | Number of ratings (columns) with the average (line); share of works on Gutenberg | - |
+| Gutenberg | Q3, Q4 | Average and median reads per work by availability; share of the works, in total and by author | The "Unknown" work is left out of the chart |
+| Data quality | - | Results of the checks of the last load; matched pairs; precision and recall | - |
+
+- Authors are grouped by name, not by key (D100).
+- The axis of the decades is categorical and sorted by decade: the default continuous axis named one decade out of two and showed 1940, which is not in the data. A decade with no data has no gap on the axis.
+- Precision and recall on the page Data quality are text written by hand, from the reading of phase 6 (D98): they do not change with a new load.
+- The numbers were compared with the views of Q1-Q4 in step 10.4 (`docs/metrics.md`).
+
+Screenshots of the development workspace, 5% sample, 2026-12-23. The portal was in Italian: `Vero` and `Falso` are true and false, and the decimal separator is a comma.
+
+**Most read**
+
+![Most read: top works and authors, total of the entries, slicer on the decade](images/report-most-read.png)
+
+**By decade**
+
+![By decade: ratings and average rating, share of works on Gutenberg](images/report-by-decade.png)
+
+**Gutenberg**
+
+![Gutenberg: reads per work by availability, share of works by author](images/report-gutenberg.png)
+
+**Data quality**
+
+![Data quality: results of the checks, matched pairs, precision and recall](images/report-data-quality.png)
 
 ## Quality checks
 
@@ -270,4 +351,4 @@ The severity follows the cause (D73). **Blocking**: only an error of ours can pr
 
 ### Second line in gold
 
-The procedures of `wh_gold` do not rely on the checks: each one stops with an error from 50001 to 50007 when the silver table it reads is empty, and `usp_load_gold` rolls back the whole load (D67). This also protects gold when the procedure is run outside the pipeline.
+The procedures of `wh_gold` do not rely on the checks: each one stops with an error from 50001 to 50009 when the silver table it reads is empty, and `usp_load_gold` rolls back the whole load (D67). This also protects gold when the procedure is run outside the pipeline.

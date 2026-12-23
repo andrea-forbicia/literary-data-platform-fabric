@@ -1,0 +1,133 @@
+{
+    "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.17.0/schema.json",
+    "name": "4aec6b9f3bc4927bb0e5",
+    "position": {
+        "x": 20,
+        "y": 280,
+        "z": 2,
+        "height": 520,
+        "width": 1880,
+        "tabOrder": 2
+    },
+    "visual": {
+        "visualType": "tableEx",
+        "query": {
+            "queryState": {
+                "Values": {
+                    "projections": [
+                        {
+                            "field": {
+                                "Column": {
+                                    "Expression": {
+                                        "SourceRef": {
+                                            "Entity": "check_result"
+                                        }
+                                    },
+                                    "Property": "check_name"
+                                }
+                            },
+                            "queryRef": "check_result.check_name",
+                            "nativeQueryRef": "check_name"
+                        },
+                        {
+                            "field": {
+                                "Column": {
+                                    "Expression": {
+                                        "SourceRef": {
+                                            "Entity": "check_result"
+                                        }
+                                    },
+                                    "Property": "table_name"
+                                }
+                            },
+                            "queryRef": "check_result.table_name",
+                            "nativeQueryRef": "table_name"
+                        },
+                        {
+                            "field": {
+                                "Column": {
+                                    "Expression": {
+                                        "SourceRef": {
+                                            "Entity": "check_result"
+                                        }
+                                    },
+                                    "Property": "severity"
+                                }
+                            },
+                            "queryRef": "check_result.severity",
+                            "nativeQueryRef": "severity"
+                        },
+                        {
+                            "field": {
+                                "Column": {
+                                    "Expression": {
+                                        "SourceRef": {
+                                            "Entity": "check_result"
+                                        }
+                                    },
+                                    "Property": "status"
+                                }
+                            },
+                            "queryRef": "check_result.status",
+                            "nativeQueryRef": "status"
+                        },
+                        {
+                            "field": {
+                                "Column": {
+                                    "Expression": {
+                                        "SourceRef": {
+                                            "Entity": "check_result"
+                                        }
+                                    },
+                                    "Property": "wrong_rows"
+                                }
+                            },
+                            "queryRef": "Sum(check_result.wrong_rows)",
+                            "nativeQueryRef": "wrong_rows1"
+                        }
+                    ]
+                }
+            },
+            "sortDefinition": {
+                "sort": [
+                    {
+                        "field": {
+                            "Column": {
+                                "Expression": {
+                                    "SourceRef": {
+                                        "Entity": "check_result"
+                                    }
+                                },
+                                "Property": "status"
+                            }
+                        },
+                        "direction": "Ascending"
+                    }
+                ]
+            }
+        },
+        "visualContainerObjects": {
+            "title": [
+                {
+                    "properties": {
+                        "show": {
+                            "expr": {
+                                "Literal": {
+                                    "Value": "true"
+                                }
+                            }
+                        },
+                        "text": {
+                            "expr": {
+                                "Literal": {
+                                    "Value": "'Check results (last load)'"
+                                }
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "drillFilterOtherVisuals": true
+    }
+}

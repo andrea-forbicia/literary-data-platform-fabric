@@ -143,16 +143,16 @@ The order is that of a real data project: first understand what is needed and wh
 
 ## Phase 10 - Semantic model and report
 
-- [ ] 10.1 `sm_literary` semantic model in Direct Lake: relationships and DAX measures.
-- [ ] 10.2 Decide how the model is refreshed at the end of the pipeline.
-- [ ] 10.3 Report with two or three pages that answer the questions of step 1.1, plus one on data and matching quality.
-- [ ] 10.4 Compare the numbers in the report with the SQL queries of step 7.7.
-- [ ] 10.5 Documentation: list of the measures, screenshots and note in `docs/learning/phase-10.md`.
+- [x] 10.1 `sm_literary` semantic model in Direct Lake: relationships and DAX measures.
+- [x] 10.2 Decide how the model is refreshed at the end of the pipeline.
+- [x] 10.3 Report with two or three pages that answer the questions of step 1.1, plus one on data and matching quality.
+- [x] 10.4 Compare the numbers in the report with the SQL queries of step 7.7.
+- [x] 10.5 Documentation: list of the measures, screenshots and note in `docs/learning/phase-10.md`.
 
 ## Phase 11 - Testing and optimisation
 
 - [ ] 11.1 Run the whole pipeline on the full subset.
-- [ ] 11.2 Run it twice and check that it creates no duplicates.
+- [ ] 11.2 Run it twice and check that it creates no duplicates. Count the authors and works with the same name again (D100).
 - [ ] 11.3 Test the failures: source unavailable, corrupted file, bad data, interruption halfway.
 - [ ] 11.4 Read runs, durations and consumption in the monitoring hub and find the slowest step.
 - [ ] 11.5 Optimise only where needed: partitions, joins, small files (`OPTIMIZE`, V-Order), measuring before and after.

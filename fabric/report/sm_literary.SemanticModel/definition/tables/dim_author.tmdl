@@ -1,0 +1,79 @@
+table dim_author
+	lineageTag: 31037917-a54e-4618-8eb6-6783523ab4a8
+	sourceLineageTag: [dbo].[dim_author]
+
+	column author_sk
+		dataType: int64
+		isHidden
+		formatString: 0
+		sourceProviderType: bigint
+		lineageTag: 0545d6cc-9e8a-4f64-b96d-f509f62dcc48
+		sourceLineageTag: author_sk
+		summarizeBy: none
+		sourceColumn: author_sk
+
+		changedProperty = IsHidden
+
+		annotation SummarizationSetBy = Automatic
+
+	column author_key
+		dataType: string
+		sourceProviderType: varchar(50)
+		lineageTag: b5cc9766-98b7-42e0-8ff9-30e02ee8c1a1
+		sourceLineageTag: author_key
+		summarizeBy: none
+		sourceColumn: author_key
+
+		changedProperty = IsHidden
+
+		annotation SummarizationSetBy = Automatic
+
+	column name
+		dataType: string
+		sourceProviderType: varchar(500)
+		lineageTag: 011e762a-e1bf-4145-bc14-50ef9c622d65
+		sourceLineageTag: name
+		summarizeBy: none
+		sourceColumn: name
+
+		changedProperty = IsHidden
+
+		annotation SummarizationSetBy = Automatic
+
+	column birth_year
+		dataType: int64
+		formatString: 0
+		sourceProviderType: int
+		lineageTag: 233e0a34-020a-4a7d-b18d-0b01ede8dc38
+		sourceLineageTag: birth_year
+		summarizeBy: none
+		sourceColumn: birth_year
+
+		changedProperty = IsHidden
+
+		annotation SummarizationSetBy = Automatic
+
+	column death_year
+		dataType: int64
+		formatString: 0
+		sourceProviderType: int
+		lineageTag: 0aacc3ec-e668-4caa-9f79-b503af4866a2
+		sourceLineageTag: death_year
+		summarizeBy: none
+		sourceColumn: death_year
+
+		changedProperty = IsHidden
+
+		annotation SummarizationSetBy = Automatic
+
+	partition dim_author = entity
+		mode: directLake
+		source
+			entityName: dim_author
+			schemaName: dbo
+			expressionSource: DatabaseQuery
+
+	changedProperty = IsHidden
+
+	annotation PBI_ResultType = Table
+

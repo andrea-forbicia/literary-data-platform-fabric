@@ -1,0 +1,180 @@
+{
+    "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.17.0/schema.json",
+    "name": "c02325cfd8e6818ac502",
+    "position": {
+        "x": 20,
+        "y": 20,
+        "z": 0,
+        "height": 1040,
+        "width": 930,
+        "tabOrder": 0
+    },
+    "visual": {
+        "visualType": "lineClusteredColumnComboChart",
+        "query": {
+            "queryState": {
+                "Category": {
+                    "projections": [
+                        {
+                            "field": {
+                                "Column": {
+                                    "Expression": {
+                                        "SourceRef": {
+                                            "Entity": "dim_work"
+                                        }
+                                    },
+                                    "Property": "first_publish_decade"
+                                }
+                            },
+                            "queryRef": "dim_work.first_publish_decade",
+                            "nativeQueryRef": "first_publish_decade",
+                            "active": true
+                        }
+                    ]
+                },
+                "Y": {
+                    "projections": [
+                        {
+                            "field": {
+                                "Measure": {
+                                    "Expression": {
+                                        "SourceRef": {
+                                            "Entity": "fact_rating"
+                                        }
+                                    },
+                                    "Property": "Ratings"
+                                }
+                            },
+                            "queryRef": "fact_rating.Ratings",
+                            "nativeQueryRef": "Ratings"
+                        }
+                    ]
+                },
+                "Y2": {
+                    "projections": [
+                        {
+                            "field": {
+                                "Measure": {
+                                    "Expression": {
+                                        "SourceRef": {
+                                            "Entity": "fact_rating"
+                                        }
+                                    },
+                                    "Property": "Average rating"
+                                }
+                            },
+                            "queryRef": "fact_rating.Average rating",
+                            "nativeQueryRef": "Average rating"
+                        }
+                    ]
+                }
+            },
+            "sortDefinition": {
+                "sort": [
+                    {
+                        "field": {
+                            "Column": {
+                                "Expression": {
+                                    "SourceRef": {
+                                        "Entity": "dim_work"
+                                    }
+                                },
+                                "Property": "first_publish_decade"
+                            }
+                        },
+                        "direction": "Ascending"
+                    }
+                ]
+            }
+        },
+        "objects": {
+            "categoryAxis": [
+                {
+                    "properties": {
+                        "axisType": {
+                            "expr": {
+                                "Literal": {
+                                    "Value": "'Categorical'"
+                                }
+                            }
+                        }
+                    }
+                }
+            ],
+            "lineStyles": [
+                {
+                    "properties": {
+                        "lineChartType": {
+                            "expr": {
+                                "Literal": {
+                                    "Value": "'linear'"
+                                }
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "visualContainerObjects": {
+            "title": [
+                {
+                    "properties": {
+                        "text": {
+                            "expr": {
+                                "Literal": {
+                                    "Value": "'Ratings by decade of first publication'"
+                                }
+                            }
+                        }
+                    }
+                }
+            ],
+            "subTitle": [
+                {
+                    "properties": {
+                        "show": {
+                            "expr": {
+                                "Literal": {
+                                    "Value": "false"
+                                }
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "drillFilterOtherVisuals": true
+    },
+    "filterConfig": {
+        "filters": [
+            {
+                "name": "7355830db5c8dc2d3acb",
+                "field": {
+                    "Column": {
+                        "Expression": {
+                            "SourceRef": {
+                                "Entity": "dim_work"
+                            }
+                        },
+                        "Property": "first_publish_decade"
+                    }
+                },
+                "type": "Advanced"
+            },
+            {
+                "name": "806ed44235e8c4b5e455",
+                "field": {
+                    "Measure": {
+                        "Expression": {
+                            "SourceRef": {
+                                "Entity": "fact_rating"
+                            }
+                        },
+                        "Property": "Ratings"
+                    }
+                },
+                "type": "Advanced"
+            }
+        ]
+    }
+}

@@ -713,3 +713,136 @@ Run of `pl_load_gold` after the deployment, default parameters (Notebook activit
 - The refresh synced 15 tables, all `Success`, in 1.8 s (`tables by status: {'Success': 15}`): 6 tables of `dbo` read by gold plus `pg_books`, `pg_book_authors`, `work_book_links`, 5 tables of `staging` and 2 of `quality`. The notebook now fails on an empty list: not triggered.
 - `pl_load_gold` still refers to `nb_refresh_silver_endpoint` by its logical ID, so the new rule of `deploy/parameter.yml` replaced nothing yet.
 - The deployment kept the schedule of `pl_load_all`: `deploy/schedule.py --env dev --disable` after it said `updated` with the same ID `03160497-ea63-429b-9574-f7ef16ff2958` (start `2026-12-22T09:50:00`, Monday `03:00` UTC, turned off).
+
+### First run of `pl_load_all` in the main workspace
+
+Main workspace, 2026-12-22, after the merge of phase 9 and `fab deploy` from `main`. Run started by hand, default parameters (Notebook activity outputs and logs, times UTC):
+
+| Activity | Start | End | Duration |
+|---|---|---|---|
+| `bronze_openlibrary` | 09:55:56 | 09:56:21 | 33 s, exit value `false` |
+| `bronze_gutenberg` | 09:55:56 | 09:56:09 | 18 s |
+| `new_openlibrary_dump` | | | false branch, output `{}` |
+| `silver_gutenberg` | 09:56:17 | 09:57:16 | 62 s |
+| `silver_linking` | 09:57:22 | 10:05:35 | 514 s |
+| `pl_load_gold`: `quality_silver` | 10:06:03 | 10:07:23 | 92 s |
+| `pl_load_gold`: `refresh_silver_endpoint` | 10:07:39 | 10:07:56 | 32 s |
+| `pl_load_gold`: `load_gold` | | | 10 s |
+
+- Whole run: about 12 minutes, as in the development workspace with no new Open Library dump.
+- The notebook IDs in the monitoring links are those of the main workspace, not of the development one: the rules of `deploy/parameter.yml` and the logical ID of `nb_refresh_silver_endpoint` were replaced.
+- Checks: `accept_row_changes = False` passed from the parent; 44 results, 43 passed, 1 warning (`ol_work_authors_born_before_work`, 2 rows), 0 in error. Rows equal to the last good run of 2026-12-21: 506 works, 469 authors, 557 work-author pairs, 154 ratings, 2059 reading log rows, 78518 books, 109121 book-author pairs, 202 links, the same as in the development workspace. Open Library snapshot 22 days old (limit 45), Gutenberg 44 days (limit 90).
+- Refresh: workspace `literary-data-platform-prod`, 15 tables `Success` in 2.8 s.
+
+### Schedule in the main workspace
+
+`python deploy/schedule.py --env main --enable`, 2026-12-22: schedule `08f2a8a9-57d4-4a76-a6a1-3eabb5e28cf9` created, enabled, Weekly, Monday `03:00` UTC, start `2026-12-22T10:25:00`, end `2027-02-06T00:00:00`. First scheduled run expected on Monday 2026-12-28 at 03:00 UTC.
+
+## Phase 10 - Semantic model and report
+
+### `sm_literary` in the development workspace (step 10.1, D92 to D95)
+
+Built in the web editor on 2026-12-22 (6 tables, 6 relationships, 10 measures), exported with `fab export` and deployed with `fab deploy` from the branch: the model was published after `wh_gold` and moved to the workspace folder `report`. A DAX query in the DAX query view of the deployed model, against the answers of the views recorded after the review of phase 7:
+
+| Measure | DAX | SQL (phase 7) |
+| --- | --- | --- |
+| `Read entries` | 244 | 244 "Already Read" entries |
+| `Works read` | 81 | - |
+| `Ratings` | 154 | 154 |
+| `Average rating` | 3.77 | - |
+| `Works` | 506 | 506 |
+| `Share on Gutenberg` | 0.36 | 36.2% (183 of 506) |
+| `Average reads per work` | 0.48 | - |
+| `Median reads per work` | 0 | - |
+
+Top 5 authors by `Read entries`: Emma Orczy 43, Elizabeth von Arnim 18, George MacDonald 17, Thomas Hardy 14, Thomas Love Peacock 10, the same authors and numbers as `vw_q1_reads_by_author`. Different numbers by author show that the filter crosses `bridge_work_author` (D95). Query duration 6.6 s, the first one after the deployment. The full comparison with the views is step 10.4.
+
+### First run of `nb_refresh_semantic_model` (step 10.2, D96, D97)
+
+Development workspace, 2026-12-22, activity `refresh_semantic_model` of `pl_load_gold`, after automatic updates of `sm_literary` were turned off in the model settings (D96):
+
+| What | Value |
+| --- | --- |
+| Activity run (start to end) | 13:22:22 to 13:22:51, 29 s (33 s execution duration) |
+| Call of `refresh_dataset` until the request ID | 4.9 s |
+| Refresh in the engine (start to end of the request) | 13:22:39.863 to 13:22:45.197, 5.3 s |
+| Notebook, from the call to the last poll | 15.6 s |
+| Statuses read | `Unknown` (`NotStarted`), then `Completed` (`Completed`), 1 attempt |
+
+- Refresh type `full`: the engine took about 5 s, so for Direct Lake it only reframed the model and copied no data (D97).
+- The status values follow the enhanced refresh API of Power BI, as assumed in the notebook: `Unknown` while the request runs, `Completed` at the end.
+- The 15.6 s of the notebook include the request and the 5 s polling interval: the refresh itself is about a third of it.
+- Automatic updates were turned off before the deployment from the branch and were still off after it: a `fab deploy` of the model does not turn them back on.
+- `fab export` of `sm_literary` after the setting was turned off: `definition.pbism` still has empty `settings`, and the only change in the model files is the host of the SQL endpoint in `expressions.tmdl`, now in lower case (the deployed model got it from `$items.Warehouse.wh_gold.$sqlendpoint`). The setting is not in the definition (D96).
+- The notebook ID in the monitoring link, `3f64522c-b8ce-4c07-a9c0-a417674b848b`, is the ID of `nb_refresh_semantic_model` in the development workspace: its rule is in `deploy/parameter.yml`.
+
+### Quality tables in gold (step 10.3, D98)
+
+Development workspace, 2026-12-22: deployment from the branch with `check_result`, `work_book_link` and their procedures, then a run of `pl_load_gold`. Rows read in the SQL editor of `wh_gold`:
+
+| Table | Rows | Expected |
+| --- | --- | --- |
+| `check_result` | 44 | 44 results per run (phase 8) |
+| `work_book_link` | 202 | 202 pairs after D70 (phase 7) |
+
+Measures of the quality page in `sm_literary` after the two tables, their relationship and six measures were added in the web editor (2026-12-22, DAX query with the REST API `executeQueries`, development workspace):
+
+| Measure | Value | Check |
+| --- | --- | --- |
+| `Checks` | 44 | as `check_result` |
+| `Checks passed` / `Checks not passed` | 43 / 1 | the known warning of phase 8 (2 pairs whose author is born after the work) |
+| `Last check run` | 2026-12-22 13:57:48 UTC | run of `quality_silver` before the load |
+| `Matched pairs` | 202 | as `work_book_link` |
+| `Average match score` | 0.987 | - |
+| `Works on Gutenberg` | 183 | 202 pairs link 183 works, as `Share on Gutenberg` in step 10.1 |
+
+### First queries of the report after a framing (step 10.3, D96)
+
+Development workspace, 2026-12-23. `rpt_literary` deployed from the branch (D99); then a run of `pl_load_gold`, whose refresh of `sm_literary` ran from 09:02:54 to 09:03:00 UTC. Pages opened one after the other in the built-in browser of the Claude app, each one reloaded in full to repeat it. Durations of the query requests as seen by the browser (Resource Timing), so network included:
+
+| Page (query requests) | First opening after the framing | Second opening | Third opening |
+| --- | --- | --- | --- |
+| Most read (4), 09:04 UTC | 0.24 to 0.33 s | 0.35 s | 0.17 to 0.22 s |
+| By decade (2), 09:06 UTC | 0.42 to 0.45 s | 0.17 to 0.19 s | - |
+| Data quality (3), 09:06 UTC | 4.05 to 4.10 s | 0.13 to 0.18 s | - |
+
+- The page Data quality shows the cost of the first queries: about 4 s against less than 0.2 s. It is also the only page that reads `check_result`.
+- The page Most read, the first one opened, shows no such cost, although its fact table is emptied and filled at every load like `check_result`. The reason is not known: which columns were already in memory could not be read, because `executeQueries` rejects the DAX `INFO` functions tried (`INFO.STORAGETABLECOLUMNSEGMENTS`, `INFO.STORAGETABLECOLUMNS`, `INFO.TABLES`).
+- One measurement per page, on the 1% to 5% samples: an order of magnitude, to be repeated on the full subset (phase 11). The page Gutenberg was not measured.
+- The first opening of Most read sent its queries only 23 s after the start of the page load, against 3 to 7 s for the others: time spent by the portal before the queries, not by the model.
+
+### Report compared with the views of Q1-Q4 (step 10.4)
+
+Development workspace, 2026-12-23, same data as the last load of gold. The views were queried in the SQL editor of `wh_gold`; the values of `rpt_literary` were read from the elements of the page in the browser, with no slicer or filter applied by hand.
+
+| Page and visual | Compared with | Result |
+| --- | --- | --- |
+| Most read, works | `vw_q1_reads_by_work`, rank up to 10 | Same 11 works and numbers: two works tie in tenth place with 5 entries, and the Top N filter keeps both |
+| Most read, authors | `vw_q1_reads_by_author`, rank up to 10 | Same 10 authors and numbers |
+| Most read, total | `fact_reading_log`, shelf "Already Read" | 244 in both |
+| By decade, ratings | `vw_q2_ratings_by_decade` | Same number of ratings and average in all 13 decades |
+| By decade, share | `vw_q4_availability_by_decade` | Same share in all 14 decades, 1930 included (0%) |
+| Gutenberg, reads per work | `vw_q3_reads_by_availability` | Average 1.08 (yes) and 0.15 (no), median 0 in both |
+| Gutenberg, card and table total | sum of `vw_q4_availability_by_decade` | 183 of 506, 36.2% |
+| Gutenberg, table by author | `vw_q4_availability_by_author` | Same numbers for the 20 authors with at least 3 works; the only difference found is in the authors with the same name, below. The other rows were compared only by their number and total |
+
+**Authors with the same name.** The views group by `author_key`, the report by `name`. Four names have two keys each, so the report has 465 rows against 469 authors:
+
+| Name | View: works per key | Report | Reason |
+| --- | --- | --- | --- |
+| David Gray | 1 + 1 | 2 | two different works, added up in one row |
+| Lilian Bell | 1 + 1 | 2 | two different works, added up in one row |
+| Frederick Houk Law | 1 + 1 | 1 | one work listed under both keys, counted once |
+| Sarah Stickney Ellis | 1 + 1 | 1 | one work listed under both keys, counted once |
+
+- The works of the 465 rows add up to 555. The bridge has 557 pairs without the "Unknown" row, and the two works listed under both keys explain the difference of 2.
+- Whether two keys are the same person or two people is not known: not checked in Open Library.
+- No title is shared by two works among those read at least once, so the chart of the works is not affected.
+- `Works on Gutenberg` is blank in the report where the view gives 0 (for example Carolyn Sherwin Bailey, 0 of 3).
+- The chart of the authors does not leave out the "Unknown" author, as the comment of the view asks. It has no effect on this sample: the only work of that author is the "Unknown" one, which has no entry.
+
+**After the two fixes** (2026-12-23, deployed from the branch to the development workspace): `Works on Gutenberg` shows 0 for the 311 authors without a linked work and is never blank, no "Unknown" row appears in the table, and the total is still 183 of 506. The chart of the authors has the filter that leaves out "Unknown" and shows the same 10 authors and numbers. The report opens on the page Most read. Not tried, because the data has no such case: what the Top N filter does if "Unknown" is among the ten most read.
+
+**After the fixes of the review** (2026-12-23, deployed from the branch to the development workspace, checked by the user): the page Data quality has the new titles and the same values (44 checks, 43 passed, 1 not passed, 202 pairs); the pages Most read and By decade work as before, with the decades no longer summed by default.
+
+**Axis of the decades** (2026-12-23, deployed from the branch to the development workspace, checked by the user): with the categorical axis the page By decade names all 13 decades with ratings (1800 to 1920) and all 14 decades with works (1800 to 1930, the last at 0%), in order; 1940 is no longer shown.

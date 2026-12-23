@@ -1,0 +1,135 @@
+{
+    "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.17.0/schema.json",
+    "name": "4666632d30908d323a3e",
+    "position": {
+        "x": 970,
+        "y": 20,
+        "z": 1,
+        "height": 240,
+        "width": 930,
+        "tabOrder": 1
+    },
+    "visual": {
+        "visualType": "cardVisual",
+        "query": {
+            "queryState": {
+                "Data": {
+                    "projections": [
+                        {
+                            "field": {
+                                "Measure": {
+                                    "Expression": {
+                                        "SourceRef": {
+                                            "Entity": "work_book_link"
+                                        }
+                                    },
+                                    "Property": "Matched pairs"
+                                }
+                            },
+                            "queryRef": "work_book_link.Matched pairs",
+                            "nativeQueryRef": "Matched pairs"
+                        },
+                        {
+                            "field": {
+                                "Measure": {
+                                    "Expression": {
+                                        "SourceRef": {
+                                            "Entity": "work_book_link"
+                                        }
+                                    },
+                                    "Property": "Average match score"
+                                }
+                            },
+                            "queryRef": "work_book_link.Average match score",
+                            "nativeQueryRef": "Average match score",
+                            "format": "0.000"
+                        },
+                        {
+                            "field": {
+                                "Measure": {
+                                    "Expression": {
+                                        "SourceRef": {
+                                            "Entity": "dim_work"
+                                        }
+                                    },
+                                    "Property": "Works on Gutenberg"
+                                }
+                            },
+                            "queryRef": "dim_work.Works on Gutenberg",
+                            "nativeQueryRef": "Works on Gutenberg"
+                        }
+                    ]
+                }
+            }
+        },
+        "visualContainerObjects": {
+            "title": [
+                {
+                    "properties": {
+                        "show": {
+                            "expr": {
+                                "Literal": {
+                                    "Value": "true"
+                                }
+                            }
+                        },
+                        "text": {
+                            "expr": {
+                                "Literal": {
+                                    "Value": "'Matching between the two sources'"
+                                }
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "drillFilterOtherVisuals": true
+    },
+    "filterConfig": {
+        "filters": [
+            {
+                "name": "bca5c564ce52b554dbcc",
+                "field": {
+                    "Measure": {
+                        "Expression": {
+                            "SourceRef": {
+                                "Entity": "work_book_link"
+                            }
+                        },
+                        "Property": "Matched pairs"
+                    }
+                },
+                "type": "Advanced"
+            },
+            {
+                "name": "23ad0d35136aa93b5bc1",
+                "field": {
+                    "Measure": {
+                        "Expression": {
+                            "SourceRef": {
+                                "Entity": "work_book_link"
+                            }
+                        },
+                        "Property": "Average match score"
+                    }
+                },
+                "type": "Advanced"
+            },
+            {
+                "name": "748131ffbd1e9b006a86",
+                "field": {
+                    "Measure": {
+                        "Expression": {
+                            "SourceRef": {
+                                "Entity": "dim_work"
+                            }
+                        },
+                        "Property": "Works on Gutenberg"
+                    }
+                },
+                "type": "Advanced"
+            }
+        ]
+    }
+}

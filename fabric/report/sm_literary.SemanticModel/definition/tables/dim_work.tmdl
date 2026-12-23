@@ -1,0 +1,104 @@
+table dim_work
+	lineageTag: c346417a-a26c-4b5c-bf97-e6bfda581f96
+	sourceLineageTag: [dbo].[dim_work]
+
+	measure Works = CALCULATE ( COUNTROWS ( dim_work ), dim_work[work_sk] <> -1 )
+		formatString: 0
+		lineageTag: 4f3728e3-be03-48cb-abba-2187367b5c71
+
+		changedProperty = Name
+
+	measure 'Works on Gutenberg' = IF ( [Works] > 0, COALESCE ( CALCULATE ( [Works], dim_work[is_on_gutenberg] = TRUE () ), 0 ) )
+		formatString: 0
+		lineageTag: 36ebe3a7-af54-41af-86da-3cf9ce91db1d
+
+		changedProperty = Name
+
+	measure 'Share on Gutenberg' = DIVIDE ( [Works on Gutenberg], [Works] )
+		formatString: 0.0%;-0.0%;0.0%
+		lineageTag: a66b6422-5238-4905-8e93-55fb9f1d60bf
+
+		changedProperty = Name
+
+		changedProperty = FormatString
+
+	column work_sk
+		dataType: int64
+		isHidden
+		formatString: 0
+		sourceProviderType: bigint
+		lineageTag: f8300bad-8a50-4a7e-91e1-339c1783f6a9
+		sourceLineageTag: work_sk
+		summarizeBy: none
+		sourceColumn: work_sk
+
+		changedProperty = IsHidden
+
+		annotation SummarizationSetBy = Automatic
+
+	column work_key
+		dataType: string
+		sourceProviderType: varchar(50)
+		lineageTag: e6f2d845-9e17-4158-ac2b-29758fec17e2
+		sourceLineageTag: work_key
+		summarizeBy: none
+		sourceColumn: work_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column title
+		dataType: string
+		sourceProviderType: varchar(2000)
+		lineageTag: d05316fe-66fe-43af-ac34-b6abb268c29f
+		sourceLineageTag: title
+		summarizeBy: none
+		sourceColumn: title
+
+		annotation SummarizationSetBy = Automatic
+
+	column first_publish_year
+		dataType: int64
+		formatString: 0
+		sourceProviderType: int
+		lineageTag: 89896829-58a0-4fe0-a0ed-16148973eef9
+		sourceLineageTag: first_publish_year
+		summarizeBy: none
+		sourceColumn: first_publish_year
+
+		changedProperty = SummarizeBy
+
+		annotation SummarizationSetBy = User
+
+	column first_publish_decade
+		dataType: int64
+		formatString: 0
+		sourceProviderType: int
+		lineageTag: 900c4c7d-5156-4f07-a653-721776e00773
+		sourceLineageTag: first_publish_decade
+		summarizeBy: none
+		sourceColumn: first_publish_decade
+
+		changedProperty = SummarizeBy
+
+		annotation SummarizationSetBy = User
+
+	column is_on_gutenberg
+		dataType: boolean
+		formatString: """TRUE"";""TRUE"";""FALSE"""
+		sourceProviderType: bit
+		lineageTag: 64593296-d23d-47a7-b146-24b57d1db3b2
+		sourceLineageTag: is_on_gutenberg
+		summarizeBy: none
+		sourceColumn: is_on_gutenberg
+
+		annotation SummarizationSetBy = Automatic
+
+	partition dim_work = entity
+		mode: directLake
+		source
+			entityName: dim_work
+			schemaName: dbo
+			expressionSource: DatabaseQuery
+
+	annotation PBI_ResultType = Table
+

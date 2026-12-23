@@ -1124,8 +1124,9 @@ Technical and scope decisions, one record per decision: context, decision, alter
   | `silver_gutenberg` | 1 min 20 s | 15 min | 1 |
   | `silver_linking` | 7 min 7 s | 30 min | 1 |
   | `quality_silver` | 1 min 37 s | 15 min | 0 |
-  | refresh of the SQL analytics endpoint (D86) | not measured yet | 15 min | 1 |
+  | refresh of the SQL analytics endpoint (D86) | 31 s | 15 min | 1 |
   | `load_gold` (stored procedure) | about 2 min, the child pipeline | 15 min | 0 |
+  | refresh of `sm_literary` (D97, added in step 10.2) | 29 s | 15 min | 1 |
 
   The legacy Invoke pipeline activity has no policy of its own: the child is bounded by the timeouts of its activities.
 
@@ -1194,3 +1195,123 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - Runs start with the identity of whoever created the schedule.
   - With UTC the local time of the run moves by an hour with daylight saving time: harmless for a weekly batch.
   - Run on Monday between 02:55 and 03:00 UTC, the script sets the start after that day's 03:00, so the first run is the following Monday (review of phase 9).
+
+## D92. The semantic model uses Direct Lake on the SQL endpoint of `wh_gold`
+
+- **Status:** accepted (phase 10, before step 10.1, 2026-12-22)
+- **Context:** `sm_literary` reads the star schema of `wh_gold` in Direct Lake (stack in `CLAUDE.md`). Fabric offers two variants of Direct Lake: on the SQL endpoint of a lakehouse or warehouse, and on OneLake. Both read the Delta files of the tables directly; they differ in the path to the tables and in what happens when a query cannot be served in Direct Lake. All of gold is in one item, and the answers to Q1-Q4 are views (D69).
+- **Decision:** Direct Lake on the SQL endpoint of `wh_gold`. The model takes the list of tables and the permissions from the endpoint and reads the Delta files from OneLake.
+- **Alternatives considered:**
+  - *Direct Lake on OneLake.* The newer variant: it does not depend on the SQL endpoint, it can combine tables of several lakehouses and warehouses, and also Import tables, in one model, and it has no hidden fallback (a query that Direct Lake cannot serve fails). Its main advantage, several sources, does not apply to one warehouse; views are not supported, so Q1-Q4 could only be DAX measures; and its general availability was not verified when the choice was made.
+- **Consequences:**
+  - A query that Direct Lake cannot serve, for example on a view or beyond a guardrail of the capacity, falls back to DirectQuery on the endpoint: the result stays right but slower, without a message. The first export of the model (step 10.1, 2026-12-22) has no `directLakeBehavior` property in `model.tmdl`, so the model uses the default, Automatic: fallback is allowed. Every table partition is in `directLake` mode with the expression `DatabaseQuery`, `Sql.Database("<SQL endpoint>", "<Warehouse ID>")`.
+  - The model could use the views of Q1-Q4; D94 chose DAX measures instead.
+  - The model refers to `wh_gold` with an expression in its TMDL definition; the IDs it contains are replaced at deployment by rules of `deploy/parameter.yml` (D13), written after the first `fab export`.
+  - One model reads from one item: enough while gold stays in `wh_gold`.
+
+## D93. The semantic model and the report are built in the Fabric web editor and exported
+
+- **Status:** accepted (phase 10, before step 10.1, 2026-12-22)
+- **Context:** `sm_literary` (D92) and the report must be in the repository and be published by `fab deploy` (D11). They can be built in the Fabric web interface, or in Power BI Desktop saved as a Power BI project (PBIP), whose folders hold the TMDL definition of the model and the PBIR definition of the report. The laptop is a company laptop where heavy tools cannot be installed (`CLAUDE.md`).
+- **Decision:** both items are built in the Fabric web interface, from the user's own browser: the model from `wh_gold` with relationships and DAX measures written in the web editor, the report in the browser. They are exported with `fab export` to `fabric/report/` and committed, as for the pipelines and the Activator.
+- **Alternatives considered:**
+  - *Power BI Desktop with a PBIP project.* The tool most job postings name for Power BI, with the files written straight into the repository (no export) and a richer DAX editor; but it must be installed on the company laptop, it is closer to the PL-300 exam than to DP-700, and whether `fab deploy` publishes its folders unchanged was not checked.
+- **Consequences:**
+  - Nothing to install; the same flow as the rest of the project (interface, `fab export`, commit, `fab deploy`).
+  - Every change made in the interface needs a new export before the commit; the exported files are not edited by hand except for the rules of `deploy/parameter.yml`.
+  - Some modelling features may be missing from the web editor: what is missing is recorded when it is met in step 10.1.
+  - Whether `fab export` (CLI 1.9.0) and fabric-cicd 1.5.0 support the two item types is checked before the first export.
+
+## D94. The semantic model holds only the star schema; Q1-Q4 are DAX measures
+
+- **Status:** accepted (phase 10, before step 10.1, 2026-12-22)
+- **Context:** the answers to Q1-Q4 are six views of `wh_gold` (D69), each already aggregated by one dimension. `sm_literary` reads `wh_gold` in Direct Lake on the SQL endpoint (D92), where a query on a view falls back to DirectQuery.
+- **Decision:** the model holds the dimensions, the fact tables and `bridge_work_author`, not the views. The answers are DAX measures (reads, average rating, share available on Gutenberg and so on) that the report slices by author, decade or availability. The views stay in the Warehouse as the SQL reference of step 10.4.
+- **Alternatives considered:**
+  - *The six views as tables of the model.* Ready and verified numbers with almost no DAX, but every query on them falls back to DirectQuery, they are isolated tables that the dimensions do not filter, every new question needs a new view, and step 10.4 would compare a view with itself.
+- **Consequences:**
+  - Every query of the report stays in Direct Lake.
+  - Step 10.4 compares two independent implementations, DAX on the model and SQL in the views: a difference shows an error in one of them.
+  - The many-to-many relation between works and authors through `bridge_work_author` must be handled in the model (a bidirectional filter on the bridge or a measure that applies it); the choice is made in step 10.1.
+
+## D95. The relationship between `dim_work` and `bridge_work_author` filters in both directions
+
+- **Status:** accepted (step 10.1, 2026-12-22)
+- **Context:** in `sm_literary` (D94) all relationships are many-to-one and filter from the one side to the many side. A filter on `dim_author` reaches `bridge_work_author`, but to reach the fact tables it must go from the bridge up to `dim_work`, against that direction.
+- **Decision:** the relationship `bridge_work_author[work_sk]` (many) to `dim_work[work_sk]` (one) has the cross-filter direction set to both. All the other relationships filter in one direction.
+- **Alternatives considered:**
+  - *Every relationship in one direction, and `CROSSFILTER(bridge_work_author[work_sk], dim_work[work_sk], BOTH)` inside `CALCULATE` in the measures by author.* Follows the Microsoft guidance to limit bidirectional relationships and makes the crossing explicit, but a measure that forgets it shows the same number, the total, for every author, without any error.
+- **Consequences:**
+  - Every measure, also the ones added later, is filtered by the author with no extra code.
+  - The rules of `docs/data-model.md` for works with several authors hold by themselves: by author, the events of a work count for each of its authors; the total row has no author filter and counts every event once.
+  - There is one bidirectional path and `dim_date` does not touch the bridge, so the model has no ambiguous path. A second bidirectional relationship must be checked against this one.
+  - A bidirectional relationship costs some query performance: not measurable on the sample, to be looked at in phase 11 if needed.
+
+## D96. `sm_literary` is reframed explicitly at the end of `pl_load_gold`, with automatic updates off
+
+- **Status:** accepted (step 10.2, 2026-12-22)
+- **Context:** a refresh of a Direct Lake model copies only metadata (framing): it points every table of the model to the latest version of its Delta table, and queries then see the data as of that framing. The model setting "Keep your Direct Lake data up to date" (automatic updates, on by default, Refresh section of the model settings) reframes the model whenever Delta changes are detected, table by table. `usp_load_gold` loads all of gold in one transaction (D67), but the Delta logs of the Warehouse tables reach OneLake table by table, so an automatic framing during the load may see some tables new and others old. The page "Direct Lake overview" of Microsoft Learn (updated 2026-12-17) recommends leaving automatic updates on in general, and names disabling them to let an ETL process complete "before exposing any new data".
+- **Decision:** automatic updates of `sm_literary` are turned off, and `pl_load_gold` reframes the model as its last step, only after `load_gold` succeeded. How the refresh is called (pipeline activity or notebook) is decided in D97.
+- **Alternatives considered:**
+  - *Automatic updates on (the default).* Nothing to build and the model follows gold by itself, but the moment of the framing is not controlled, a failure of the framing is not in the pipeline nor covered by the alert of D89, and after a non-recoverable error automatic updates stay suspended until an on-demand refresh.
+- **Consequences:**
+  - The report always shows a gold that passed the checks and loaded in full: when a blocking check or the load fails, the refresh does not run and the report keeps the last good frame.
+  - The refresh is visible in the run of the pipeline and a failure fails `pl_load_all`, so the alert of D89 covers it.
+  - The setting is not in the model definition: a `fab export` after turning it off changed no file of the model except the case of the endpoint host (2026-12-22). Turning it off is therefore a manual step in `docs/setup.md` (section 10), once per workspace; a `fab deploy` of the model keeps it as it is in the workspace (checked on 2026-12-22).
+  - After every framing the first queries of the report reload the columns from OneLake, so they can be slower. Measured in step 10.3 (2026-12-23, `docs/metrics.md`): about 4 s against less than 0.2 s on the page Data quality, about 0.4 s against 0.2 s on By decade, no difference on Most read, for a reason not known.
+  - A gold loaded by hand (the stored procedure run alone) is not shown in the report until a refresh.
+
+## D97. `sm_literary` is refreshed by a notebook with semantic link
+
+- **Status:** accepted (step 10.2, 2026-12-22)
+- **Context:** D96 puts the refresh of `sm_literary` at the end of `pl_load_gold`. Data Factory has a *Semantic model refresh* activity; the page of Microsoft Learn (updated 2026-04-29) shows it needs a connection with credentials, chosen or created in its Settings tab. Semantic link (`sempy.fabric`) has `refresh_dataset`, which asks for a refresh of a semantic model with the identity the notebook runs with and returns the ID of the refresh request, and `get_refresh_execution_details`, which reads the state of that request.
+- **Decision:** a Python notebook, `nb_refresh_semantic_model`, calls `refresh_dataset` on `sm_literary` in the workspace of the run, polls `get_refresh_execution_details` until the request ends, logs its duration and fails when it does not end as completed. It is the last activity of `pl_load_gold`, after `load_gold` on success.
+- **Alternatives considered:**
+  - *The Semantic model refresh activity.* Native to Data Factory, with tables and partitions to choose, *Wait on completion* on by default, and the activity most likely asked about in DP-700; but it needs a connection, the same problem as in D83 and D86: not an item of the workspace, so not in the repository, created by hand on every account, with an ID that differs between workspaces.
+- **Consequences:**
+  - No connection and no credential outside the repository: the project stays reproducible with `fab deploy` alone, as for D86.
+  - One more Notebook activity, with the start of its session, in every run of `pl_load_gold`.
+  - The pages read do not say which refresh type does the framing of a Direct Lake model; the notebook asks for `full`. On the first run (2026-12-22) the engine took about 5 s, so only metadata was refreshed (`docs/metrics.md`).
+  - The pages read do not list the status values of a refresh request. The notebook follows the enhanced refresh API of Power BI, where `Unknown` means still running and `Completed` success; the first run read `Unknown` (`NotStarted`) and then `Completed`.
+
+## D98. The data for the quality page of the report are copied into `wh_gold`
+
+- **Status:** accepted (step 10.3, 2026-12-22)
+- **Context:** the report of step 10.3 has a page on data and matching quality. Its data are in silver: the results of the checks in `lh_silver.quality.check_results` (D74) and the matched pairs, with their score and rule, in `lh_silver.dbo.work_book_links` (D59). `sm_literary` reads only `wh_gold` (D92), and a Power BI report is bound to one semantic model.
+- **Decision:** `usp_load_gold` also loads two tables of `wh_gold`, in the same transaction as the star schema (D67): `dbo.check_result`, the results of the last run of the checks, and `dbo.work_book_link`, one row per matched pair with the surrogate key of its work. Both are emptied and filled again at every load, like the facts. `sm_literary` adds them: `work_book_link` is related to `dim_work`, `check_result` stands alone. Precision and recall of the matching are estimates read by hand (D60, D62), not data: on the page they are text, with the values of `docs/metrics.md`.
+- **Alternatives considered:**
+  - *A second semantic model on the SQL endpoint of `lh_silver`, with a report of its own.* Gold stays a pure star schema and the page would also see the runs that blocked the load; but a report is bound to one model, so two models and two reports instead of one page, more deployment rules, and the roadmap asks for one report.
+  - *The whole history of the checks in gold instead of the last run.* It would show the trend over runs, but it needs DAX to pick the latest run in every visual, and on the sample there are only a few runs to compare.
+- **Consequences:**
+  - One model and one report, all in Direct Lake. The copy uses the cross-database queries of the Warehouse, already used to read silver.
+  - In `sm_literary` (2026-12-22): relationship `work_book_link[work_sk]` to `dim_work[work_sk]`, many-to-one in one direction, so a filter on a decade or an author reaches the pairs through `dim_work` (and through the bridge of D95). Six measures: `Checks`, `Checks passed`, `Checks not passed`, `Last check run` on `check_result`; `Matched pairs`, `Average match score` on `work_book_link`.
+  - Gold holds two operational tables beside the star schema; the log of the checks exists in two places, silver being the reference.
+  - The page shows the checks of the run before the last successful load: a run stopped by a blocking check never reaches gold, so the failures are seen in the log of silver and in the alert of D89, not in the report. A load run by hand after a blocked run would show the failures of that run.
+  - The last run is the one with the latest `checked_at`, which in `pl_load_gold` is the run of `quality_silver` just before `load_gold`.
+
+## D99. The report refers to its semantic model by a relative path
+
+- **Status:** accepted (step 10.3, 2026-12-23)
+- **Context:** `definition.pbir` tells a report which semantic model it reads. `fab export` writes a connection string (`byConnection`) with the name of the development workspace and the ID of its `sm_literary`. Deployed unchanged to the main workspace, the report would keep reading the development model, and the numbers would look right, because the two workspaces hold the same data. Workspace names and IDs do not belong in the code either (`CLAUDE.md`).
+- **Decision:** the repository holds a relative path (`byPath`, `../sm_literary.SemanticModel`). At deployment fabric-cicd 1.5.0 finds the model of that folder, writes its logical ID in a `byConnection` reference, and replaces it with the ID of the model in the target workspace.
+- **Alternatives considered:**
+  - *The connection of the export, with rules in `deploy/parameter.yml`.* Nothing to edit after an export, and the same method as notebooks and pipelines; but no variable of fabric-cicd gives the name of the target workspace, so the names would be written per environment there as well as in `deploy/config.yml`, and a rule that matches nothing raises no error: the report would silently stay on the development model.
+- **Consequences:**
+  - No rule in `deploy/parameter.yml` for the report, and nothing to change on another account. If the model is not in the repository, the deployment stops with an error.
+  - `byPath` is also the form of the Power BI projects (PBIP) and of the Git integration.
+  - `sm_literary` needs a real logical ID in `.platform`: fabric-cicd skips the all-zeros placeholder of the export, and the reference would stay at zeros. Both the model and the report have one now.
+  - After every export of the report the path must be put back, and after every export of either item its logical ID (`docs/setup.md`).
+  - The order is not a problem: fabric-cicd always publishes semantic models before reports.
+  - Checked on 2026-12-23 by running the functions of fabric-cicd on the repository without publishing: the path is resolved to the model. Deployed to the development workspace on the same day: an export of the deployed report shows the connection to `sm_literary` of that workspace, and the four pages show their data. The deployment to the main workspace, where the IDs differ, is still to be tried.
+
+## D100. The report groups the authors by name, not by key
+
+- **Status:** accepted (step 10.4, 2026-12-23)
+- **Context:** the views of Q1 and Q4 group by `author_key`, the report by `dim_author[name]`. In the sample four names have two keys each: for two of them the report adds up two different works in one row, for the other two it counts once a work listed under both keys (`docs/metrics.md`). Whether two keys are one person recorded twice in Open Library or two people is not known.
+- **Decision:** the report keeps the name, and the difference is a known limit. The views, grouped by key, stay the exact reference.
+- **Alternatives considered:**
+  - *Group by key, with a label such as "David Gray (OL...)".* The same rows as SQL and no risk of adding up two people, but technical codes in the report, and an author recorded twice in Open Library appears twice.
+- **Consequences:**
+  - 465 rows in the table by author against 469 authors in the sample.
+  - The full subset will hold more authors with the same name: they are counted again in phase 11, and the choice is reviewed if they reach the most read authors.
+  - The charts of the works group by title in the same way; no title is shared among the works read in the sample.

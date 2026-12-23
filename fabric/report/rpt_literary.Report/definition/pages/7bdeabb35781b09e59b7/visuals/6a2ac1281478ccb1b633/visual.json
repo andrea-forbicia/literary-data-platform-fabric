@@ -1,0 +1,196 @@
+{
+    "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.17.0/schema.json",
+    "name": "6a2ac1281478ccb1b633",
+    "position": {
+        "x": 970,
+        "y": 20,
+        "z": 1,
+        "height": 1040,
+        "width": 930,
+        "tabOrder": 1
+    },
+    "visual": {
+        "visualType": "clusteredColumnChart",
+        "query": {
+            "queryState": {
+                "Category": {
+                    "projections": [
+                        {
+                            "field": {
+                                "Column": {
+                                    "Expression": {
+                                        "SourceRef": {
+                                            "Entity": "dim_work"
+                                        }
+                                    },
+                                    "Property": "first_publish_decade"
+                                }
+                            },
+                            "queryRef": "dim_work.first_publish_decade",
+                            "nativeQueryRef": "first_publish_decade",
+                            "active": true
+                        }
+                    ]
+                },
+                "Tooltips": {
+                    "projections": [
+                        {
+                            "field": {
+                                "Measure": {
+                                    "Expression": {
+                                        "SourceRef": {
+                                            "Entity": "dim_work"
+                                        }
+                                    },
+                                    "Property": "Works"
+                                }
+                            },
+                            "queryRef": "dim_work.Works",
+                            "nativeQueryRef": "Works"
+                        },
+                        {
+                            "field": {
+                                "Measure": {
+                                    "Expression": {
+                                        "SourceRef": {
+                                            "Entity": "dim_work"
+                                        }
+                                    },
+                                    "Property": "Works on Gutenberg"
+                                }
+                            },
+                            "queryRef": "dim_work.Works on Gutenberg",
+                            "nativeQueryRef": "Works on Gutenberg"
+                        }
+                    ]
+                },
+                "Y": {
+                    "projections": [
+                        {
+                            "field": {
+                                "Measure": {
+                                    "Expression": {
+                                        "SourceRef": {
+                                            "Entity": "dim_work"
+                                        }
+                                    },
+                                    "Property": "Share on Gutenberg"
+                                }
+                            },
+                            "queryRef": "dim_work.Share on Gutenberg",
+                            "nativeQueryRef": "Share on Gutenberg"
+                        }
+                    ]
+                }
+            },
+            "sortDefinition": {
+                "sort": [
+                    {
+                        "field": {
+                            "Column": {
+                                "Expression": {
+                                    "SourceRef": {
+                                        "Entity": "dim_work"
+                                    }
+                                },
+                                "Property": "first_publish_decade"
+                            }
+                        },
+                        "direction": "Ascending"
+                    }
+                ]
+            }
+        },
+        "objects": {
+            "categoryAxis": [
+                {
+                    "properties": {
+                        "axisType": {
+                            "expr": {
+                                "Literal": {
+                                    "Value": "'Categorical'"
+                                }
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "visualContainerObjects": {
+            "title": [
+                {
+                    "properties": {
+                        "text": {
+                            "expr": {
+                                "Literal": {
+                                    "Value": "'Share of works on Gutenberg by decade'"
+                                }
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "drillFilterOtherVisuals": true
+    },
+    "filterConfig": {
+        "filters": [
+            {
+                "name": "90e0d2af03692cb00154",
+                "field": {
+                    "Column": {
+                        "Expression": {
+                            "SourceRef": {
+                                "Entity": "dim_work"
+                            }
+                        },
+                        "Property": "first_publish_decade"
+                    }
+                },
+                "type": "Advanced"
+            },
+            {
+                "name": "e4c0bf03e997229deb5e",
+                "field": {
+                    "Measure": {
+                        "Expression": {
+                            "SourceRef": {
+                                "Entity": "dim_work"
+                            }
+                        },
+                        "Property": "Share on Gutenberg"
+                    }
+                },
+                "type": "Advanced"
+            },
+            {
+                "name": "014785e314da0abe0ca1",
+                "field": {
+                    "Measure": {
+                        "Expression": {
+                            "SourceRef": {
+                                "Entity": "dim_work"
+                            }
+                        },
+                        "Property": "Works"
+                    }
+                },
+                "type": "Advanced"
+            },
+            {
+                "name": "70bef46005081647d446",
+                "field": {
+                    "Measure": {
+                        "Expression": {
+                            "SourceRef": {
+                                "Entity": "dim_work"
+                            }
+                        },
+                        "Property": "Works on Gutenberg"
+                    }
+                },
+                "type": "Advanced"
+            }
+        ]
+    }
+}

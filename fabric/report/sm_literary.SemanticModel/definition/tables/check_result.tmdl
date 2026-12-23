@@ -1,0 +1,121 @@
+table check_result
+	lineageTag: 62a23bd9-13d9-4bb4-a3f0-53f011210865
+	sourceLineageTag: [dbo].[check_result]
+
+	measure Checks = COUNTROWS ( check_result )
+		formatString: 0
+		lineageTag: 6207caec-6309-49ea-a079-85961667c024
+
+		changedProperty = Name
+
+	measure 'Checks passed' = IF ( [Checks] > 0, COALESCE ( CALCULATE ( [Checks], check_result[status] = "passed" ), 0 ) )
+		formatString: 0
+		lineageTag: 23563684-3647-426b-afee-42b8a35a9a6e
+
+		changedProperty = Name
+
+	measure 'Checks not passed' = IF ( [Checks] > 0, COALESCE ( CALCULATE ( [Checks], check_result[status] <> "passed" ), 0 ) )
+		formatString: 0
+		lineageTag: 6bdf14e7-da54-482c-b1ec-4a5e4a26e592
+
+		changedProperty = Name
+
+	measure 'Last check run' = MAX ( check_result[checked_at] )
+		formatString: General Date
+		lineageTag: 26de3cb7-702e-423a-b9e1-3ad96b934dee
+
+		changedProperty = Name
+
+	column run_id
+		dataType: string
+		sourceProviderType: varchar(50)
+		lineageTag: 457adebc-72c3-4ad7-8707-ec85c8263117
+		sourceLineageTag: run_id
+		summarizeBy: none
+		sourceColumn: run_id
+
+		annotation SummarizationSetBy = Automatic
+
+	column checked_at
+		dataType: dateTime
+		formatString: General Date
+		sourceProviderType: datetime2
+		lineageTag: 8de9689e-52c4-4ea4-a12c-57219edd5929
+		sourceLineageTag: checked_at
+		summarizeBy: none
+		sourceColumn: checked_at
+
+		annotation SummarizationSetBy = Automatic
+
+	column check_name
+		dataType: string
+		sourceProviderType: varchar(200)
+		lineageTag: 5ed45f9c-276b-45bb-96e4-3ec6afbc1b2e
+		sourceLineageTag: check_name
+		summarizeBy: none
+		sourceColumn: check_name
+
+		annotation SummarizationSetBy = Automatic
+
+	column table_name
+		dataType: string
+		sourceProviderType: varchar(100)
+		lineageTag: c3fd49dd-f5c5-41a9-85a3-3ff7d4f584c0
+		sourceLineageTag: table_name
+		summarizeBy: none
+		sourceColumn: table_name
+
+		annotation SummarizationSetBy = Automatic
+
+	column severity
+		dataType: string
+		sourceProviderType: varchar(20)
+		lineageTag: e02c7794-77c0-4449-9d98-5c8c9ceb0a6a
+		sourceLineageTag: severity
+		summarizeBy: none
+		sourceColumn: severity
+
+		annotation SummarizationSetBy = Automatic
+
+	column status
+		dataType: string
+		sourceProviderType: varchar(20)
+		lineageTag: af389c72-db93-4f16-b92f-5cfe14c687dd
+		sourceLineageTag: status
+		summarizeBy: none
+		sourceColumn: status
+
+		annotation SummarizationSetBy = Automatic
+
+	column wrong_rows
+		dataType: int64
+		formatString: 0
+		sourceProviderType: bigint
+		lineageTag: 5d33f197-2471-4e1a-a927-f4b7d08e8dee
+		sourceLineageTag: wrong_rows
+		summarizeBy: none
+		sourceColumn: wrong_rows
+
+		changedProperty = SummarizeBy
+
+		annotation SummarizationSetBy = User
+
+	column error
+		dataType: string
+		sourceProviderType: varchar(1000)
+		lineageTag: db9610f1-08f4-4cf0-990f-bea7d83a0c84
+		sourceLineageTag: error
+		summarizeBy: none
+		sourceColumn: error
+
+		annotation SummarizationSetBy = Automatic
+
+	partition check_result = entity
+		mode: directLake
+		source
+			entityName: check_result
+			schemaName: dbo
+			expressionSource: DatabaseQuery
+
+	annotation PBI_ResultType = Table
+

@@ -1,0 +1,163 @@
+{
+    "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.17.0/schema.json",
+    "name": "378c4c160490a788db80",
+    "position": {
+        "x": 20,
+        "y": 20,
+        "z": 0,
+        "height": 240,
+        "width": 930,
+        "tabOrder": 0
+    },
+    "visual": {
+        "visualType": "cardVisual",
+        "query": {
+            "queryState": {
+                "Data": {
+                    "projections": [
+                        {
+                            "field": {
+                                "Measure": {
+                                    "Expression": {
+                                        "SourceRef": {
+                                            "Entity": "check_result"
+                                        }
+                                    },
+                                    "Property": "Checks"
+                                }
+                            },
+                            "queryRef": "check_result.Checks",
+                            "nativeQueryRef": "Checks"
+                        },
+                        {
+                            "field": {
+                                "Measure": {
+                                    "Expression": {
+                                        "SourceRef": {
+                                            "Entity": "check_result"
+                                        }
+                                    },
+                                    "Property": "Checks passed"
+                                }
+                            },
+                            "queryRef": "check_result.Checks passed",
+                            "nativeQueryRef": "Checks passed"
+                        },
+                        {
+                            "field": {
+                                "Measure": {
+                                    "Expression": {
+                                        "SourceRef": {
+                                            "Entity": "check_result"
+                                        }
+                                    },
+                                    "Property": "Checks not passed"
+                                }
+                            },
+                            "queryRef": "check_result.Checks not passed",
+                            "nativeQueryRef": "Checks not passed"
+                        },
+                        {
+                            "field": {
+                                "Measure": {
+                                    "Expression": {
+                                        "SourceRef": {
+                                            "Entity": "check_result"
+                                        }
+                                    },
+                                    "Property": "Last check run"
+                                }
+                            },
+                            "queryRef": "check_result.Last check run",
+                            "nativeQueryRef": "Last check run",
+                            "format": "dd/MM/yy HH:mm"
+                        }
+                    ]
+                }
+            }
+        },
+        "visualContainerObjects": {
+            "title": [
+                {
+                    "properties": {
+                        "show": {
+                            "expr": {
+                                "Literal": {
+                                    "Value": "true"
+                                }
+                            }
+                        },
+                        "text": {
+                            "expr": {
+                                "Literal": {
+                                    "Value": "'Quality checks (last load, UTC)'"
+                                }
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "drillFilterOtherVisuals": true
+    },
+    "filterConfig": {
+        "filters": [
+            {
+                "name": "78bd3f4f51a5d38787ed",
+                "field": {
+                    "Measure": {
+                        "Expression": {
+                            "SourceRef": {
+                                "Entity": "check_result"
+                            }
+                        },
+                        "Property": "Checks"
+                    }
+                },
+                "type": "Advanced"
+            },
+            {
+                "name": "c7ad840ae00060178537",
+                "field": {
+                    "Measure": {
+                        "Expression": {
+                            "SourceRef": {
+                                "Entity": "check_result"
+                            }
+                        },
+                        "Property": "Checks passed"
+                    }
+                },
+                "type": "Advanced"
+            },
+            {
+                "name": "8e69bea619b0303d30e0",
+                "field": {
+                    "Measure": {
+                        "Expression": {
+                            "SourceRef": {
+                                "Entity": "check_result"
+                            }
+                        },
+                        "Property": "Checks not passed"
+                    }
+                },
+                "type": "Advanced"
+            },
+            {
+                "name": "9127c7ac708d8b90a708",
+                "field": {
+                    "Measure": {
+                        "Expression": {
+                            "SourceRef": {
+                                "Entity": "check_result"
+                            }
+                        },
+                        "Property": "Last check run"
+                    }
+                },
+                "type": "Advanced"
+            }
+        ]
+    }
+}

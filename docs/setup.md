@@ -1,6 +1,6 @@
 # Setup
 
-How to recreate the project on another Microsoft Fabric account. First version, written at the end of phase 3: it covers the environment and the deployment. Later phases add their own steps: ingestion (step 7), cleaning (step 8), linking of the two sources (step 9), the star schema (step 10) and the weekly pipeline with its schedule and alert (step 11) so far; report later.
+How to recreate the project on another Microsoft Fabric account. First version, written at the end of phase 3: it covers the environment and the deployment. Later phases add their own steps: ingestion (step 7), cleaning (step 8), linking of the two sources (step 9), the star schema and the report (step 10) and the weekly pipeline with its schedule and alert (step 11).
 
 Every step below was done on the original account on 2026-12-15, but not yet in one run from start to end: "Not tried yet" at the end lists what is missing. Menu names of the Fabric portal change often, so the steps describe what to do, not where to click.
 
@@ -96,7 +96,7 @@ fab deploy --config deploy/config.yml --target_env main
 
 `fab deploy` asks you to confirm before it starts; answer yes. With `-f` it does not ask.
 
-Measured on the original account (`docs/metrics.md`): the first deployment to an empty workspace took about 39 seconds, before the Warehouse tables and the variable library were added to the repository; a later deployment to the development workspace, with the Warehouse tables, took about 50 seconds, of which about 35 to 40 for the Warehouse alone. The first deployment with everything to an empty workspace has not been timed. A deployment creates the missing items in this order (read in the fabric-cicd code): the workspace folders (`bronze`, `silver`, `gold`, `orchestration`), the variable library, the Warehouse with its tables, the two lakehouses with their SQL analytics endpoints, and the notebook. Later deployments update the same items: they never create copies, never remove items (`unpublish.skip: true`) and never copy data.
+Measured on the original account (`docs/metrics.md`): the first deployment to an empty workspace took about 39 seconds, before the Warehouse tables and the variable library were added to the repository; a later deployment to the development workspace, with the Warehouse tables, took about 50 seconds, of which about 35 to 40 for the Warehouse alone. The first deployment with everything to an empty workspace has not been timed. A deployment creates the missing items in this order (read in the fabric-cicd code): the workspace folders (`bronze`, `silver`, `gold`, `report`, `orchestration`), the variable library, the Warehouse with its tables, the two lakehouses with their SQL analytics endpoints, the notebooks, the semantic model, the report, the pipelines and the Activator. Later deployments update the same items: they never create copies, never remove items (`unpublish.skip: true`) and never copy data.
 
 ## 6. Check the result
 
@@ -186,13 +186,17 @@ Optional: `nb_test_normalize` tests the text rules of the linking (`normalize_ti
 
 ## 10. Check silver and load gold
 
-The pipeline `pl_load_gold` runs the quality checks of `nb_quality_silver`, refreshes the SQL analytics endpoint of `lh_silver` with `nb_refresh_silver_endpoint` (D86), because the endpoint can lag behind a Spark write, and then runs the stored procedure `usp_load_gold`, which loads the star schema of `wh_gold` from silver (`docs/data-model.md`). Gold is loaded only if no blocking check fails (D79). Steps 8 and 9 must be complete first. The deployment has already created the pipeline, and the tables, views and procedures of the Warehouse.
+The pipeline `pl_load_gold` runs the quality checks of `nb_quality_silver`, refreshes the SQL analytics endpoint of `lh_silver` with `nb_refresh_silver_endpoint` (D86), because the endpoint can lag behind a Spark write, then runs the stored procedure `usp_load_gold`, which loads the star schema of `wh_gold` from silver (`docs/data-model.md`), and at the end refreshes the Direct Lake semantic model `sm_literary` with `nb_refresh_semantic_model` (D96, D97). Gold is loaded only if no blocking check fails (D79). Steps 8 and 9 must be complete first. The deployment has already created the pipeline, and the tables, views and procedures of the Warehouse.
 
-1. Open the folder `orchestration` and run `pl_load_gold` with the default parameter `accept_row_changes = false`. All three activities must end as succeeded. The first run of the checks has nothing to compare the rows with, and passes; its counts become the reference of the next runs.
+1. Turn off the automatic updates of the semantic model, once per workspace: in the folder `report`, open the settings of `sm_literary` (the `...` menu of the item, then Settings), section Refresh, and turn off **Keep your Direct Lake data up to date** (D96). The setting is not part of the model definition, so the deployment cannot set it; a later `fab deploy` leaves it off (tried on 2026-12-22). With the setting on, the model could be reframed in the middle of a load of gold.
 
-2. Read the answers, for example `SELECT * FROM dbo.vw_q3_reads_by_availability;`. The counts of the original account are in `docs/metrics.md`.
+2. Open the folder `orchestration` and run `pl_load_gold` with the default parameter `accept_row_changes = false`. All four activities must end as succeeded; the last one, `refresh_semantic_model`, logs `Refresh ended with status Completed`. The first run of the checks has nothing to compare the rows with, and passes; its counts become the reference of the next runs.
 
-If the checks fail, the refresh and the procedure are not run and gold keeps the data of the last good load. The reason is in the log of the notebook and in `lh_silver.quality.check_results`:
+3. Read the answers, for example `SELECT * FROM dbo.vw_q3_reads_by_availability;`. The counts of the original account are in `docs/metrics.md`.
+
+4. Open the report `rpt_literary` in the folder `report`: its four pages (Most read, By decade, Gutenberg, Data quality) must show data, and `Last check run` on Data quality must be the time, in UTC, of the run of point 2. An older time means that the model was not refreshed, or that the report is bound to the model of another workspace (D99). What every measure calculates is in `docs/data-model.md` (Semantic model and report).
+
+If the checks fail, the two refreshes and the procedure are not run: gold keeps the data of the last good load, and the report shows it. The reason is in the log of the notebook and in `lh_silver.quality.check_results`:
 
 ```sql
 SELECT check_name, table_name, severity, status, wrong_rows, error
@@ -256,6 +260,8 @@ The repository is the only source. Changes made in the Fabric portal come back t
 | Variable library | `fab export <workspace>.Workspace/<name>.VariableLibrary -o fabric/<folder> -f` |
 | Data pipeline | `fab export <workspace>.Workspace/<name>.DataPipeline -o fabric/<folder> -f` |
 | Activator | `fab export <workspace>.Workspace/<name>.Reflex -o fabric/<folder> -f`, then put back `alert-recipient@example.invalid` and `tenant-id-placeholder` in place of the real address and tenant ID (D90) |
+| Semantic model | `fab export <workspace>.Workspace/<name>.SemanticModel -o fabric/<folder> -f`, then put back the `logicalId` of the repository in `.platform` (D99) |
+| Report | `fab export <workspace>.Workspace/<name>.Report -o fabric/<folder> -f`, then put back the `logicalId` in `.platform` and the relative path in `definition.pbir` (D99) |
 | Schedule | Not exported: change `deploy/schedules.json` and run `deploy/schedule.py` (D91) |
 | Lakehouse | Not exportable: its definition is two small files written by hand (D12) |
 | Warehouse | Not exportable with the CLI: the SQL database project comes from the REST API `getDefinition` (D14) |
@@ -271,6 +277,7 @@ The repository is the only source. Changes made in the Fabric portal come back t
 - **A notebook exported from your own workspace brings your IDs.** Add a rule for them to `deploy/parameter.yml` (one rule per lakehouse ID and one for the workspace ID), or the notebook keeps pointing to your development workspace when deployed to the main one (D13).
 - **A pipeline exported from your own workspace brings your IDs too**: notebook, Warehouse, workspace and the SQL endpoint of the Warehouse. Add a rule for each to `deploy/parameter.yml`, with `item_type: "DataPipeline"`. A new export writes `logicalId` as all zeros in `.platform`: put back the GUID of the repository.
 - **A pipeline that invokes another refers to it by the logical ID of the child, not by a rule.** `fab export` writes the ID of the child in the source workspace in `referenceName`: after every export of `pl_load_all`, put back the `logicalId` of `pl_load_gold.DataPipeline/.platform`. The deployment then publishes the child first and replaces the logical ID with the ID of the child in the target workspace (D84).
+- **The report refers to its semantic model by a relative path.** `fab export` writes in `definition.pbir` a connection with the workspace name and the model ID of the source workspace: after every export of `rpt_literary`, put back `"datasetReference": { "byPath": { "path": "../sm_literary.SemanticModel" } }`. The deployment turns the path into the logical ID of the model and then into the ID of the model in the target workspace, so `sm_literary` must keep a real `logicalId` in `.platform`: with the all-zeros one of the export the report would not be bound to the model (D99). `git diff` before the commit shows both changes.
 - **A destructive change to a Warehouse table that holds rows stops the deployment.** Adding a nullable column works; dropping a column or changing its type fails with `data loss might occur` until the table is emptied (D14).
 - **An object removed from the Warehouse project stays in the Warehouse.** The deployment does not drop it: use `DROP` in the SQL editor of each workspace (D14).
 - **A notebook added to a pipeline needs its ID rule too.** Every notebook run by a pipeline has a `DataPipeline` rule in `deploy/parameter.yml` for its ID in the source workspace, also when the pipeline still refers to it by its logical ID: the next `fab export` writes the real ID.

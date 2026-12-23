@@ -1,0 +1,24 @@
+model Model
+	culture: en-US
+	collation: Latin1_General_100_BIN2_UTF8
+	defaultPowerBIDataSourceVersion: powerBI_V3
+	sourceQueryCulture: en-US
+	dataAccessOptions
+		legacyRedirects
+		returnErrorValuesAsNull
+
+annotation __PBI_TimeIntelligenceEnabled = 0
+
+annotation PBI_QueryOrder = ["DatabaseQuery"]
+
+annotation PBI_ProTooling = ["WebModelingEdit","TMDLView_Desktop"]
+
+ref table dim_date
+ref table dim_author
+ref table dim_work
+ref table bridge_work_author
+ref table fact_rating
+ref table fact_reading_log
+ref table check_result
+ref table work_book_link
+

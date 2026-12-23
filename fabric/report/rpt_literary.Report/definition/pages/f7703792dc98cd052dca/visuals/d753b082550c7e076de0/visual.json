@@ -1,0 +1,78 @@
+{
+    "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.17.0/schema.json",
+    "name": "d753b082550c7e076de0",
+    "position": {
+        "x": 970,
+        "y": 740,
+        "z": 3,
+        "height": 320,
+        "width": 930,
+        "tabOrder": 3
+    },
+    "visual": {
+        "visualType": "cardVisual",
+        "query": {
+            "queryState": {
+                "Data": {
+                    "projections": [
+                        {
+                            "field": {
+                                "Measure": {
+                                    "Expression": {
+                                        "SourceRef": {
+                                            "Entity": "fact_reading_log"
+                                        }
+                                    },
+                                    "Property": "Read entries"
+                                }
+                            },
+                            "queryRef": "fact_reading_log.Read entries",
+                            "nativeQueryRef": "Read entries"
+                        }
+                    ]
+                }
+            }
+        },
+        "visualContainerObjects": {
+            "title": [
+                {
+                    "properties": {
+                        "show": {
+                            "expr": {
+                                "Literal": {
+                                    "Value": "true"
+                                }
+                            }
+                        },
+                        "text": {
+                            "expr": {
+                                "Literal": {
+                                    "Value": "'Read entries (total)'"
+                                }
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "drillFilterOtherVisuals": true
+    },
+    "filterConfig": {
+        "filters": [
+            {
+                "name": "35f26e031a039cc08a25",
+                "field": {
+                    "Measure": {
+                        "Expression": {
+                            "SourceRef": {
+                                "Entity": "fact_reading_log"
+                            }
+                        },
+                        "Property": "Read entries"
+                    }
+                },
+                "type": "Advanced"
+            }
+        ]
+    }
+}

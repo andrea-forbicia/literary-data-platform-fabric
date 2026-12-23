@@ -1,0 +1,38 @@
+{
+    "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.17.0/schema.json",
+    "name": "e338b34537614663aa04",
+    "position": {
+        "x": 20,
+        "y": 820,
+        "z": 3,
+        "height": 240,
+        "width": 1880,
+        "tabOrder": 3
+    },
+    "visual": {
+        "visualType": "textbox",
+        "objects": {
+            "general": [
+                {
+                    "properties": {
+                        "paragraphs": [
+                            {
+                                "textRuns": [
+                                    {
+                                        "value": "Matching quality, measured by hand on the 5% sample in phase 6: precision of at least about 96% (no wrong match among the pairs read), recall about 83% (between 77% and 88%). The score and the thresholds are in decision D54. A check with severity \"warning\" does not stop the load; a \"blocking\" check stops it before gold.",
+                                        "textStyle": {
+                                            "fontStyle": "italic",
+                                            "fontSize": "16pt",
+                                            "color": "#666666"
+                                        }
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                }
+            ]
+        },
+        "drillFilterOtherVisuals": true
+    }
+}
