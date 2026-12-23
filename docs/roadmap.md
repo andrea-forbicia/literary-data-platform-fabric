@@ -153,7 +153,11 @@ The order is that of a real data project: first understand what is needed and wh
 
 - [x] 11.1 Run the whole pipeline on the full subset.
 - [x] 11.2 Run it twice and check that it creates no duplicates. Count the authors and works with the same name again (D100).
-- [ ] 11.3 Test the failures: source unavailable, corrupted file, bad data, interruption halfway.
+- [ ] 11.3 Test the failures, caused for real in the development workspace (D103):
+  - [ ] 11.3.1 Source unavailable.
+  - [ ] 11.3.2 Corrupted file.
+  - [ ] 11.3.3 Bad data.
+  - [ ] 11.3.4 Interruption halfway, and the restart after it (D85).
 - [ ] 11.4 Read runs, durations and consumption in the monitoring hub and find the slowest step.
 - [ ] 11.5 Optimise only where needed: partitions, joins, small files (`OPTIMIZE`, V-Order), measuring before and after.
 - [ ] 11.6 Define table maintenance, including `VACUUM` and its effect on time travel.

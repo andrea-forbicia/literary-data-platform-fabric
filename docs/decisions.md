@@ -1340,3 +1340,16 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - 144 of the 376 works have such a subject, with 98.7% of the entries lost by D37. Measured after the change: 139 of them enter the subset, which goes from 10,032 to 10,171 works and from 40,969 to 76,165 entries of the reading log (`docs/metrics.md`).
   - It is a heuristic. Aesop's Fables and Vita nuova are still left out, and some essays enter: 3 of the 10 examples in the first log look like one from their title. The log counts the works kept by this rule, with some examples.
   - Works that are not fiction but have the subject `Fiction` in Open Library, such as The Art of War, are in the subset: an error of the source, not corrected by hand.
+
+## D103. The failures are caused for real in the development workspace
+
+- **Status:** accepted (step 11.3, 2026-12-23)
+- **Context:** step 11.3 tests a source that is not available, a corrupted file, bad data and an interruption halfway. The questions are who notices the failure, what is left written and how the load starts again.
+- **Decision:** each failure is caused by hand in the development workspace, on the real items: a wrong URL in the active value set of `vl_literary`, a truncated file and an incomplete catalogue in a more recent date folder of bronze, and a run of `pl_load_all` cancelled while it writes silver. The first three use Gutenberg, whose file is small.
+- **Alternatives considered:**
+  - *A notebook `nb_test_failures` with synthetic files.* Repeatable, and it does not touch the development data, but it tests the functions only, not the retries, the dependencies, the alert or the restart of the pipeline, and part of the logic would have to move from the notebooks to shared functions.
+- **Consequences:**
+  - The tests are manual: their steps and results are recorded in `docs/metrics.md`.
+  - The test files are added to bronze in their own folders, never over an original file, and are removed after the test with the owner's confirmation.
+  - The change of the URL is not saved in the repository: the next `fab deploy` from the branch puts the right value back.
+  - The incomplete catalogue is expected to delete rows from silver (D42) until the right file is loaded again.
