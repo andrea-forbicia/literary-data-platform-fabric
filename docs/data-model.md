@@ -216,15 +216,15 @@ A weight in the bridge (for example 0.5 for each of two authors) would make the 
 
 ### Column types
 
-Confirmed in step 7.1 on the 5% sample (`docs/metrics.md`): tables, keys and relationships of the draft hold, with no change. The lengths are in bytes, not characters, and leave a margin over the longest value of the sample, because the full load will bring longer ones. They are measured again in phase 11; a longer value stops the load with an error, it is not cut.
+Confirmed in step 7.1 on the 5% sample (`docs/metrics.md`): tables, keys and relationships of the draft hold, with no change. The lengths are in bytes, not characters, and leave a margin over the longest value of the sample, because the full load will bring longer ones. Measured again in step 11.1 on the full subset: every value fits. A longer value stops the load with an error, it is not cut.
 
-| Columns | Type | Longest value in the sample |
-| --- | --- | --- |
-| `work_key`, `author_key` | `VARCHAR(50) NOT NULL` | 18 and 20 |
-| `title` | `VARCHAR(2000)`, can be null | 216 |
-| `name` | `VARCHAR(500)`, can be null | 48 |
-| `shelf` | `VARCHAR(50) NOT NULL` | 17 (`Currently Reading`) |
-| Years | `INT`, can be null: 103 of 475 authors have no birth year, and the "Unknown" work has no year | - |
+| Columns | Type | Longest value in the sample | In the full subset |
+| --- | --- | --- | --- |
+| `work_key`, `author_key` | `VARCHAR(50) NOT NULL` | 18 and 20 | 18 and 20 |
+| `title` | `VARCHAR(2000)`, can be null | 216 | 505 |
+| `name` | `VARCHAR(500)`, can be null | 48 | 81 |
+| `shelf` | `VARCHAR(50) NOT NULL` | 17 (`Currently Reading`) | 17 |
+| Years | `INT`, can be null: 103 of 475 authors have no birth year, and the "Unknown" work has no year | - | - |
 
 The sample has no event without a work and no pair without an author, so nothing points to the "Unknown" rows yet: they stay as a guard (D35, D36). The "Unknown" work is not a work: the queries that count works from `dim_work` (Q3, Q4) must leave it out. The "Unknown" author is not a person: the views by author (Q1, Q4) keep its row, so no work or entry is lost, and a ranking of the authors filters it out (`author_key <> 'UNKNOWN'`).
 

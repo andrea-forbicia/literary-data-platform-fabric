@@ -969,3 +969,29 @@ The times come from the log lines, so the time between two cells is counted in t
 | Best title (D58) | 25 | 9 false matches avoided (books of the same series: Mother West Wind, Raggedy Ann, Columbia High). 16 true matches lost: 6 more editions of works that keep a link, and 10 works that lose their only one, because a duplicate of the work has the exact title |
 
 - 12 works at most lose their link for D54 and D58, and up to 4 more for D55, against 3,467 linked: the rules are not changed.
+
+### First run of `pl_load_all` on the full subset (step 11.1)
+
+Development workspace, 2026-12-23, `force_openlibrary` = true and `accept_row_changes` = true. Start 12:37:44 UTC, end about 13:07:55 UTC: 30 min 11 s, against about 23 min 14 s for the first run on the 5% sample.
+
+| Activity | Start (UTC) | Duration |
+| --- | --- | --- |
+| `bronze_gutenberg` | 12:37:44 | 25 s |
+| `bronze_openlibrary` | 12:37:44 | 39 s |
+| `silver_gutenberg` | 12:38:09 | 1 min 5 s |
+| `new_openlibrary_dump` (If Condition) | 12:38:24 | 18 min 15 s |
+| - `staging_openlibrary` | 12:38:24 | 8 min 37 s |
+| - `silver_openlibrary` | 12:47:02 | 9 min 35 s |
+| `silver_linking` | 12:56:38 | 8 min 8 s |
+| `quality_silver` | 13:04:50 | 1 min 35 s |
+| `refresh_silver_endpoint` | 13:06:25 | 34 s |
+| `load_gold` | 13:07:00 | 20 s |
+| `refresh_semantic_model` | 13:07:21 | 34 s |
+
+- `silver_openlibrary` is the longest activity, and three activities take 87% of the run: staging, silver and linking.
+- The same notebook took 10 min 38 s and 12 min 38 s when run alone, without the start of the session.
+- Rows in silver: the same counts as the notebooks run alone just before (10,171 works, 5,529 authors, 11,396 pairs, 4,951 ratings, 76,165 entries of the reading log, 4,055 links).
+- Quality: 44 results, 36 passed, 8 warnings, no blocking failure. Six are the changes in the number of rows against the last good run, expected and accepted for this run (D77). The other two:
+  - `ol_work_authors_born_before_work`: 79 pairs of 11,396 (0.7%) with an author born in the year of the work or later. They pass D70 because the year of another author of the same work is not known.
+  - `ol_authors_life_possible`: 1 author with impossible years. Not looked at.
+- Longest texts, in bytes: title 505 of 2,000, name 81 of 500, keys 18 and 20 of 50, shelf 17 of 50.

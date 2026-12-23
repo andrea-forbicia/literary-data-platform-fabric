@@ -159,7 +159,7 @@
                                 }
                             ],
                             "policy": {
-                                "timeout": "0.00:20:00",
+                                "timeout": "0.00:40:00",
                                 "retry": 1,
                                 "retryIntervalInSeconds": 300,
                                 "secureOutput": false,

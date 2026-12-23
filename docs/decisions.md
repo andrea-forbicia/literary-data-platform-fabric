@@ -1120,7 +1120,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
   | `bronze_openlibrary` | 1 min 15 s, no new dump | 2 h | 0 |
   | `bronze_gutenberg` | 30 s | 15 min | 1 |
   | `staging_openlibrary` | 9 min 6 s | 30 min | 1 |
-  | `silver_openlibrary` | 6 min 7 s | 20 min | 1 |
+  | `silver_openlibrary` | 12 min 38 s on the full subset (6 min 7 s on the sample) | 40 min (20 min until step 11.1) | 1 |
   | `silver_gutenberg` | 1 min 20 s | 15 min | 1 |
   | `silver_linking` | 7 min 7 s | 30 min | 1 |
   | `quality_silver` | 1 min 37 s | 15 min | 0 |
@@ -1139,7 +1139,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - *One rule for all: timeout 1 hour, one retry only on the two bronze notebooks.* Fewer numbers to keep, and no false timeout with the full subset, but a stuck activity still uses up to an hour of capacity, and a transient Spark error in silver is not retried.
 - **Consequences:**
   - A stuck activity stops in minutes instead of hours.
-  - The values hold for the 5% sample: they are measured again with the full subset in phase 11, where a healthy run could otherwise hit a timeout.
+  - The values were set on the 5% sample and measured again on the full subset in step 11.1 (2026-12-23, `docs/metrics.md`): only `silver_openlibrary` no longer had three times its longest duration, so its timeout went from 20 to 40 minutes. The other activities take about the same time as on the sample.
 
 ## D88. `accept_row_changes` is a parameter of both pipelines
 

@@ -151,7 +151,7 @@ The order is that of a real data project: first understand what is needed and wh
 
 ## Phase 11 - Testing and optimisation
 
-- [ ] 11.1 Run the whole pipeline on the full subset.
+- [x] 11.1 Run the whole pipeline on the full subset.
 - [ ] 11.2 Run it twice and check that it creates no duplicates. Count the authors and works with the same name again (D100).
 - [ ] 11.3 Test the failures: source unavailable, corrupted file, bad data, interruption halfway.
 - [ ] 11.4 Read runs, durations and consumption in the monitoring hub and find the slowest step.
