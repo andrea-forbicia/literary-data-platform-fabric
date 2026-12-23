@@ -858,3 +858,39 @@ Main workspace, 2026-12-23, after the merge of the pull request of phase 10 (10:
 | Last run of `pl_load_gold` in the development workspace | 08:59:57 to 09:03:22 UTC, whose `Last check run` is 09:00 |
 
 The time in the report can only come from the run in main: the report reads the model of its own workspace, and the model the `wh_gold` of main. This confirms the relative path (D99) and the replacement of the SQL endpoint and of the Warehouse ID in the model. The other values of the four pages were not compared with the development workspace.
+
+## Phase 11 - Testing and optimisation
+
+### First run of `nb_silver_openlibrary` on the full subset (step 11.1, D101)
+
+Development workspace, 2026-12-23, notebook run alone, `openlibrary_sample_percent` = 100, staging tables of snapshot 2026-11-30, code not changed. From the first to the last log line: 10:58:06 to 11:08:44 UTC, 10 min 38 s, without the start of the session.
+
+| Part of the notebook | Log lines (UTC) | Time |
+| --- | --- | --- |
+| Context and check of the snapshots | 10:58:06 to 10:58:23 | 17 s |
+| Works: JSON, one row per key, counts | 10:58:23 to 11:03:07 | 4 min 44 s |
+| Authors | 11:03:07 to 11:04:37 | 1 min 30 s |
+| Years from the texts | 11:04:37 to 11:05:03 | 26 s |
+| Bridge | 11:05:03 to 11:05:30 | 27 s |
+| Ratings and reading log | 11:05:30 to 11:06:22 | 52 s |
+| Subset filter | 11:06:22 to 11:07:29 | 1 min 7 s |
+| Rejected records | 11:07:29 to 11:08:01 | 32 s |
+| Load of the `dbo` tables | 11:08:01 to 11:08:44 | 43 s |
+
+The times come from the log lines, so the time between two cells is counted in the second one.
+
+| Table | Rows, 5% sample | Rows, full subset | Inserted by the MERGE |
+| --- | --- | --- | --- |
+| `ol_works` | 506 | 10,032 | 9,526 |
+| `ol_authors` | 469 | 5,138 | 4,669 |
+| `ol_work_authors` | 557 | 10,912 | 10,355 |
+| `ol_ratings` | not compared | 2,925 | overwritten |
+| `ol_reading_log` | not compared | 40,969 | overwritten |
+
+- No row updated or deleted: the works of the sample are all in the full subset, with the same values (D31).
+- Works outside the subset: 37,708,392 without a year (89.5%), 3,900,599 outside the period, 290,677 without a fiction subject, 219,043 without subjects, 376 criticism, 159 published before the birth of their authors (D70). With the 10,032 of the subset they add up to the 42,129,278 readable works.
+- Fiction in any year: 1,809,158 works, of which 1,615,009 (89.3%) without a year.
+- First unreadable records: 11 works, reason `schema_mismatch`, written to `staging.ol_rejected` (D32). The samples had none.
+- Finding the reasons and the examples of those 11 records took 57 s (11:02:01 minus 11:01:03): one more pass over the 42 million cached works.
+- 84 author keys named by the works are not in the authors dump (53,101 pairs, D35).
+- **Known novel left out:** The Strange Case of Dr. Jekyll and Mr. Hyde (`/works/OL24156W`) is excluded as `criticism`, the case that D37 accepted for the annotated editions. On the 1% sample the rule excluded 4 works, here 376: to be looked at.
