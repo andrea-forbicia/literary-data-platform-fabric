@@ -217,6 +217,54 @@
                         }
                     ]
                 }
+            },
+            {
+                "name": "5c1e7a90d34b48f2a6e1",
+                "field": {
+                    "Column": {
+                        "Expression": {
+                            "SourceRef": {
+                                "Entity": "dim_author"
+                            }
+                        },
+                        "Property": "author_key"
+                    }
+                },
+                "type": "Advanced",
+                "filter": {
+                    "Version": 2,
+                    "From": [
+                        {
+                            "Name": "d",
+                            "Entity": "dim_author",
+                            "Type": 0
+                        }
+                    ],
+                    "Where": [
+                        {
+                            "Condition": {
+                                "StartsWith": {
+                                    "Left": {
+                                        "Column": {
+                                            "Expression": {
+                                                "SourceRef": {
+                                                    "Source": "d"
+                                                }
+                                            },
+                                            "Property": "author_key"
+                                        }
+                                    },
+                                    "Right": {
+                                        "Literal": {
+                                            "Value": "'/authors/'"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    ]
+                },
+                "howCreated": "User"
             }
         ]
     }

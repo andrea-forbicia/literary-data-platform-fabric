@@ -8,13 +8,13 @@ table dim_work
 
 		changedProperty = Name
 
-	measure 'Works on Gutenberg' = CALCULATE ( [Works], dim_work[is_on_gutenberg] = TRUE () )
+	measure 'Works on Gutenberg' = IF ( [Works] > 0, COALESCE ( CALCULATE ( [Works], dim_work[is_on_gutenberg] = TRUE () ), 0 ) )
 		formatString: 0
 		lineageTag: 36ebe3a7-af54-41af-86da-3cf9ce91db1d
 
 		changedProperty = Name
 
-	measure 'Share on Gutenberg' = DIVIDE ( COALESCE ( [Works on Gutenberg], 0 ), [Works] )
+	measure 'Share on Gutenberg' = DIVIDE ( [Works on Gutenberg], [Works] )
 		formatString: 0.0%;-0.0%;0.0%
 		lineageTag: a66b6422-5238-4905-8e93-55fb9f1d60bf
 
