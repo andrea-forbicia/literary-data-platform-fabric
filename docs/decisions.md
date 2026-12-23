@@ -1122,7 +1122,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
   | `staging_openlibrary` | 9 min 6 s | 30 min | 1 |
   | `silver_openlibrary` | 12 min 38 s on the full subset (6 min 7 s on the sample) | 40 min (20 min until step 11.1) | 1 |
   | `silver_gutenberg` | 1 min 20 s | 15 min | 1 |
-  | `silver_linking` | 7 min 7 s | 30 min | 1 |
+  | `silver_linking` | 9 min 5 s on the full subset (7 min 7 s on the sample) | 30 min | 1 |
   | `quality_silver` | 1 min 37 s | 15 min | 0 |
   | refresh of the SQL analytics endpoint (D86) | 31 s | 15 min | 1 |
   | `load_gold` (stored procedure) | about 2 min, the child pipeline | 15 min | 0 |

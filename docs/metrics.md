@@ -1079,3 +1079,14 @@ Development workspace, 2026-12-23. The header and the first 40% of the records o
 - The MERGE also updated 2,531 books, which was not expected. Likely an artefact of the test: the file was written again by Python with `\n` at the end of the records, and titles now show `\r\n` inside, a line break that Spark may have read differently in the original file. Not verified; the repair run should update the same 2,531 books back.
 - `gutenberg_freshness` passed with an age of -26,308 days: a snapshot dated in the future is not reported.
 - A first attempt at 15:59 failed in `bronze_gutenberg`, most likely because the temporary cell that writes the test file was still saved in the notebook: Fabric saves a notebook on its own, and a pipeline runs every cell in it.
+
+**Repair of silver.** The two test folders removed from bronze, then `pl_load_all` run with the default parameters, start 16:46:02 local time. All the activities succeeded: `silver_gutenberg` 1 min 19 s, `silver_linking` 9 min 5 s (again the longest measured), `load_gold` (child pipeline) 3 min 20 s; about 14 min in total.
+
+| Table | Inserted | Updated | Deleted | Rows |
+| --- | --- | --- | --- | --- |
+| `pg_books` | 47,848 | 2,531 | 0 | 78,518 |
+| `pg_book_authors` | 68,827 | 0 | 0 | 109,121 |
+| `work_book_links` | 1,532 pairs added | 0 | 0 | 4,055 |
+
+- The counts mirror those of the bad load, the 2,531 updates included: the same number of books changed in both directions, which agrees with an effect of the test file. The two versions of the table were not compared row by row.
+- Quality: 42 passed, the 2 known warnings, every change in the rows 0.0%. The comparison was with the run of 13:54 UTC, the last good one, and not with the blocked run in between (D76), so `accept_row_changes` was not needed.
