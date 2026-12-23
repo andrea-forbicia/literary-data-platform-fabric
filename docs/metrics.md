@@ -810,3 +810,33 @@ Development workspace, 2026-12-23. `rpt_literary` deployed from the branch (D99)
 - The page Most read, the first one opened, shows no such cost, although its fact table is emptied and filled at every load like `check_result`. The reason is not known: which columns were already in memory could not be read, because `executeQueries` rejects the DAX `INFO` functions tried (`INFO.STORAGETABLECOLUMNSEGMENTS`, `INFO.STORAGETABLECOLUMNS`, `INFO.TABLES`).
 - One measurement per page, on the 1% to 5% samples: an order of magnitude, to be repeated on the full subset (phase 11). The page Gutenberg was not measured.
 - The first opening of Most read sent its queries only 23 s after the start of the page load, against 3 to 7 s for the others: time spent by the portal before the queries, not by the model.
+
+### Report compared with the views of Q1-Q4 (step 10.4)
+
+Development workspace, 2026-12-23, same data as the last load of gold. The views were queried in the SQL editor of `wh_gold`; the values of `rpt_literary` were read from the elements of the page in the browser, with no slicer or filter applied by hand.
+
+| Page and visual | Compared with | Result |
+| --- | --- | --- |
+| Most read, works | `vw_q1_reads_by_work`, rank up to 10 | Same 11 works and numbers: two works tie in tenth place with 5 entries, and the Top N filter keeps both |
+| Most read, authors | `vw_q1_reads_by_author`, rank up to 10 | Same 10 authors and numbers |
+| Most read, total | `fact_reading_log`, shelf "Already Read" | 244 in both |
+| By decade, ratings | `vw_q2_ratings_by_decade` | Same number of ratings and average in all 13 decades |
+| By decade, share | `vw_q4_availability_by_decade` | Same share in all 14 decades, 1930 included (0%) |
+| Gutenberg, reads per work | `vw_q3_reads_by_availability` | Average 1.08 (yes) and 0.15 (no), median 0 in both |
+| Gutenberg, card and table total | sum of `vw_q4_availability_by_decade` | 183 of 506, 36.2% |
+| Gutenberg, table by author | `vw_q4_availability_by_author` | Same numbers for the 20 authors with at least 3 works; the only difference found is in the authors with the same name, below. The other rows were compared only by their number and total |
+
+**Authors with the same name.** The views group by `author_key`, the report by `name`. Four names have two keys each, so the report has 465 rows against 469 authors:
+
+| Name | View: works per key | Report | Reason |
+| --- | --- | --- | --- |
+| David Gray | 1 + 1 | 2 | two different works, added up in one row |
+| Lilian Bell | 1 + 1 | 2 | two different works, added up in one row |
+| Frederick Houk Law | 1 + 1 | 1 | one work listed under both keys, counted once |
+| Sarah Stickney Ellis | 1 + 1 | 1 | one work listed under both keys, counted once |
+
+- The works of the 465 rows add up to 555. The bridge has 557 pairs without the "Unknown" row, and the two works listed under both keys explain the difference of 2.
+- Whether two keys are the same person or two people is not known: not checked in Open Library.
+- No title is shared by two works among those read at least once, so the chart of the works is not affected.
+- `Works on Gutenberg` is blank in the report where the view gives 0 (for example Carolyn Sherwin Bailey, 0 of 3).
+- The chart of the authors does not leave out the "Unknown" author, as the comment of the view asks. It has no effect on this sample: the only work of that author is the "Unknown" one, which has no entry.
