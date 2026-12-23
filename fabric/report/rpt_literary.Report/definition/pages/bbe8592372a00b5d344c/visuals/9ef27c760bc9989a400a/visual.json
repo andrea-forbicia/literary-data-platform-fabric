@@ -1,0 +1,38 @@
+{
+    "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.17.0/schema.json",
+    "name": "9ef27c760bc9989a400a",
+    "position": {
+        "x": 970,
+        "y": 280,
+        "z": 3,
+        "height": 240,
+        "width": 930,
+        "tabOrder": 3
+    },
+    "visual": {
+        "visualType": "textbox",
+        "objects": {
+            "general": [
+                {
+                    "properties": {
+                        "paragraphs": [
+                            {
+                                "textRuns": [
+                                    {
+                                        "value": "Association, not cause: well-known books are both read more and more likely to be on Gutenberg. Availability depends on the matching (precision about 96%, recall about 83%).",
+                                        "textStyle": {
+                                            "fontStyle": "italic",
+                                            "fontSize": "16pt",
+                                            "color": "#666666"
+                                        }
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                }
+            ]
+        },
+        "drillFilterOtherVisuals": true
+    }
+}

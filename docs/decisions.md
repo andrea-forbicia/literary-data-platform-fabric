@@ -1288,3 +1288,18 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - Gold holds two operational tables beside the star schema; the log of the checks exists in two places, silver being the reference.
   - The page shows the checks of the run before the last successful load: a run stopped by a blocking check never reaches gold, so the failures are seen in the log of silver and in the alert of D89, not in the report. A load run by hand after a blocked run would show the failures of that run.
   - The last run is the one with the latest `checked_at`, which in `pl_load_gold` is the run of `quality_silver` just before `load_gold`.
+
+## D99. The report refers to its semantic model by a relative path
+
+- **Status:** accepted (step 10.3, 2026-12-23)
+- **Context:** `definition.pbir` tells a report which semantic model it reads. `fab export` writes a connection string (`byConnection`) with the name of the development workspace and the ID of its `sm_literary`. Deployed unchanged to the main workspace, the report would keep reading the development model, and the numbers would look right, because the two workspaces hold the same data. Workspace names and IDs do not belong in the code either (`CLAUDE.md`).
+- **Decision:** the repository holds a relative path (`byPath`, `../sm_literary.SemanticModel`). At deployment fabric-cicd 1.5.0 finds the model of that folder, writes its logical ID in a `byConnection` reference, and replaces it with the ID of the model in the target workspace.
+- **Alternatives considered:**
+  - *The connection of the export, with rules in `deploy/parameter.yml`.* Nothing to edit after an export, and the same method as notebooks and pipelines; but no variable of fabric-cicd gives the name of the target workspace, so the names would be written per environment there as well as in `deploy/config.yml`, and a rule that matches nothing raises no error: the report would silently stay on the development model.
+- **Consequences:**
+  - No rule in `deploy/parameter.yml` for the report, and nothing to change on another account. If the model is not in the repository, the deployment stops with an error.
+  - `byPath` is also the form of the Power BI projects (PBIP) and of the Git integration.
+  - `sm_literary` needs a real logical ID in `.platform`: fabric-cicd skips the all-zeros placeholder of the export, and the reference would stay at zeros. Both the model and the report have one now.
+  - After every export of the report the path must be put back, and after every export of either item its logical ID (`docs/setup.md`).
+  - The order is not a problem: fabric-cicd always publishes semantic models before reports.
+  - Checked on 2026-12-23 by running the functions of fabric-cicd on the repository without publishing: the path is resolved to the model. The real deployment is still to be tried.
