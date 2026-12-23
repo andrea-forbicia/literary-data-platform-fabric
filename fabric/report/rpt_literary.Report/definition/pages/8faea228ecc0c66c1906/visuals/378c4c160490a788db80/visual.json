@@ -90,7 +90,7 @@
                         "text": {
                             "expr": {
                                 "Literal": {
-                                    "Value": "'Quality checks (last run)'"
+                                    "Value": "'Quality checks (last load, UTC)'"
                                 }
                             }
                         }

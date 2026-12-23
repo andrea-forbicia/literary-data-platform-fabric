@@ -1124,9 +1124,9 @@ Technical and scope decisions, one record per decision: context, decision, alter
   | `silver_gutenberg` | 1 min 20 s | 15 min | 1 |
   | `silver_linking` | 7 min 7 s | 30 min | 1 |
   | `quality_silver` | 1 min 37 s | 15 min | 0 |
-  | refresh of the SQL analytics endpoint (D86) | not measured yet | 15 min | 1 |
+  | refresh of the SQL analytics endpoint (D86) | 31 s | 15 min | 1 |
   | `load_gold` (stored procedure) | about 2 min, the child pipeline | 15 min | 0 |
-  | refresh of `sm_literary` (D97, added in step 10.2) | not measured yet | 15 min | 1 |
+  | refresh of `sm_literary` (D97, added in step 10.2) | 29 s | 15 min | 1 |
 
   The legacy Invoke pipeline activity has no policy of its own: the child is bounded by the timeouts of its activities.
 

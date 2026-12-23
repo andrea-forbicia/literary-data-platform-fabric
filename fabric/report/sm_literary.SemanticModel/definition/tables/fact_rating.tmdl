@@ -56,10 +56,12 @@ table fact_rating
 		sourceProviderType: int
 		lineageTag: f094e92a-6554-4845-ba3e-d6766a73bc85
 		sourceLineageTag: rating
-		summarizeBy: sum
+		summarizeBy: none
 		sourceColumn: rating
 
-		annotation SummarizationSetBy = Automatic
+		changedProperty = SummarizeBy
+
+		annotation SummarizationSetBy = User
 
 	partition fact_rating = entity
 		mode: directLake

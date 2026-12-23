@@ -33,10 +33,12 @@ table dim_date
 		sourceProviderType: int
 		lineageTag: 9aa0d4f9-3fea-4f0a-b923-a9ba87929e7a
 		sourceLineageTag: year
-		summarizeBy: sum
+		summarizeBy: none
 		sourceColumn: year
 
-		annotation SummarizationSetBy = Automatic
+		changedProperty = SummarizeBy
+
+		annotation SummarizationSetBy = User
 
 	column month
 		dataType: int64
@@ -44,10 +46,12 @@ table dim_date
 		sourceProviderType: int
 		lineageTag: e9e322c3-6772-4763-b7c8-d130becdeb1e
 		sourceLineageTag: month
-		summarizeBy: sum
+		summarizeBy: none
 		sourceColumn: month
 
-		annotation SummarizationSetBy = Automatic
+		changedProperty = SummarizeBy
+
+		annotation SummarizationSetBy = User
 
 	partition dim_date = entity
 		mode: directLake

@@ -271,8 +271,8 @@ The definitions are in `fabric/report/sm_literary.SemanticModel/definition/table
 | `Works` | `dim_work` | Number of works | Leaves out the "Unknown" work |
 | `Works on Gutenberg` | `dim_work` | Works linked to at least one ebook (Q4) | 0, not blank, when there are works but none is linked |
 | `Share on Gutenberg` | `dim_work` | `Works on Gutenberg` / `Works` (Q4) | `DIVIDE` returns blank instead of an error when there are no works |
-| `Checks` | `check_result` | Results of the last run of the checks | Only the last run is in gold (D98) |
-| `Checks passed`, `Checks not passed` | `check_result` | The same, by status | "Not passed" includes the warnings |
+| `Checks` | `check_result` | Results of the checks of the last successful load | A run stopped by a blocking check never reaches gold (D98) |
+| `Checks passed`, `Checks not passed` | `check_result` | The same, by status | "Not passed" includes the warnings. 0, not blank, when no check has that status |
 | `Last check run` | `check_result` | Time of the last check | UTC |
 | `Matched pairs` | `work_book_link` | Pairs of a work and an ebook | More than `Works on Gutenberg`: a work can have several ebooks |
 | `Average match score` | `work_book_link` | Average score of the pairs | Score of the accepted pairs, not the precision of the matching |
@@ -284,7 +284,7 @@ The definitions are in `fabric/report/sm_literary.SemanticModel/definition/table
 | Most read | Q1 | Top 10 works, top 10 authors, total of the entries, slicer on the decade | Top 10 by `Read entries` (ties are kept); the "Unknown" author is left out |
 | By decade | Q2, Q4 | Number of ratings (columns) with the average (line); share of works on Gutenberg | - |
 | Gutenberg | Q3, Q4 | Average and median reads per work by availability; share of the works, in total and by author | The "Unknown" work is left out of the chart |
-| Data quality | - | Results of the last checks; matched pairs; precision and recall | - |
+| Data quality | - | Results of the checks of the last load; matched pairs; precision and recall | - |
 
 - Authors are grouped by name, not by key (D100).
 - Precision and recall on the page Data quality are text written by hand, from the reading of phase 6 (D98): they do not change with a new load.

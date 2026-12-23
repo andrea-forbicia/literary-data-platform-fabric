@@ -29,7 +29,7 @@ find_replace:
     item_type: "Notebook"
 
 # pl_load_gold (D79), exported from the development workspace. Its activities
-# store the IDs of the two notebooks, of the Warehouse and of the workspace, and
+# store the IDs of the three notebooks, of the Warehouse and of the workspace, and
 # the SQL endpoint of the Warehouse, which is different in every workspace.
 # nb_refresh_silver_endpoint (D86) was added by hand with its logical ID, which
 # fabric-cicd replaces on its own; its rule below takes effect from the next

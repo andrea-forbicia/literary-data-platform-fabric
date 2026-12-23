@@ -8,13 +8,13 @@ table check_result
 
 		changedProperty = Name
 
-	measure 'Checks passed' = CALCULATE ( [Checks], check_result[status] = "passed" )
+	measure 'Checks passed' = IF ( [Checks] > 0, COALESCE ( CALCULATE ( [Checks], check_result[status] = "passed" ), 0 ) )
 		formatString: 0
 		lineageTag: 23563684-3647-426b-afee-42b8a35a9a6e
 
 		changedProperty = Name
 
-	measure 'Checks not passed' = CALCULATE ( [Checks], check_result[status] <> "passed" )
+	measure 'Checks not passed' = IF ( [Checks] > 0, COALESCE ( CALCULATE ( [Checks], check_result[status] <> "passed" ), 0 ) )
 		formatString: 0
 		lineageTag: 6bdf14e7-da54-482c-b1ec-4a5e4a26e592
 

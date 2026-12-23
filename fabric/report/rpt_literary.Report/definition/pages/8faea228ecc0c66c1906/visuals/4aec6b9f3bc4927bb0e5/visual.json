@@ -120,7 +120,7 @@
                         "text": {
                             "expr": {
                                 "Literal": {
-                                    "Value": "'Check results (last run)'"
+                                    "Value": "'Check results (last load)'"
                                 }
                             }
                         }
