@@ -995,3 +995,23 @@ Development workspace, 2026-12-23, `force_openlibrary` = true and `accept_row_ch
   - `ol_work_authors_born_before_work`: 79 pairs of 11,396 (0.7%) with an author born in the year of the work or later. They pass D70 because the year of another author of the same work is not known.
   - `ol_authors_life_possible`: 1 author with impossible years. Not looked at.
 - Longest texts, in bytes: title 505 of 2,000, name 81 of 500, keys 18 and 20 of 50, shelf 17 of 50.
+
+### Second run of `pl_load_all` on the full subset (step 11.2)
+
+Development workspace, 2026-12-23, same snapshots, `force_openlibrary` = true and `accept_row_changes` = false. Start 13:24:39 UTC, end about 13:57:25 UTC: 32 min 46 s. `staging_openlibrary` 8 min 37 s, `silver_openlibrary` 11 min 37 s, `silver_linking` 8 min 36 s, `load_gold` (the child pipeline) 3 min 11 s.
+
+Rows and sums of the surrogate keys in `wh_gold`, read before and after the run. **Identical in every cell:**
+
+| Table | Rows | Distinct keys | Sum of the surrogate keys |
+| --- | --- | --- | --- |
+| `dim_work` | 10,172 | 10,172 | 8366742351732680604152 |
+| `dim_author` | 5,530 | 5,530 | 32795401637696314348179 |
+| `bridge_work_author` | 11,397 | - | 78493931459783062073084 (both keys) |
+| `fact_rating` | 4,951 | - | 3833274851633431941672 (`work_sk`) |
+| `fact_reading_log` | 76,165 | - | 58165763605743356593286 (`work_sk`) |
+| `work_book_link` | 4,055 | - | 3336365683147885989421 (`work_sk`) |
+
+- Rows of the dimensions: silver plus the "Unknown" row. The bridge has one more row too.
+- Silver: the three MERGE of Open Library wrote no new version; ratings and reading log were overwritten with the same number of rows; `work_book_links` has 0 pairs added, removed or changed against the version before.
+- Quality: 44 results, 42 passed and the 2 warnings on the data of the first run (79 pairs, 1 author). Every change in the number of rows is 0.0%, so the first full run is now the reference.
+- The sum of the keys needs `CAST(work_sk AS DECIMAL(38,0))`: the values of `IDENTITY` in the Warehouse are large, and the sum of 10,172 of them overflows `BIGINT`.
