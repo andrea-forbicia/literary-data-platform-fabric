@@ -1041,3 +1041,15 @@ Development workspace, 2026-12-23. `gutenberg_catalog_url` changed by hand in th
 - From the first activity to the last failure: about 6 min 10 s, 5 of them spent waiting for the retry, which cannot help with a 404. The notebook itself did not retry: a 404 is not one of the errors that can go away.
 - The email of `act_load_all_failure` arrived at 15:35 (the minute only is known), the same minute in which the second attempt ended. First test of the alert after its deployment (D90).
 - Weak point found: the log said `HTTP Error 404: Not Found` without the URL. `with_retries` in `nb_bronze_common` now logs the operation and the URL before it gives up.
+
+After `fab deploy` from the branch, `nb_bronze_gutenberg` read the right URL again (`Skipped ... already downloaded`), and a HEAD request on the wrong one logged `HEAD <url> failed (attempt 1 of 3), no new attempt: HTTP Error 404: Not Found`.
+
+### Failure test: corrupted file (step 11.3.2, D103)
+
+Development workspace, 2026-12-23. The first half of the original catalogue (2,801,229 of 5,602,458 bytes) written to `Files/gutenberg/2099-01-01/pg_catalog.csv.gz`, a new folder that is the most recent one, then `nb_silver_gutenberg` run on its own.
+
+- The notebook chose the truncated file and failed with `FAILED_READ_FILE.NO_HINT` (SQLSTATE `KD001`), which names the file.
+- The error came at the first count, before the log line with the number of records: the MERGE is in a later cell, so silver was not changed.
+- The check of the header passed, because it reads only the start of the file. The record count of D23 was not reached, and would not have been compared: it applies only to the snapshot 2026-11-08.
+- The error of Spark is the only protection: the SHA-256 of the manifest is not compared with the file before it is read.
+- A new run of the ingestion does not repair such a file, because a file with its final name is never downloaded again: it must be removed by hand first.
