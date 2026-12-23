@@ -926,3 +926,46 @@ Development workspace, 2026-12-23, same staging tables, after a `fab deploy` fro
 - Of the 10 examples logged among the 139 works, 3 look like essays from their title (The development of the English novel, Die Vorläufer der modernen Novelle, Mittelalter und Renaissance): the examples are the first by key, not a random sample, so this is not a measure of the error.
 - The 139 works have 484 author pairs, 3.5 each, against 1.1 for the others.
 - **The time varies on the same input:** the cell of the works took 7 min 27 s against 4 min 44 s. The examples of the 11 rejected records took 83 s (57 s before) and the step to one row per key 141 s (55 s before). The reason is not known yet (steps 11.4 and 11.5).
+
+### First run of `nb_silver_linking` on the full subset (step 11.1)
+
+Development workspace, 2026-12-23, notebook run alone after the run above. From the first to the last log line: 11:45:05 to 11:53:22 UTC, 8 min 17 s, against 4 min 21 s to 8 min 4 s as an activity on the 5% sample (which includes the start of the session).
+
+| Measure | 5% sample | Full subset |
+| --- | --- | --- |
+| Candidate pairs | 61,426 (514 works) | 1,240,301 (10,171 works) |
+| Cross product | 38,883,586 | 769,425,979 |
+| Reduction ratio | 0.998420 | 0.998388 |
+| Works without a candidate | 7 | 155 |
+| Rows of `work_book_links` | 202 (506 works) | 4,055 |
+| Works linked | 183 (36.2%) | 3,467 (34.1%) |
+
+| Part of the notebook | Time |
+| --- | --- |
+| Normalisation, Gutenberg | 1 min 1 s |
+| Normalisation, Open Library | 27 s |
+| Blocking | 1 min 22 s |
+| Similarities, histograms and years | 1 min 36 s |
+| Year veto | 44 s |
+| Score | 43 s |
+| Matches and near misses | 1 min 32 s |
+| Best title (D58) | 29 s |
+| Write and comparison | 23 s |
+
+The times come from the log lines, so the time between two cells is counted in the second one.
+
+- **20 times the pairs, about the same time:** most of the time does not depend on the number of pairs. Every line of the log is one or more Spark jobs; which part of the time they take is to be read in the Spark UI (step 11.4).
+- **Blocks:** 1,629 shared by both sources. The largest is `W420` (wells, wallace, walsh, ...) with 419 books x 115 works = 48,185 pairs, 3.9% of the candidates. Then `S530` 40,114, `H400` 33,120, `B620` 33,020, `B650` 31,257.
+- **From the pairs to the links:** 4,086 pairs with a title similarity of at least 0.90, minus 4 discarded by the year veto and 2 below the score threshold, give 4,080 matches; D58 drops 25 of them and leaves 4,055.
+- Against version 13 of the table (the 202 pairs of the sample): 3,853 added, 0 removed, 0 changed.
+- Several books for 244 works (volumes, translations, duplicate ebooks); several works for 139 books (the same work recorded more than once in Open Library).
+
+**Errors seen in the log, read by eye.** This is not a measure of precision and recall: those of D60 to D63 are on the 5% sample.
+
+| Rule | Pairs | Reading |
+| --- | --- | --- |
+| Year veto (D55), title >= 0.90 | 4 | All 4 look like true matches lost for a wrong or different year: Songs of the army of the night, A wreath of cloud, The devil's admiral, The pearl lagoon |
+| Score below 0.80 (D54), title >= 0.90 | 2 | Both true matches lost, for a long form of the name of the author (Maud Diver) |
+| Best title (D58) | 25 | 9 false matches avoided (books of the same series: Mother West Wind, Raggedy Ann, Columbia High). 16 true matches lost: 6 more editions of works that keep a link, and 10 works that lose their only one, because a duplicate of the work has the exact title |
+
+- 12 works at most lose their link for D54 and D58, and up to 4 more for D55, against 3,467 linked: the rules are not changed.
