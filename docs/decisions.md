@@ -1302,4 +1302,4 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - `sm_literary` needs a real logical ID in `.platform`: fabric-cicd skips the all-zeros placeholder of the export, and the reference would stay at zeros. Both the model and the report have one now.
   - After every export of the report the path must be put back, and after every export of either item its logical ID (`docs/setup.md`).
   - The order is not a problem: fabric-cicd always publishes semantic models before reports.
-  - Checked on 2026-12-23 by running the functions of fabric-cicd on the repository without publishing: the path is resolved to the model. The real deployment is still to be tried.
+  - Checked on 2026-12-23 by running the functions of fabric-cicd on the repository without publishing: the path is resolved to the model. Deployed to the development workspace on the same day: an export of the deployed report shows the connection to `sm_literary` of that workspace, and the four pages show their data. The deployment to the main workspace, where the IDs differ, is still to be tried.
