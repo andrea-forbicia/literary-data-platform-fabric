@@ -842,3 +842,5 @@ Development workspace, 2026-12-23, same data as the last load of gold. The views
 - The chart of the authors does not leave out the "Unknown" author, as the comment of the view asks. It has no effect on this sample: the only work of that author is the "Unknown" one, which has no entry.
 
 **After the two fixes** (2026-12-23, deployed from the branch to the development workspace): `Works on Gutenberg` shows 0 for the 311 authors without a linked work and is never blank, no "Unknown" row appears in the table, and the total is still 183 of 506. The chart of the authors has the filter that leaves out "Unknown" and shows the same 10 authors and numbers. The report opens on the page Most read. Not tried, because the data has no such case: what the Top N filter does if "Unknown" is among the ten most read.
+
+**After the fixes of the review** (2026-12-23, deployed from the branch to the development workspace, checked by the user): the page Data quality has the new titles and the same values (44 checks, 43 passed, 1 not passed, 202 pairs); the pages Most read and By decade work as before, with the decades no longer summed by default.
