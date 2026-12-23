@@ -290,6 +290,24 @@ The definitions are in `fabric/report/sm_literary.SemanticModel/definition/table
 - Precision and recall on the page Data quality are text written by hand, from the reading of phase 6 (D98): they do not change with a new load.
 - The numbers were compared with the views of Q1-Q4 in step 10.4 (`docs/metrics.md`).
 
+Screenshots of the development workspace, 5% sample, 2026-12-23. The portal was in Italian: `Vero` and `Falso` are true and false, and the decimal separator is a comma.
+
+**Most read**
+
+![Most read: top works and authors, total of the entries, slicer on the decade](images/report-most-read.png)
+
+**By decade**
+
+![By decade: ratings and average rating, share of works on Gutenberg](images/report-by-decade.png)
+
+**Gutenberg**
+
+![Gutenberg: reads per work by availability, share of works by author](images/report-gutenberg.png)
+
+**Data quality**
+
+![Data quality: results of the checks, matched pairs, precision and recall](images/report-data-quality.png)
+
 ## Quality checks
 
 `nb_quality_silver` checks the silver tables before gold is loaded (phase 8, D71 to D78). The pipeline `pl_load_gold` runs it and loads gold only when it succeeds (D79).
