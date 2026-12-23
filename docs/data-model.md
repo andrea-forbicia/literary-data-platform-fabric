@@ -287,6 +287,7 @@ The definitions are in `fabric/report/sm_literary.SemanticModel/definition/table
 | Data quality | - | Results of the checks of the last load; matched pairs; precision and recall | - |
 
 - Authors are grouped by name, not by key (D100).
+- The axis of the decades is categorical and sorted by decade: the default continuous axis named one decade out of two and showed 1940, which is not in the data. A decade with no data has no gap on the axis.
 - Precision and recall on the page Data quality are text written by hand, from the reading of phase 6 (D98): they do not change with a new load.
 - The numbers were compared with the views of Q1-Q4 in step 10.4 (`docs/metrics.md`).
 

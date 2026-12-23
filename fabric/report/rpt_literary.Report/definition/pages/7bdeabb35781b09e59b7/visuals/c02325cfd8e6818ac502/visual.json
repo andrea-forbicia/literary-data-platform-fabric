@@ -73,22 +73,34 @@
                 "sort": [
                     {
                         "field": {
-                            "Measure": {
+                            "Column": {
                                 "Expression": {
                                     "SourceRef": {
-                                        "Entity": "fact_rating"
+                                        "Entity": "dim_work"
                                     }
                                 },
-                                "Property": "Ratings"
+                                "Property": "first_publish_decade"
                             }
                         },
-                        "direction": "Descending"
+                        "direction": "Ascending"
                     }
-                ],
-                "isDefaultSort": true
+                ]
             }
         },
         "objects": {
+            "categoryAxis": [
+                {
+                    "properties": {
+                        "axisType": {
+                            "expr": {
+                                "Literal": {
+                                    "Value": "'Categorical'"
+                                }
+                            }
+                        }
+                    }
+                }
+            ],
             "lineStyles": [
                 {
                     "properties": {
