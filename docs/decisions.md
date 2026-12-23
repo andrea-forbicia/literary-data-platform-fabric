@@ -1337,6 +1337,6 @@ Technical and scope decisions, one record per decision: context, decision, alter
 - **Alternatives considered:**
   - *Remove the exclusion.* The simplest rule, and no novel is lost, but about 230 more works enter, mostly essays. They are almost never read, so Q1 would hardly change, but they are out of scope and change the number of works and the share on Gutenberg (Q4).
 - **Consequences:**
-  - 144 of the 376 works have such a subject, with 98.7% of the entries lost by D37. The final number is measured by the next run.
-  - It is a heuristic. Aesop's Fables and Vita nuova are still left out, and some essays can enter (Arthur Rimbaud looks like one, not checked). The log counts the works kept by this rule, with some examples.
+  - 144 of the 376 works have such a subject, with 98.7% of the entries lost by D37. Measured after the change: 139 of them enter the subset, which goes from 10,032 to 10,171 works and from 40,969 to 76,165 entries of the reading log (`docs/metrics.md`).
+  - It is a heuristic. Aesop's Fables and Vita nuova are still left out, and some essays enter: 3 of the 10 examples in the first log look like one from their title. The log counts the works kept by this rule, with some examples.
   - Works that are not fiction but have the subject `Fiction` in Open Library, such as The Art of War, are in the subset: an error of the source, not corrected by hand.

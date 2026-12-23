@@ -908,3 +908,21 @@ Development workspace, 2026-12-23, temporary cell in the session of the run abov
 - The 376 works hold 3,581 of 8,389 "Already Read" entries (42.7%) and 37,058 of 78,027 entries (47.5%).
 - Most read among them: Pride and Prejudice (631 "Already Read"), Alice's Adventures in Wonderland (367), The Strange Case of Dr. Jekyll and Mr. Hyde (310), Crime and Punishment (292), The Art of War (270), The Scarlet Letter (233), The Wonderful Wizard of Oz (221).
 - Of the 232 others, the 25 read by eye are essays about literature, except Aesop's Fables (25 "Already Read") and a few doubtful ones; Vita nuova (5) is lost too.
+
+### Second run of `nb_silver_openlibrary` on the full subset, with D102 (step 11.1)
+
+Development workspace, 2026-12-23, same staging tables, after a `fab deploy` from the branch. From the first to the last log line: 11:26:34 to 11:39:12 UTC, 12 min 38 s.
+
+| Table | Before D102 | After D102 | Written |
+| --- | --- | --- | --- |
+| `ol_works` | 10,032 | 10,171 | MERGE version 5: 139 inserted, 0 updated, 0 deleted |
+| `ol_authors` | 5,138 | 5,529 | 391 inserted, 0 updated, 0 deleted |
+| `ol_work_authors` | 10,912 | 11,396 | 484 inserted, 0 deleted |
+| `ol_ratings` | 2,925 | 4,951 | overwritten |
+| `ol_reading_log` | 40,969 | 76,165 | overwritten |
+
+- 1.4% more works bring 86% more entries of the reading log.
+- Works outside the subset: `criticism` 233 (376 before), `before_author_birth` 163 (159 before), the other reasons unchanged. Of the 144 works with a subject that starts with the genre, 139 enter the subset, 4 fall under D70 and 1 is still criticism, because that subject contains the criticism itself.
+- Of the 10 examples logged among the 139 works, 3 look like essays from their title (The development of the English novel, Die Vorläufer der modernen Novelle, Mittelalter und Renaissance): the examples are the first by key, not a random sample, so this is not a measure of the error.
+- The 139 works have 484 author pairs, 3.5 each, against 1.1 for the others.
+- **The time varies on the same input:** the cell of the works took 7 min 27 s against 4 min 44 s. The examples of the 11 rejected records took 83 s (57 s before) and the step to one row per key 141 s (55 s before). The reason is not known yet (steps 11.4 and 11.5).
