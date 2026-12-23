@@ -840,3 +840,5 @@ Development workspace, 2026-12-23, same data as the last load of gold. The views
 - No title is shared by two works among those read at least once, so the chart of the works is not affected.
 - `Works on Gutenberg` is blank in the report where the view gives 0 (for example Carolyn Sherwin Bailey, 0 of 3).
 - The chart of the authors does not leave out the "Unknown" author, as the comment of the view asks. It has no effect on this sample: the only work of that author is the "Unknown" one, which has no entry.
+
+**After the two fixes** (2026-12-23, deployed from the branch to the development workspace): `Works on Gutenberg` shows 0 for the 311 authors without a linked work and is never blank, no "Unknown" row appears in the table, and the total is still 183 of 506. The chart of the authors has the filter that leaves out "Unknown" and shows the same 10 authors and numbers. The report opens on the page Most read. Not tried, because the data has no such case: what the Top N filter does if "Unknown" is among the ten most read.
