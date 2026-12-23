@@ -1258,7 +1258,7 @@ Technical and scope decisions, one record per decision: context, decision, alter
   - The report always shows a gold that passed the checks and loaded in full: when a blocking check or the load fails, the refresh does not run and the report keeps the last good frame.
   - The refresh is visible in the run of the pipeline and a failure fails `pl_load_all`, so the alert of D89 covers it.
   - The setting is not in the model definition: a `fab export` after turning it off changed no file of the model except the case of the endpoint host (2026-12-22). Turning it off is therefore a manual step in `docs/setup.md` (section 10), once per workspace; a `fab deploy` of the model keeps it as it is in the workspace (checked on 2026-12-22).
-  - After every framing the first queries of the report reload the columns from OneLake, so they are slower: measured in step 10.3.
+  - After every framing the first queries of the report reload the columns from OneLake, so they can be slower. Measured in step 10.3 (2026-12-23, `docs/metrics.md`): about 4 s against less than 0.2 s on the page Data quality, about 0.4 s against 0.2 s on By decade, no difference on Most read, for a reason not known.
   - A gold loaded by hand (the stored procedure run alone) is not shown in the report until a refresh.
 
 ## D97. `sm_literary` is refreshed by a notebook with semantic link

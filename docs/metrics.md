@@ -795,3 +795,18 @@ Measures of the quality page in `sm_literary` after the two tables, their relati
 | `Matched pairs` | 202 | as `work_book_link` |
 | `Average match score` | 0.987 | - |
 | `Works on Gutenberg` | 183 | 202 pairs link 183 works, as `Share on Gutenberg` in step 10.1 |
+
+### First queries of the report after a framing (step 10.3, D96)
+
+Development workspace, 2026-12-23. `rpt_literary` deployed from the branch (D99); then a run of `pl_load_gold`, whose refresh of `sm_literary` ran from 09:02:54 to 09:03:00 UTC. Pages opened one after the other in the built-in browser of the Claude app, each one reloaded in full to repeat it. Durations of the query requests as seen by the browser (Resource Timing), so network included:
+
+| Page (query requests) | First opening after the framing | Second opening | Third opening |
+| --- | --- | --- | --- |
+| Most read (4), 09:04 UTC | 0.24 to 0.33 s | 0.35 s | 0.17 to 0.22 s |
+| By decade (2), 09:06 UTC | 0.42 to 0.45 s | 0.17 to 0.19 s | - |
+| Data quality (3), 09:06 UTC | 4.05 to 4.10 s | 0.13 to 0.18 s | - |
+
+- The page Data quality shows the cost of the first queries: about 4 s against less than 0.2 s. It is also the only page that reads `check_result`.
+- The page Most read, the first one opened, shows no such cost, although its fact table is emptied and filled at every load like `check_result`. The reason is not known: which columns were already in memory could not be read, because `executeQueries` rejects the DAX `INFO` functions tried (`INFO.STORAGETABLECOLUMNSEGMENTS`, `INFO.STORAGETABLECOLUMNS`, `INFO.TABLES`).
+- One measurement per page, on the 1% to 5% samples: an order of magnitude, to be repeated on the full subset (phase 11). The page Gutenberg was not measured.
+- The first opening of Most read sent its queries only 23 s after the start of the page load, against 3 to 7 s for the others: time spent by the portal before the queries, not by the model.
